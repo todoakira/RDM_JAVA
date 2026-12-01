@@ -205,7 +205,7 @@ const ArmyUI = (() => {
     if (!d.dataset.ok) {
       d.dataset.ok = 1;
       const no = () => UI.sysLine('아직 없는 기능입니다.');
-      const act = [() => ltMenu(), () => allyMenu(), no, () => bulletin(), () => A({ a: 'members' }), () => cmdMenu(), no, no,
+      const act = [() => ltMenu(), () => allyMenu(), no, () => bulletin(), () => A({ a: 'members' }), () => cmdMenu(), () => A({ a: 'agitmanage' }), no,
         () => UI.msgBox(M0(0x65), ['yes', 'no'], y => { if (y) { A({ a: 'breakup' }); hide(d); } })];
       act.forEach((fn, k) => btn(d, 493, 19, Z20_TOP[k], 97, 23, fn, M0(0xf3 + k).trim()));
       btn(d, 553, 35, 281, 60, 20, () => hide(d));
@@ -464,17 +464,61 @@ const ArmyUI = (() => {
     }
     return false;
   };
+  // ---- 아지트 관리 (0x75d → ia-z32-ba 160×130, 0x10054b90): ia-z32-bu 셋 (17,18/44/70) 세율 조정 0x75e · 임대료 납부 0x762 · 반납 0/0/0x14e → 0x764
+  function agitManage() {
+    const d = win('arAgMng', 505, 160, 130);
+    if (!d.dataset.ok) {
+      d.dataset.ok = 1;
+      btn(d, 506, 17, 18, 128, 23, () => A({ a: 'shoptax' }), M0(299).trim());
+      btn(d, 506, 17, 44, 128, 23, () => A({ a: 'payrent' }), M0(300).trim());
+      btn(d, 506, 17, 70, 128, 23, () => UI.msgBox(M0(0x14e), ['yes', 'no'], y => { if (y) { A({ a: 'restoreagit' }); hide(d); } }), M0(0x12d).trim());
+      btn(d, 553, 49, 99, 60, 20, () => hide(d));
+    }
+    show(d);
+  }
+  // ---- 상점 세율 (0x75f → ia-z33-ba 240×159, 0x10065210): 상점명·현재 세율, 목록 (24,37 174×73), 줄을 누르면 세율 창
+  function shopTax(m) {
+    const d = win('arShopTax', 507, 240, 159);
+    if (!d.dataset.ok) {
+      d.dataset.ok = 1;
+      text(d, 32, 19, 88, 14, M0(0x12e)); text(d, 152, 19, 58, 14, M0(0x12f));
+      const l = document.createElement('div'); l.id = 'arShopList'; l.style.cssText = 'position:absolute;left:24px;top:37px;width:174px;height:73px;overflow-y:auto;color:#fff;font:12px var(--uf)'; d.appendChild(l);
+      btn(d, 553, 136, 126, 60, 20, () => hide(d));
+    }
+    const l = el('arShopList'); l.innerHTML = '';
+    for (const r of m.list) {
+      const row = document.createElement('div'); row.style.cssText = 'display:flex;justify-content:space-between;height:14px;cursor:pointer';
+      row.innerHTML = `<span></span><span>${r.tax}</span>`; row.firstChild.textContent = M0(0x173 + r.n);
+      row.onclick = () => taxRate({ shop: r.n, rate: r.tax }); l.appendChild(row);
+    }
+    show(d);
+  }
+  // ---- 세율 바꾸기 (ia-z31-ba 201×125, 0x100646b0): 현재 세율 / 변경할 세율 칸, 확인 → 0x760 (상점, 세율)
+  function taxRate(m) {
+    const d = win('arTax', 504, 201, 125);
+    if (!d.dataset.ok) {
+      d.dataset.ok = 1;
+      text(d, 20, 26, 90, 16, M0(0x12f)); const v = text(d, 120, 26, 40, 16, ''); v.id = 'arTaxCur';
+      text(d, 20, 62, 90, 15, M0(0x130)); const e = input(d, 120, 62, 40, 16, 2); e.id = 'arTaxNew';
+      btn(d, 560, 43, 94, 47, 20, () => { const r = Math.floor(Number(el('arTaxNew').value)); if (r >= 0 && r <= 50) A({ a: 'changetax', shop: +d.dataset.shop, rate: r }); hide(d); });
+      btn(d, 457, 93, 94, 60, 20, () => hide(d));
+    }
+    d.dataset.shop = m.shop; el('arTaxCur').textContent = m.rate; el('arTaxNew').value = ''; show(d);
+  }
   function handle(m) {
     switch (m.w) {
       case 'computer': computer(); break;
       case 'selectagit': selectAgit(m); break;
       case 'agitrent': agitRent(m); break;
       case 'safe': safe(); break;
+      case 'agitmanage': agitManage(); break;
+      case 'shoptax': shopTax(m); break;
+      case 'taxrate': taxRate(m); break;
       case 'safemoney': safeMoney(m); break;
       case 'safemoneyset': safeMoney({ slot: m.slot, money1: m.money }); break;
       case 'safeitems': safeItems(m); break;
       case 'agitcomputer': UI.msgBox(M0(0x101), ['ok', 'cancel'], (y, v) => { if (y) A({ a: 'login', password: v }); }, true); break;   // 0x725 (종류 0x19)
-      case 'goagit': UI.msgBox(M0(0x67), ['ok', 'cancel'], (y, v) => { const n = Math.floor(Number(v)); if (y && n >= 0 && n <= 20) A({ a: 'goagit', n }); }, true); break;   // 0x797 (종류 0x26)
+      case 'goagit': UI.msgBox(M0(0x67), ['ok', 'cancel'], (y, v) => { const n = /^b2$/i.test(String(v).trim()) ? 0 : Math.floor(Number(v)); if (y && n >= 0 && n <= 20) A({ a: 'goagit', n }); }, true); break;   // 0x797 (종류 0x26): B2/b2 는 기지
       case 'reserves': reserves(m); break;
       case 'reservenew': reserveNew(); break;
       case 'reservemade': hide(el('arResNew')); UI.sysLine(M0(0x199)); break;

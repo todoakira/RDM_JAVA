@@ -17,7 +17,7 @@ class Army {
   constructor(game) {
     this.game = game;
     try { this.db = JSON.parse(fs.readFileSync(path.join(ROOT, 'save', 'army.json'), 'utf8')); } catch (e) { this.db = {}; }
-    this.db.seq ||= 0; this.db.armies ||= {}; this.db.members ||= {}; this.db.sanction ||= {}; this.db.subs ||= {}; this.db.alliance ||= {}; this.db.agits ||= {}; this.db.base ||= { owner: 0, tax: 0, gain: 0 }; this.db.agitLost ||= {};
+    this.db.seq ||= 0; this.db.armies ||= {}; this.db.members ||= {}; this.db.sanction ||= {}; this.db.subs ||= {}; this.db.alliance ||= {}; this.db.agits ||= {}; this.db.base ||= { owner: 0, tax: 0, gain: 0 }; this.db.agitLost ||= {}; this.db.shops ||= {};
   }
   save() { try { fs.mkdirSync(path.join(ROOT, 'save'), { recursive: true }); fs.writeFileSync(path.join(ROOT, 'save', 'army.json'), JSON.stringify(this.db)); } catch (e) { console.log('군단 저장 실패', e.message); } }
   msg(p, code, ...a) { this.game.story.msg(p, code, ...a); }
@@ -217,6 +217,54 @@ class Army {
     if (p.money < cost) { this.msg(p, 0x109); return; }
     p.money -= cost; const e = new Date(a.activity); e.setMonth(e.getMonth() + 1); a.activity = e.getTime();
     this.game.sendInv(p); this.game.save(p); this.save(); this.msg(p, 0x10a);
+  }
+  // 아지트 관리 (ProcessClickAgitManagement 0x416800 → 0x75d, ia-z32-ba). 기지 맵에서는 열지 않는다
+  agitManage(p) {
+    const id = this.idOf(p.name, true); if (!(id > 0)) { this.msg(p, 0x101); return; }
+    if (this.isBase(p.world)) return;
+    if (this.agitCount(id) < 1 || !this.permitted(p.name, id, 0x20)) { this.msg(p, 0x101); return; }
+    const n = this.agitNo(p.world.mapId);
+    if (n !== -1) { if (!this.isAgitOwner(id, n)) { this.msg(p, 0x101); return; } }
+    else if (this.db.armies[id].camp !== this.side(p.world)) { this.msg(p, 0xee); return; }
+    p.send({ t: 'army', w: 'agitmanage' });
+  }
+  // 군단 상점 세율 (ProcessClickManageShopTax 0x416990 → 0x75f): tblArmyShopList1 의 이 군단 상점 (번호 1~24, 세율)
+  shopTax(p) {
+    const id = this.idOf(p.name, true); if (!(id > 0)) { this.msg(p, 0x101); return; }
+    if (!this.permitted(p.name, id, 0x20)) { this.msg(p, 0x101); return; }
+    const list = Object.entries(this.db.shops).filter(([, s]) => s.army === id).map(([n, s]) => ({ n: +n, tax: s.tax }));
+    if (!list.length) { this.msg(p, 0x11b); return; }
+    p.send({ t: 'army', w: 'shoptax', list });
+  }
+  // 세율 바꾸기 (ProcessChangeTax 0x416ac0): 상점 0 은 아지트 세율 (SetArmyAgitTax → 0x129), 1~24 는 상점 세율.
+  //   세율 0~50. 상점 세율은 바꾼 지 하루가 지나야 (IsChangeTaxAvailable: TaxChanged ≤ 지금-86400초), 아니면 0x123
+  changeTax(p, shop, rate) {
+    shop |= 0; rate |= 0; if (shop < 0 || shop > 24) return;
+    const id = this.idOf(p.name, true); if (!(id > 0)) { this.msg(p, 0x101); return; }
+    if (!this.permitted(p.name, id, 0x20)) { this.msg(p, 0x101); return; }
+    if (rate < 0 || rate > 50) return;
+    if (shop === 0) { this.db.base.tax = rate; this.save(); this.msg(p, 0x129); return; }
+    const s = this.db.shops[shop]; if (!s) return;
+    if (!(s.changed <= Date.now() - DAY)) { this.msg(p, 0x123, shop); return; }
+    s.tax = rate; s.changed = Date.now(); this.save(); this.msg(p, 0x11c, shop); this.shopTax(p);
+  }
+  // 아지트 세율 창 (ProcessClickChangeAgitTaxRate 0x41b230 → 0x7af): 기지 주인 군단의 군단장이나 권한 0x20
+  agitTaxClick(p) {
+    const id = this.idOf(p.name, true);
+    if (!(id > 0) || !this.isBaseOwner(id) || !this.permitted(p.name, id, 0x20)) { this.msg(p, 0x101); return; }
+    p.send({ t: 'army', w: 'taxrate', shop: 0, rate: this.db.base.tax || 0 });
+  }
+  // 아지트 귀환 (ProcessReturnAgit 0x4194d0): 기지 주인은 기지로, 아니면 군단의 첫 아지트로 (GetArmyMainAgitNumber).
+  //   못 쓰는 맵이면 0x71, 맵 묶음(0x6d 미만·0x89~0xb0 과 나머지) 이 다르면 0xc1. 기본 자리로 간다
+  returnAgit(p) {
+    const id = this.idOf(p.name, true); if (!(id > 0)) return;
+    let n = this.isBaseOwner(id) ? 100 : Math.min(...Object.keys(this.db.agits).filter(k => this.db.agits[k].army === id).map(Number));
+    if (!(n >= 1)) return;
+    const cur = p.world.mapId, NO = [0x29, 0x2a, 0x44, 0x48, 0x4c, 0x4d, 0x4e, 0x53, 0x54, 0x55, 0x56, 0xb1, 0xb2, 0xb3];
+    if (NO.includes(cur) || (cur > 0x2f && cur < 0x44) || (cur > 0x6d && cur < 0x84) || (cur >= 0x58 && cur <= 0x5c)) { this.msg(p, 0x71, p.name); return; }
+    const map = n === 100 ? 131 : this.agitMap(n), grp = m => (m < 0x6d || (m > 0x88 && m < 0xb1)) ? 1 : 0;
+    if (grp(map) !== grp(cur)) { this.msg(p, 0xc1); return; }
+    const d = this.defPos(map); if (d) this.game.gotoMap(p, map, d[0], d[1]);
   }
   // 아지트로 가기 (ProcessGoArmyAgit 0x41a270): 0 = 기지, 1~20 = 진영 아지트. 들어갈 수 있으면 (13,13), 기지는 기본 자리
   goAgit(p, k) {
