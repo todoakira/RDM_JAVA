@@ -142,37 +142,46 @@ const UI = (() => {
   el('sbSell').onclick = () => { if (exch) return exchTab('sell'); if (shopMode === 'sell' && shopSel >= 0) deal(shopSel, 1); else { shopMode = 'sell'; shopSel = -1; shopTop = 0; drawShop(); } };
   el('sbCancel').onclick = () => { if (exch) closeExch(true); else closeShop(true); };
 
-  // 거래소: 상점과 같은 창(여섯 칸 × 네 줄 = 한 쪽 스물네 건)을 쓴다. Buy = 올라온 물건, Sell = 내 소지품에서 골라 올리기
-  let exch = null, exMode = 'buy', exTop = 0, exSel = -1;
-  function exchTab(m) { exMode = m; exSel = -1; exTop = 0; drawExch(); }
+  // 거래소: 상점과 같은 창(여섯 칸 × 네 줄)을 쓴다. Buy = 올라온 물건, Sell = 내 소지품에서 골라 올리기
+  //  목록은 서버가 최근 것부터 스물네 건씩 준다 (0x3b9). 끝까지 내려 더 내리면 마지막 건보다 앞선 것을 더 받는다 (FUN_1007c012, 1200 건까지)
+  let exch = null, exMode = 'buy', exTop = 0, exSel = -1, exAsked = 0;
+  function exchTab(m) { exMode = m; exSel = -1; exTop = 0; if (m === 'buy') exchReload(); else drawExch(); }
+  function exchReload() { exch.items = []; exAsked = 0; send({ t: 'exchlist', from: 0 }); drawExch(); }
+  function exchMore() {
+    const last = exch.items[exch.items.length - 1]; if (!last || exch.items.length >= 1200 || exAsked === last.id) return;
+    exAsked = last.id; send({ t: 'exchlist', from: last.id });
+  }
+  // 살 개수 (입력 창 0x31, 글 0x28): 1 ~ 남은 수가 아니면 0x2a
+  function exchBuyAsk(it) {
+    msgBox(M0(0x28).replace('%s', it.name).replace('%u', it.price), ['ok', 'cancel'], (y, v) => {
+      if (!y) return; const n = Math.floor(Number(v));
+      if (n >= 1 && n <= it.n) send({ t: 'exchbuy', id: it.id, n }); else msgBox(M0(0x2a), ['ok']);
+    }, true); el('msgin').value = '1'; el('msgin').select();
+  }
   function drawExch() {
     if (!exch) return;
     const box = el('shopcells'); box.innerHTML = '';
     const list = exMode === 'buy' ? exch.items.map(q => ({ ...q, key: q.id })) : inv.items.map((it, slot) => ({ ...it, key: slot }));
     const rows = Math.max(4, Math.ceil(list.length / 6)); exTop = Math.max(0, Math.min(exTop, rows - 4));
-    el('shoptitle').textContent = `${exch.name} · ${exMode === 'buy' ? '사기' : '올리기'}`;
+    el('shoptitle').textContent = exch.name;
     el('sbBuy').classList.toggle('on', exMode === 'buy'); el('sbSell').classList.toggle('on', exMode === 'sell');
     let cur = null;
     for (let r = 0; r < 4; r++) for (let c = 0; c < 6; c++) {
       const it = list[(exTop + r) * 6 + c]; if (!it) continue;
       const e = cell(it, 23 + c * 40, 40 + r * 40, it.key === exSel); if (it.key === exSel) cur = it;
       e.onclick = () => { exSel = it.key; drawExch(); };
-      e.ondblclick = ev => {
-        if (exMode === 'buy') { send({ t: 'exchbuy', id: it.id, n: ev.shiftKey ? it.n : 1 }); return; }
-        openXs(it);
-      };
+      e.ondblclick = () => { if (exMode === 'buy') exchBuyAsk(it); else openXs(it); };
       box.appendChild(e);
     }
-    arrow(box, 270, 38, () => { exTop--; drawExch(); }); arrow(box, 270, 176, () => { exTop++; drawExch(); });
+    arrow(box, 270, 38, () => { exTop--; drawExch(); });
+    arrow(box, 270, 176, () => { if (exMode === 'buy' && exTop >= rows - 4) exchMore(); exTop++; drawExch(); });
     const t = el('shoptxt'); t.textContent = '';
     const line = s => { const d = document.createElement('div'); d.textContent = s; t.appendChild(d); return d; };
-    if (cur && exMode === 'buy') { line(`${cur.name} × ${cur.n}`); line(`개당 ${cur.price.toLocaleString()} · 파는 사람 ${cur.seller}`); if (cur.buyer) line(M0(171).replace('%s', cur.seller).replace('%s', cur.buyer).split('\n')[1]); if (cur.desc) line(cur.desc); line('두 번 클릭: 1개 · Shift+두 번 클릭: 전부'); }
-    else if (cur) { line(cur.name + (cur.n > 1 ? ' × ' + cur.n : '')); line('두 번 클릭하면 수량과 값을 정해 올립니다.'); }
-    else line(exMode === 'buy' ? (exch.items.length ? '살 물건을 고르세요.' : '올라온 물건이 없습니다.') : '올릴 물건을 고르세요. (다섯 건까지)');
-    line(`가진 돈 ${inv.money.toLocaleString()} · 내가 올린 물건 ${exch.mine}건`);
-    const link = (txt, fn) => { const d = line(txt); d.style.cssText = 'color:#ffd27a;cursor:pointer;text-decoration:underline'; d.onclick = fn; };
-    if (exch.owed) link(`판 돈 ${exch.owed.toLocaleString()} 찾기`, () => send({ t: 'exchrepay' }));
-    if (exch.mine) link('올린 물건 모두 거두기', () => send({ t: 'exchcancel' }));
+    if (cur && exMode === 'buy') {   // 고른 물건 (FUN_1007c610): 이름, 값(0xa9)·수량(0xaa), 설명, 파는 사람·살 사람(0xab, 비면 0xac)
+      line(cur.name); line(M0(0xa9).replace('%u', cur.price) + '   ' + M0(0xaa) + ' ' + cur.n);
+      if (cur.desc) line(cur.desc);
+      for (const s of M0(0xab).replace('%s', cur.seller).replace('%s', cur.buyer || M0(0xac)).split('\n')) line(s);
+    } else if (cur) line(cur.name + (cur.n > 1 ? ' × ' + cur.n : ''));
   }
   // 첫 메뉴: 그림의 줄을 누른다 (줄 높이는 그림에서 잰 값 18·17·18 …). 고른 뒤에 큰 창을 연다
   function topMenu(img, h, rows, pick) {
@@ -182,13 +191,11 @@ const UI = (() => {
   }
   function showExch() { el('winShop').style.display = 'block'; if (el('winInv').style.display !== 'block') toggle('winInv'); drawExch(); }
   function openExch(m) {
-    closeShop(true); const again = !!exch; exch = m;
-    if (again && el('winShop').style.display === 'block') { drawExch(); return; }
-    exSel = -1; exTop = 0;
+    closeShop(true); exch = { ...m, items: [] }; exSel = -1; exTop = 0; el('winShop').style.display = 'none';
     topMenu(305, 76, [[3, 21, 'buy'], [21, 38, 'sell'], [38, 56, 'repay'], [56, 73, 'cancel']], k => {
       if (k === 'cancel') { closeExch(true); return; }
-      if (k === 'repay') { send({ t: 'exchrepay' }); exMode = 'buy'; } else exMode = k;
-      showExch();
+      if (k === 'repay') { send({ t: 'exchrepay' }); return; }      // 정산은 창을 열지 않는다 (0x1007ee30)
+      exMode = k; exSel = -1; exTop = 0; if (k === 'buy') exchReload(); showExch();
     });
   }
   // 교환소에 올리기 (ExchangeSell 창): 물건 이름·그림, Buyer, Price, OK·Cancel. Buyer 칸은 살 사람 이름 지정: 비어 있지 않으면 그 이름(대소문자 무시)만 살 수 있고 아니면 0x61 (svMapServer ProcessExchangeBuyItem 0x40f6a0, 이름은 꾸러미 0xc 뒤 최대 16바이트 0x40f320)
@@ -205,6 +212,15 @@ const UI = (() => {
     const buyer = el('xsbuyer').value.trim().slice(0, 16), go = n => { send({ t: 'exchsell', slot: it.key, n, price, buyer }); el('winXs').style.display = 'none'; xsItem = null; };
     if (it.n > 1) ask(M0(170), it.n, go); else go(1);
   };
+  function exchList(m) {
+    if (!exch || m.id !== exch.id) return;
+    const have = new Set(exch.items.map(q => q.id)); for (const q of m.items) if (!have.has(q.id) && exch.items.length < 1200) exch.items.push(q);
+    drawExch();
+  }
+  function exchItem(m) {   // 0x3bb: 그 건의 새 수량
+    if (!exch || m.id !== exch.id) return; const k = exch.items.findIndex(q => q.id === m.item.id); if (k >= 0) exch.items[k] = m.item; drawExch();
+  }
+  function exchAsk() { msgBox(M0(0xb1), ['ok', 'cancel'], y => { if (y) send({ t: 'exchcancel' }); }); }   // 0x3bd → 0x3be
   function closeExch(tell) { if (exch && tell) send({ t: 'exchclose' }); exch = null; el('winShop').style.display = 'none'; el('winTop').style.display = 'none'; el('winXs').style.display = 'none'; }
   function openShop(m) {
     shop = m; shopSel = -1; shopTop = 0;
@@ -574,5 +590,5 @@ const UI = (() => {
       paint();
     }).catch(() => {});
   }
-  return { cell, dragStart, askNum: ask, growth: growthMsg, web: openWeb, help: openHelp, msg: (g, sec, c) => (msgs && msgs[g] && msgs[g][sec] && msgs[g][sec][c] || '').replace(/\\n/g, '\n'), trade: setTrade, M0, hist, group: setGroup, groupInvite, msgBox, sysText, quest: setQuest, post, boardText, sysLine: t => { if (t) log(esc(t), 'sys'); }, ask: askChoice, open: openWin, close: closeWin, skillBul: id => (skInfo && skInfo[id] && skInfo[id].e) || 0, skN: id => (skInfo && skInfo[id] ? skInfo[id].n : -1), skAct: id => (skInfo && skInfo[id] && skInfo[id].g) || 0, isAreaSkill, isSelfSkill, fx: drawFx, menu, exch: openExch, closeExch, bank: openBank, closeBank, toggle, show, inv() { drawInvWin(); drawQuick(); drawEq(); drawChr(); if (shop) drawShop(); if (exch) drawExch(); }, stat() { drawChr(); drawSk(); drawQuickSkill(); }, skills() { drawSk(); drawQuickSkill(); }, skText, shop: openShop, closeShop };
+  return { cell, dragStart, askNum: ask, growth: growthMsg, web: openWeb, help: openHelp, msg: (g, sec, c) => (msgs && msgs[g] && msgs[g][sec] && msgs[g][sec][c] || '').replace(/\\n/g, '\n'), trade: setTrade, M0, hist, group: setGroup, groupInvite, msgBox, sysText, quest: setQuest, post, boardText, sysLine: t => { if (t) log(esc(t), 'sys'); }, ask: askChoice, open: openWin, close: closeWin, skillBul: id => (skInfo && skInfo[id] && skInfo[id].e) || 0, skN: id => (skInfo && skInfo[id] ? skInfo[id].n : -1), skAct: id => (skInfo && skInfo[id] && skInfo[id].g) || 0, isAreaSkill, isSelfSkill, fx: drawFx, menu, exch: openExch, closeExch, exchList, exchItem, exchAsk, bank: openBank, closeBank, toggle, show, inv() { drawInvWin(); drawQuick(); drawEq(); drawChr(); if (shop) drawShop(); if (exch) drawExch(); }, stat() { drawChr(); drawSk(); drawQuickSkill(); }, skills() { drawSk(); drawQuickSkill(); }, skText, shop: openShop, closeShop };
 })();

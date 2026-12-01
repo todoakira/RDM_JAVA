@@ -2226,68 +2226,87 @@ class Game {
     p.send({ t: 'chat', id: 0, name: npc.name, text: '치료해 드렸습니다.' });
   }
   // ---------- 거래소 ----------
-  // 물건을 값(개당)을 매겨 맡겨 두면 다른 사람이 사 간다. 한 사람이 다섯 건까지 올릴 수 있고, 목록은 한 쪽에 스물네 건이다.
-  // 수수료는 없다. 판 돈은 거래소에 쌓였다가 찾아갈 때 받는다. 올린 물건을 거둘 때는 전부를 한꺼번에 거두며, 그 무게를 들 수 있어야 한다.
-  // (ProcessExchangeSellItem 0x40f320, ProcessExchangeBuyItem 0x40f6a0, ProcessExchangeRepay 0x40fb20, ProcessExchangeCancel 0x40fd30)
+  // 원작 (svMapServer ProcessExchange* 0x40f320~0x40fd30, rmDB CExchange 0x10033470~0x100354e0, 표 tblExchange_%03d):
+  //  - 한 줄 = 올린 때(Time, 열쇠), 물건, 남은 수(ItemCount), 개당 값, 파는 사람, 살 사람, 팔린 수(SoldItemCount)
+  //  - 목록 (0x3b8 → 0x3b9): 남은 수 > 0 인 줄을 최근 것부터 24 건. 커서(Time)를 주면 그보다 앞선 것부터 (다음 쪽)
+  //  - 올리기 (0x3b6): 값 0 이나 값 × 수가 40억을 넘으면 0x60, 내 줄이 다섯이면 0x5e(5), 종류 6 은 0x92
+  //  - 사기 (0x3ba): 남은 수 0 이면 0x63, 살 사람이 정해져 있고 내가 아니면 0x61, 돈이 모자라면 0xb.
+  //    팔리면 남은 수를 줄이고 팔린 수를 늘리며, 판 사람에게 곧바로 'TradeShopOwner' 의 'Profits From Sale' 우편으로 값을 보낸다 (RMS_EXCHANGE_SENDEXCHANGEGAIN, 20억씩 두 칸)
+  //  - 정산 (0x3bc): 팔린 줄이 없으면 0x62, 있으면 다섯 건까지 모아 0x5f (합계). 팔린 수를 0 으로, 다 팔린 줄은 지운다. 아직 올린 줄이 있으면 0x3bd (거둘지 묻기)
+  //  - 거두기 (0x3be): 남은 물건(다섯 건까지)의 무게를 들 수 없으면 0, 아니면 줄을 지우고 돌려준다
   exchData(id) {
     if (!this.exch) { try { this.exch = JSON.parse(fs.readFileSync(path.join(ROOT, 'save', 'exchange.json'), 'utf8')); } catch (e) { this.exch = {}; } }
-    return this.exch[id] ||= { seq: 1, list: [], owed: {} };
+    const d = this.exch[id] ||= { list: [] };
+    if (d.owed) { delete d.owed; delete d.seq; for (const e of d.list) { e.sold ||= 0; if (!(e.t > 0)) e.t = e.id; } }   // 예전 저장 꼴
+    return d;
   }
   exchSave() { try { fs.mkdirSync(path.join(ROOT, 'save'), { recursive: true }); fs.writeFileSync(path.join(ROOT, 'save', 'exchange.json'), JSON.stringify(this.exch)); } catch (e) { console.log('거래소 저장 실패', e.message); } }
-  openExchange(p, id, npc) { p.exchAt = { id, npc: npc.id, name: npc.name }; this.sendExch(p); }
-  exchOk(p) {
-    if (!p.exchAt || p.dead) return null;
+  openExchange(p, id, npc) { p.exchAt = { id, npc: npc.id, name: npc.name }; p.send({ t: 'exch', id, name: npc.name }); }   // 0x3b7
+  exchOk(p, id) {
+    if (!p.exchAt || p.dead || (id !== undefined && id !== p.exchAt.id)) return null;
     const n = p.world.npcs.find(q => q.id === p.exchAt.npc);
     if (!n || G.dist(p, n) >= 25) { p.exchAt = null; p.send({ t: 'exchclose' }); return null; }
     return this.exchData(p.exchAt.id);
   }
-  sendExch(p) {
-    const d = this.exchData(p.exchAt.id), owed = (d.owed[p.name] || []).reduce((a, r) => Math.min(F.MONEY_MAX, a + r.n * r.price), 0);
-    const items = d.list.map(e => { const f = this.itemInfo(e.k, e.i); return { id: e.id, k: e.k, i: e.i, n: e.n, price: e.price, seller: e.seller, buyer: e.buyer || '', name: f ? f.name : '?', desc: f ? f.desc || '' : '', icon: f ? f.icon : 0, weight: f ? f.weight || 0 : 0 }; });
-    p.send({ t: 'exch', name: p.exchAt.name, items, owed, mine: d.list.filter(e => e.seller === p.name).length });
+  exchBusy(p) { if (p.trade) { this.story.msg(p, 0xa0); return true; } return false; }   // 거래(+0x437c) 중이면 0xa0
+  exchView(e) { const f = this.itemInfo(e.k, e.i); return { id: e.t, k: e.k, i: e.i, ...iisX(e), n: e.n, price: e.price, seller: e.seller, buyer: e.buyer || '', name: f ? f.name : '?', desc: f ? f.desc || '' : '', icon: f ? f.icon : 0, weight: f ? f.weight || 0 : 0 }; }
+  exchList(p, from) {
+    const d = this.exchOk(p); if (!d) return; from = Number(from) || 0;
+    const rows = d.list.filter(e => e.n > 0 && (!from || e.t < from)).sort((a, b) => b.t - a.t).slice(0, 24);
+    p.send({ t: 'exchlist', id: p.exchAt.id, from, items: rows.map(e => this.exchView(e)) });
   }
-  exchTell(p, text) { p.send({ t: 'chat', id: 0, name: '거래소', text }); }
-  // 사는 사람 이름을 적으면 그 사람만 살 수 있다 (tblExchange 의 Buyer 칸, ProcessExchangeBuyItem 0x40f7bd: 비어 있지 않고 내 이름과 다르면 0x61)
   exchSell(p, slot, n, price, buyer) {
+    if (this.exchBusy(p)) return;
     const d = this.exchOk(p), it = p.inv[slot]; n = Math.floor(Number(n)); price = Math.floor(Number(price));
-    if (!d || !it || !(n >= 1) || n > it.n) return;
-    if (!(price >= 1) || price > Math.floor(F.MONEY_MAX / n)) { this.exchTell(p, '값이 올바르지 않습니다.'); return; }
-    if (d.list.filter(e => e.seller === p.name).length >= 5) { this.exchTell(p, '다섯 건까지만 올릴 수 있습니다.'); return; }
+    if (!d || !it || !(n >= 1)) return;
+    if (!(price >= 1) || n > Math.floor(F.MONEY_MAX / price)) { this.story.msg(p, 0x60); return; }
+    if (d.list.filter(e => e.seller === p.name).length >= 5) { this.story.msg(p, 0x5e, 5); return; }
+    if (!it.k || !it.n) return;
+    if (it.k === 6) { this.story.msg(p, 0x92); return; }
+    n = Math.min(n, it.n);
+    let t = Date.now(); while (d.list.some(e => e.t === t)) t++;
+    d.list.push({ t, seller: p.name, k: it.k, i: it.i, ...iisX(it), n, price, buyer: String(buyer || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 16), sold: 0 });
     it.n -= n; if (it.n <= 0) p.inv.splice(slot, 1);
-    d.list.push({ id: d.seq++, seller: p.name, k: it.k, i: it.i, ...iisX(it), n, price, buyer: String(buyer || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 16) });
-    this.exchSave(); this.save(p); this.sendInv(p); this.sendStat(p); this.sendExch(p);
+    this.exchSave(); this.save(p); this.sendInv(p); this.sendStat(p);
   }
   exchBuy(p, id, n) {
+    if (this.exchBusy(p)) return;
     const d = this.exchOk(p); n = Math.floor(Number(n)); if (!d || !(n >= 1)) return;
-    const e = d.list.find(q => q.id === id); if (!e) { this.exchTell(p, '이미 팔린 물건입니다.'); this.sendExch(p); return; }
-    if (e.seller.toLowerCase() === p.name.toLowerCase()) { this.exchTell(p, '자기가 올린 물건은 살 수 없습니다.'); return; }
-    if (e.buyer && e.buyer.toLowerCase() !== p.name.toLowerCase()) { p.send({ t: 'sys', code: 0x61, args: [] }); return; }
+    const e = d.list.find(q => q.t === id); if (!e) return;
+    if (e.n <= 0) { this.story.msg(p, 0x63); return; }
+    if (e.buyer && e.buyer.toLowerCase() !== p.name.toLowerCase()) { this.story.msg(p, 0x61); return; }
+    if (Math.floor(p.money / e.price) < n) { this.story.msg(p, 0xb); return; }
+    if (e.k === 6) return;
     n = Math.min(n, e.n);
-    if (n > Math.floor(p.money / e.price)) { this.exchTell(p, '돈이 모자랍니다.'); return; }
     const took = this.giveItem(p, e.k, e.i, n, iisX(e)); if (!took) return;
-    p.money -= e.price * took; e.n -= took; if (e.n <= 0) d.list.splice(d.list.indexOf(e), 1);
-    (d.owed[e.seller] ||= []).push({ k: e.k, i: e.i, n: took, price: e.price });
-    this.exchSave(); this.save(p); this.sendInv(p); this.sendExch(p);
+    e.n -= took; e.sold = (e.sold || 0) + took; p.money -= e.price * took;
+    const sum = e.price * took, items = [{ k: 5, i: 0, n: Math.min(sum, 2000000000) }]; if (sum > 2000000000) items.push({ k: 5, i: 0, n: sum - 2000000000 });
+    this.mail.deliver(e.seller, 'TradeShopOwner', 'Profits From Sale', 'An item you have offered for sale has been sold.\nHere are the profits from that sale.\nThank you for doing business with us.', items);
+    this.exchSave(); this.save(p); this.sendInv(p); this.sendStat(p);
+    p.send({ t: 'exchitem', id: p.exchAt.id, item: this.exchView(e) });   // 0x3bb
   }
-  // 판 돈 찾기: 한 번에 다섯 건까지
   exchRepay(p) {
+    if (this.exchBusy(p)) return;
     const d = this.exchOk(p); if (!d) return;
-    const recs = d.owed[p.name] || []; if (!recs.length) { this.exchTell(p, '찾을 돈이 없습니다.'); return; }
-    let sum = 0; for (const r of recs.splice(0, 5)) sum = Math.min(F.MONEY_MAX, sum + r.n * r.price);
-    if (!recs.length) delete d.owed[p.name];
-    p.money = Math.min(F.MONEY_MAX, p.money + sum);
-    this.exchTell(p, `판 돈 ${sum.toLocaleString()}을(를) 받았습니다.`);
-    this.exchSave(); this.save(p); this.sendInv(p); this.sendExch(p);
+    const recs = d.list.filter(e => e.seller === p.name && e.sold > 0).sort((a, b) => a.t - b.t).slice(0, 5);
+    if (!recs.length) this.story.msg(p, 0x62);
+    else {
+      const sum = recs.reduce((a, r) => Math.min(F.MONEY_MAX, a + r.sold * r.price), 0);
+      this.story.msg(p, 0x5f, sum);
+      for (const e of d.list) if (e.seller === p.name) e.sold = 0;
+      d.list = d.list.filter(e => !(e.seller === p.name && e.n <= 0));
+      this.exchSave();
+    }
+    if (d.list.some(e => e.seller === p.name)) p.send({ t: 'exchask', id: p.exchAt.id });   // 0x3bd
   }
-  // 올린 물건 거두기: 전부 한꺼번에
   exchCancel(p) {
     const d = this.exchOk(p); if (!d) return;
-    const mine = d.list.filter(e => e.seller === p.name); if (!mine.length) return;
+    const mine = d.list.filter(e => e.seller === p.name && e.n > 0).sort((a, b) => b.t - a.t).slice(0, 5); if (!mine.length) return;
     const w = mine.reduce((a, e) => { const f = this.itemInfo(e.k, e.i); return a + (f ? (f.weight || 0) * e.n : 0); }, 0);
-    if (w > F.weightMax(p.str) - this.weightOf(p)) { this.exchTell(p, '무거워서 거둘 수 없습니다.'); return; }
-    for (const e of mine) { const took = this.giveItem(p, e.k, e.i, e.n, iisX(e)); e.n -= took; }
-    d.list = d.list.filter(e => e.n > 0);
-    this.exchSave(); this.save(p); this.sendInv(p); this.sendExch(p);
+    if (w > F.weightMax(p.str) - this.weightOf(p)) { this.story.msg(p, 0); return; }
+    d.list = d.list.filter(e => e.seller !== p.name);
+    for (const e of mine) this.giveItem(p, e.k, e.i, e.n, iisX(e));
+    this.exchSave(); this.save(p); this.sendInv(p);
   }
   // ---------- 은행 ----------
   // 돈은 40억까지, 물건은 스무 칸. 같은 물건은 한 칸에 쌓인다. 수수료는 없다
