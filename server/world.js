@@ -1916,6 +1916,7 @@ class World {
   killPlayer(d, announce = true, killer = null) {
     if (announce) this.broadcast({ t: 'die', id: d.id });
     this.game.pk.killed(d, killer);                                    // 벌칙 (Dead 0x43b2ab)
+    if (killer && !killer.mob) this.game.army.killScore(killer, d);     // 전쟁 점수 (IncreaseWarScoreIfWar: DoSkillAttackUser 0x45f6b7, ApplyAttack 0x46f343)
     if (d.trade) this.game.trades.cancel(d);
     d.hp = 0; d.dead = true; d.target = 0; d.cast = null; d.goal = null; d.pick = 0; d.talk = 0;
     this.game.deathPenalty(d);
@@ -2069,6 +2070,7 @@ class Game {
     this.mopInfo = readJson('data', 'mops.json') || {};
     this.story = new STORY.Story(this); this.subq = new SUBQ.SubQuest(this); this.ship = new SHIP.SpaceShip(this); this.pk = new PKM.PK(this); this.board = new BOARD.Board(this); this.accounts = new ACC.Accounts(this); this.pills = new Pills(); this.groups = new Groups(this); this.trades = new Trades(this); this.mail = new Mail(this); this.army = new Army(this);
     // 기지 방어물: 기록이 없으면 처음 상태로 (CMapServerServer::InitializeArmyBase), 있으면 맵 131 에 놓는다 (LoadAgitInfo 뒤)
+    setInterval(() => { try { this.army.warTick(Date.now()); } catch (e) { console.error('[전쟁]', e.message); } }, 1000).unref();   // 맵센터 전쟁 시간 관리 (0x401670)
     setImmediate(() => { try { if (!Object.keys(this.army.baseGuards()).length) this.army.initBase(); else this.army.placeGuards(); } catch (e) { console.error('[기지]', e.message); } });
     this.lang = 1;                                               // 서버 설정 rmServer.ini [Info] Lang=1 (+0x3664, 0x445e40)
     this.gEvents = readJson('data', 'events.json') || {}; this.shops = readJson('data', 'shops.json') || {};

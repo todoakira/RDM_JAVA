@@ -31,6 +31,11 @@
   옮김: 아지트 고르기·빌리기 (ProcessClickEmptyAgit, ProcessRentEmptyAgit), 임대료 (ProcessPayAgitRentCost), 돌려주기 (ProcessRestoreAgit), 금고 돈·물건, 아지트로 가기 (ProcessGoArmyAgit, 전쟁 중 상대 입장은 전쟁과 함께), 활동비 (ProcessPayArmyActivityCost), 아지트 관리 창 (0x75c), 상점·아지트 세율 (0x75e·0x760·0x7ae), 귀환 (ProcessReturnAgit 0x778).
   군단 상점(1~24) 차지는 기지·전쟁과 함께 (RMS_ARMY_BEGINCONTROLARMYSHOP, CHANGESHOPOWNER), 세금이 상점 값에 붙는 것도 그때.
   옮김: 기지 처음 상태 (RMS_ARMY_INITIALIZEARMYBASE 문 24 + 기관총·지뢰·독가스 각 25), 기지 관리 창, 방어물 놓기, 문 수리, 기지 반납, 기지 금고(돈 열 칸)·기지 상점 801~804.
+  옮김(전쟁): 전쟁 관리 창·선포 대상·장소·선포 창 (0x748~0x74d, 0x7b0), 선포 조건 (동맹·이미 전쟁·최근 48/120 시간·만든 지 7 일·장소·등급, 서버 20~21 시),
+  시작·끝 시간 관리, 아지트 공격 점수 1분 −60, 처치 점수 (IncreaseWarScoreIfWar), 종전협정 (거절 시 상태 +2. 받아들여도 원작은 아무 일 없음), 항복,
+  결과 판정 (일반·아지트·상점·기지, svMapCenter 0x402310/0x402b10/0x4030e0/0x403370) 과 그에 따른 해산·아지트·상점·기지 이동.
+  채운 것: 선포 우편 글은 가진 SP(v2.1)에서 중국어로 바뀌어 있어 넣지 않았다. 종전협정 물음(0x74f) 글은 0/0/0x14c 를 썼다.
+  남은 것: 아지트 전쟁 코드 (DoGenerateAgitWarCode·ProcessAgitCodeEntered) 와 공격 군단의 아지트 입장, 0x166 (진영 간 전쟁 열림 날짜 +0x31cc), 용병(tblHiredSoldierList).
   남은 원작 함수: 기지 점수·점령 (ProcessArmyBaseScore, 점수 자리 4 곳), 지뢰·독가스 터짐 (ProcessBaseDefenseSystem: 반경 4 에 100만 / 8 에 50만) — 둘 다 기지 공격 군단 판정이 필요해 전쟁과 함께,
   전쟁 (ProcessStartDeclareWar, ProcessDeclareWar, ProcessWarBegin, ProcessEndWar, ProcessEndWarAgreement, ProcessSurrenderOfWar, ChangeWarScore, IncreaseWarScoreIfWar, 아지트 전쟁 코드 DoGenerateAgitWarCode·ProcessAgitCodeEntered),
   군단 이동 (ProcessGoArmyAgit, ProcessWarpToMember, ProcessUseWarpSkill)

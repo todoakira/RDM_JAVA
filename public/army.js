@@ -205,7 +205,7 @@ const ArmyUI = (() => {
     if (!d.dataset.ok) {
       d.dataset.ok = 1;
       const no = () => UI.sysLine('아직 없는 기능입니다.');
-      const act = [() => ltMenu(), () => allyMenu(), no, () => bulletin(), () => A({ a: 'members' }), () => cmdMenu(), () => A({ a: 'agitmanage' }), () => A({ a: 'basemanage' }),
+      const act = [() => ltMenu(), () => allyMenu(), () => A({ a: 'warmanage' }), () => bulletin(), () => A({ a: 'members' }), () => cmdMenu(), () => A({ a: 'agitmanage' }), () => A({ a: 'basemanage' }),
         () => UI.msgBox(M0(0x65), ['yes', 'no'], y => { if (y) { A({ a: 'breakup' }); hide(d); } })];
       act.forEach((fn, k) => btn(d, 493, 19, Z20_TOP[k], 97, 23, fn, M0(0xf3 + k).trim()));
       btn(d, 553, 35, 281, 60, 20, () => hide(d));
@@ -592,6 +592,53 @@ const ArmyUI = (() => {
     }
     show(d);
   }
+  // ---- 전쟁 관리 (0x749 → ia-z10-ba 137×130, 0x10058de0): 선전포고 0x7b0 · 종전협정 0x74e · 항복 0/0/0x14d → 0x752
+  function warManage(m) {
+    const d = win('arWar', 480, 137, 130);
+    if (!d.dataset.ok) {
+      d.dataset.ok = 1;
+      const b1 = btn(d, 481, 19, 18, 97, 23, () => { if (!b1.dataset.off) { A({ a: 'wartargets' }); hide(d); } }, M0(0x114).trim()); b1.id = 'arWarDecl';
+      const b2 = btn(d, 481, 19, 44, 97, 23, () => { if (!b2.dataset.off) A({ a: 'waragree' }); }, M0(0x115).trim()); b2.id = 'arWarAgree';
+      const b3 = btn(d, 481, 19, 70, 97, 23, () => { if (!b3.dataset.off) UI.msgBox(M0(0x14d), ['yes', 'no'], y => { if (y) { A({ a: 'warsurrender' }); hide(d); } }); }, M0(0x116).trim()); b3.id = 'arWarSur';
+      btn(d, 553, 38, 101, 60, 20, () => hide(d));
+    }
+    // FUN_10059600: 전쟁 중이면 선전포고를 끄고, 아니면 종전협정·항복을 끈다
+    const set = (id, off) => { const b = el(id); b.dataset.off = off ? 1 : ''; b.style.opacity = off ? .5 : 1; };
+    set('arWarDecl', m.inWar); set('arWarAgree', !m.inWar); set('arWarSur', !m.inWar); show(d);
+  }
+  // ---- 목록 창 (ia-z25-ba 214×184, 0x10068320 / 0x10069450): 제목, 목록, 확인·취소
+  function pickList(id, title, rows, cb) {
+    const d = win(id, 499, 214, 184);
+    if (!d.dataset.ok) {
+      d.dataset.ok = 1;
+      const t = text(d, 30, 23, 153, 14, ''); t.className += ' arPlT';
+      const l = document.createElement('div'); l.className = 'arPl'; l.style.cssText = 'position:absolute;left:34px;top:60px;width:132px;height:88px;overflow-y:auto;color:#fff;font:12px var(--uf)'; d.appendChild(l);
+      btn(d, 560, 50, 157, 47, 20, () => { if (d._sel !== undefined) { const f = d._cb, v = d._sel; hide(d); f(v); } });
+      btn(d, 457, 99, 157, 60, 20, () => hide(d));
+    }
+    d.querySelector('.arPlT').textContent = title; d._cb = cb; d._sel = undefined;
+    const l = d.querySelector('.arPl'); l.innerHTML = '';
+    rows.forEach(([label, v]) => { const r = document.createElement('div'); r.textContent = label; r.style.cssText = 'height:14px;cursor:pointer'; r.onclick = () => { for (const o of l.children) o.style.background = ''; r.style.background = 'rgba(255,255,255,.25)'; d._sel = v; }; r.ondblclick = () => { d._sel = v; const f = d._cb; hide(d); f(v); }; l.appendChild(r); });
+    show(d);
+  }
+  // ---- 선포 (0x74b → 장소 고르기 0x9cc4c, 선포 창 ia-z6-ba 215×201, 0x1006a830): 시작까지 시간, 전쟁 기간 (ia-z6-bu 로 늘이고 줄인다) → 0x74c
+  const PLACE_NAME = p => p.k === 1 ? `${M0(0xd9)} ${p.n > 20 ? p.n - 20 : p.n}` : p.k === 2 ? M0(0x173 + p.n) : p.k === 3 ? M0(0x173) : '';
+  function warDeclareWin(name, place) {
+    const d = win('arWarDecl2', 519, 215, 201);
+    if (!d.dataset.ok) {
+      d.dataset.ok = 1;
+      text(d, 15, 23, 60, 14, M0(0x142)); const n = text(d, 80, 23, 120, 14, ''); n.id = 'arWdName';
+      text(d, 15, 59, 60, 14, M0(0x119)); const pl = text(d, 80, 59, 120, 14, ''); pl.id = 'arWdPlace';
+      text(d, 15, 95, 90, 14, M0(0x11a)); const s = input(d, 111, 95, 30, 14, 3); s.id = 'arWdStart'; text(d, 145, 95, 50, 14, M0(0x11b));
+      text(d, 15, 122, 90, 14, M0(0x11c)); const du = text(d, 96, 142, 42, 14, ''); du.id = 'arWdDur'; du.style.textAlign = 'center';
+      btn(d, 520, 75, 140, 19, 19, () => { d._dur = Math.max(1, d._dur - 1); el('arWdDur').textContent = fmt(M0(0x11d), d._dur); });
+      btn(d, 520, 140, 140, 19, 19, () => { d._dur = Math.min(255, d._dur + 1); el('arWdDur').textContent = fmt(M0(0x11d), d._dur); });
+      btn(d, 560, 54, 167, 47, 20, () => { A({ a: 'wardeclare', name: d._name, kind: d._place.k, place: d._place.n, start: +el('arWdStart').value | 0, dur: d._dur }); hide(d); });
+      btn(d, 457, 105, 167, 60, 20, () => hide(d));
+    }
+    d._name = name; d._place = place; d._dur = d._dur || 1;
+    el('arWdName').textContent = name; el('arWdPlace').textContent = PLACE_NAME(place); el('arWdStart').value = '24'; el('arWdDur').textContent = fmt(M0(0x11d), d._dur); show(d);
+  }
   function handle(m) {
     switch (m.w) {
       case 'computer': computer(); break;
@@ -599,6 +646,11 @@ const ArmyUI = (() => {
       case 'agitrent': agitRent(m); break;
       case 'safe': safe(); break;
       case 'agitmanage': agitManage(); break;
+      case 'warmanage': warManage(m); break;
+      case 'wartargets': pickList('arWarList', M0(0x142), m.names.map(n => [n, n]), n => A({ a: 'warstart', name: n })); break;
+      case 'warplaces': if (!m.places.length) warDeclareWin(m.name, { k: 0, n: 0 }); else pickList('arWarPlace', M0(0x118), m.places.map(p => [PLACE_NAME(p), p]), p => warDeclareWin(m.name, p)); break;
+      case 'wardeclared': UI.msgBox(M0(0x1a3), ['ok']); break;
+      case 'askagree': UI.msgBox(m.name + '\n' + M0(0x14c), ['yes', 'no'], y => A({ a: 'waranswer', yes: y ? 1 : 0 })); break;   // 0x74f
       case 'basesafe': baseSafe(); break;
       case 'basemanage': baseManage(); break;
       case 'addguard': addGuard(m); break;

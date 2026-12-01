@@ -7,6 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const F = require('./formulas');
 const { sameIIS, iisOf, iisX } = require('./iis');
+const WAR = require('./war');
 
 const ROOT = path.join(__dirname, '..');
 const DAY = 24 * 3600 * 1000;
@@ -878,4 +879,5 @@ class Army {
     if (ch) this.save();
   }
 }
+Object.assign(Army.prototype, WAR);   // 전쟁 (server/war.js)
 module.exports = { Army, STATE };
