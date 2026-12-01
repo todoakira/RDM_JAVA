@@ -205,7 +205,7 @@ const ArmyUI = (() => {
     if (!d.dataset.ok) {
       d.dataset.ok = 1;
       const no = () => UI.sysLine('아직 없는 기능입니다.');
-      const act = [() => ltMenu(), () => allyMenu(), no, () => bulletin(), () => A({ a: 'members' }), () => cmdMenu(), () => A({ a: 'agitmanage' }), no,
+      const act = [() => ltMenu(), () => allyMenu(), no, () => bulletin(), () => A({ a: 'members' }), () => cmdMenu(), () => A({ a: 'agitmanage' }), () => A({ a: 'basemanage' }),
         () => UI.msgBox(M0(0x65), ['yes', 'no'], y => { if (y) { A({ a: 'breakup' }); hide(d); } })];
       act.forEach((fn, k) => btn(d, 493, 19, Z20_TOP[k], 97, 23, fn, M0(0xf3 + k).trim()));
       btn(d, 553, 35, 281, 60, 20, () => hide(d));
@@ -421,7 +421,10 @@ const ArmyUI = (() => {
   }
   // ---- 자금 관리 (0x769 → ia-z40-ba 186×186, 0x100450d0): 세 칸. 돈을 칸에 끌어 놓으면 0/0/0x43 → 0x76c, 칸을 누르면 0/0/0x45 → 0x76e
   let sMoney = [0, 0, 0];
+  // 기지는 열 칸 (0x7ab → ia-z5-ba 186×500, 0x10047b10): 이름 (30, 16+약 44k), 금액 (87, 36+약 44k), 닫기 (63,470)
+  const SM10_L = [16, 59, 104, 147, 192, 237, 279, 323, 368, 411], SM10_V = [36, 79, 124, 167, 212, 257, 299, 343, 388, 431];
   function safeMoney(m) {
+    if ((m.money && m.money.length === 10) || (m.slot > 3) || (!m.money && el('arSafeM10') && el('arSafeM10').style.display === 'block')) return safeMoney10(m);
     const d = win('arSafeM', 516, 186, 186);
     if (!d.dataset.ok) {
       d.dataset.ok = 1;
@@ -435,6 +438,22 @@ const ArmyUI = (() => {
     if (m.money) sMoney = m.money.slice();
     if (m.slot) sMoney[m.slot - 1] = m.money1;
     sMoney.forEach((v, i) => { el('arSm' + i).textContent = v.toLocaleString(); }); show(d);
+  }
+  let sMoney10 = Array(10).fill(0);
+  function safeMoney10(m) {
+    const d = win('arSafeM10', 517, 186, 500);
+    if (!d.dataset.ok) {
+      d.dataset.ok = 1;
+      SM10_L.forEach((y, i) => {
+        text(d, 30, y, 129, 12, fmt(M0(0x140), i + 1));
+        const v = text(d, 87, SM10_V[i], 72, 16, '0'); v.id = 'arSm10_' + i; v.style.cursor = 'pointer'; v.style.textAlign = 'right';
+        v.onclick = () => { if (sMoney10[i] > 0) UI.askNum(M0(0x45), sMoney10[i], n => A({ a: 'safemoneymove', slot: i + 1, n, put: 0 })); };
+      });
+      btn(d, 553, 63, 470, 60, 20, () => hide(d));
+    }
+    if (m.money) sMoney10 = m.money.slice();
+    if (m.slot) sMoney10[m.slot - 1] = m.money1;
+    sMoney10.forEach((v, i) => { el('arSm10_' + i).textContent = v.toLocaleString(); }); show(d);
   }
   // ---- 물품 관리 (0x76b → ia-z27-ba 442×461, 0x10063010): 10×10 칸 (35×35, 40 간격). 끌어 놓으면 0/0/0x44 → 0x770, 두 번 누르면 꺼내기
   let sItems = [];
@@ -458,6 +477,11 @@ const ArmyUI = (() => {
     if (sm && sm.style.display === 'block' && sm.contains(under) && dr.slot === 'money') {
       const r = sm.getBoundingClientRect(), y = (under.getBoundingClientRect().top - r.top), slot = y < 59 ? 1 : y < 104 ? 2 : 3;
       UI.askNum(M0(0x43), window.myMoney ? window.myMoney() : 4000000000, n => A({ a: 'safemoneymove', slot, n, put: 1 })); return true;
+    }
+    const s10 = el('arSafeM10');
+    if (s10 && s10.style.display === 'block' && s10.contains(under) && dr.slot === 'money') {
+      const y = under.getBoundingClientRect().top - s10.getBoundingClientRect().top; let slot = 1; SM10_L.forEach((t, i) => { if (y >= t) slot = i + 1; });
+      UI.askNum(M0(0x43), 4000000000, n => A({ a: 'safemoneymove', slot, n, put: 1 })); return true;
     }
     if (si && si.style.display === 'block' && si.contains(under) && typeof dr.slot === 'number') {
       UI.askNum(M0(0x44), dr.it.n || 1, n => A({ a: 'safeput', slot: dr.slot, n })); return true;
@@ -505,6 +529,69 @@ const ArmyUI = (() => {
     }
     d.dataset.shop = m.shop; el('arTaxCur').textContent = m.rate; el('arTaxNew').value = ''; show(d);
   }
+  // ---- 기지 관리 (0x79d → ia-z9-ba 190×170, 0x10055d00): ia-z9-bu (23, 28/54/80/106) 아지트 세율조정 0x7ae · 방어 시스템 (ia-z10) · 내부 수리 0x7a2 · 반납 0/0/0x150 → 0x7a6
+  function baseManage() {
+    const d = win('arBase', 526, 190, 170);
+    if (!d.dataset.ok) {
+      d.dataset.ok = 1;
+      btn(d, 527, 23, 28, 148, 23, () => A({ a: 'agittax' }), M0(0x1ae).trim());
+      btn(d, 527, 23, 54, 148, 23, () => guardMenu(), M0(0x131).trim());
+      btn(d, 527, 23, 80, 148, 23, () => A({ a: 'repairclick' }), M0(0x132).trim());
+      btn(d, 527, 23, 106, 148, 23, () => UI.msgBox(M0(0x150), ['yes', 'no'], y => { if (y) { A({ a: 'baserestore' }); hide(d); } }), M0(0x133).trim());
+      btn(d, 457, 67, 140, 60, 20, () => hide(d));
+    }
+    show(d);
+  }
+  // 방어 시스템 고르기 (ia-z10-ba 137×130, 0x100568b0): 기관총 1 · 지뢰 2 · 독가스 3 → 0x79e
+  function guardMenu() {
+    const d = win('arGuardK', 480, 137, 130);
+    if (!d.dataset.ok) {
+      d.dataset.ok = 1;
+      [0x137, 0x138, 0x139].forEach((t, i) => btn(d, 481, 19, 18 + 26 * i, 97, 23, () => { A({ a: 'guardclick', kind: i + 1 }); hide(d); }, M0(t).trim()));
+      btn(d, 553, 38, 101, 60, 20, () => hide(d));
+    }
+    show(d);
+  }
+  // 방어물 놓기 (0x79f → ia-z34-ba 223×159, 0x1004d450): 현재수량 n/25, 비용 0/0/0x13b, 좌표 X·Y, 확인 → 0x7a0
+  function addGuard(m) {
+    const d = win('arGuardAdd', 508, 223, 159);
+    if (!d.dataset.ok) {
+      d.dataset.ok = 1;
+      text(d, 25, 23, 75, 17, M0(0x13a)); const n = text(d, 140, 23, 50, 17, ''); n.id = 'arGaN';
+      const c = text(d, 25, 50, 160, 40, ''); c.id = 'arGaCost'; c.style.whiteSpace = 'pre-line';
+      text(d, 23, 95, 60, 14, M0(0x13c));
+      const x = input(d, 105, 95, 30, 14, 3); x.id = 'arGaX'; const y = input(d, 156, 95, 30, 14, 3); y.id = 'arGaY';
+      btn(d, 560, 58, 126, 47, 20, () => { A({ a: 'guardadd', kind: +d.dataset.kind, x: +el('arGaX').value, y: +el('arGaY').value }); hide(d); });
+      btn(d, 457, 111, 126, 60, 20, () => hide(d));
+    }
+    d.dataset.kind = m.kind; el('arGaN').textContent = `${m.n}/${m.max}`;
+    el('arGaCost').textContent = fmt(M0(0x13b), m.cost / 10000, 1); el('arGaX').value = ''; el('arGaY').value = ''; show(d); el('arGaX').focus();
+  }
+  // 내부 수리 (0x7a3 → ia-z39-ba 321×274, 0x1004e010): 문 묶음 여덟 (손상 %), 누르면 0/0/0x14f (비용) → 0x7a4
+  const RP_POS = [[38, 24], [252, 24], [67, 70], [223, 70], [67, 160], [223, 160], [38, 204], [252, 204]];
+  function repair(m) {
+    const d = win('arRepair', 513, 321, 274);
+    if (!d.dataset.ok) {
+      d.dataset.ok = 1;
+      RP_POS.forEach(([x, y], i) => { const b = btn(d, 561, x, y, 29, 16, () => { const pct = +b.dataset.p || 0; if (!pct) return; UI.msgBox(fmt(M0(0x14f), Math.floor(pct * (+d.dataset.unit) / 100)), ['yes', 'no'], ok => { if (ok) A({ a: 'repair', grp: i + 1 }); }); }, '0'); b.id = 'arRp' + i; b.style.fontSize = '10px'; });
+      text(d, 110, 130, 110, 14, M0(0x13d));
+      btn(d, 553, 131, 241, 60, 20, () => hide(d));
+    }
+    d.dataset.unit = m.unit;
+    m.groups.forEach((v, i) => { const b = el('arRp' + i); b.dataset.p = v; b.textContent = String(v); });
+    show(d);
+  }
+  // ---- 기지 금고 (0x7a7 → ia-z1-ba 131×191, 0x10048fd0): ia-z1-bu (17, 19/45/71/97/122) 물품 보관/인출 0x76a · 무기·방어구·장신구·회복제 구입 0x7a8 (1~4)
+  function baseSafe() {
+    const d = win('arBaseSafe', 478, 131, 191);
+    if (!d.dataset.ok) {
+      d.dataset.ok = 1;
+      btn(d, 479, 17, 19, 97, 23, () => A({ a: 'safeitems' }), M0(0x143).trim());
+      [45, 71, 97, 122].forEach((y, i) => btn(d, 479, 17, y, 97, 23, () => A({ a: 'baseshop', n: i + 1 }), M0(0x144 + i).trim()));
+      btn(d, 553, 34, 154, 60, 20, () => hide(d));
+    }
+    show(d);
+  }
   function handle(m) {
     switch (m.w) {
       case 'computer': computer(); break;
@@ -512,6 +599,10 @@ const ArmyUI = (() => {
       case 'agitrent': agitRent(m); break;
       case 'safe': safe(); break;
       case 'agitmanage': agitManage(); break;
+      case 'basesafe': baseSafe(); break;
+      case 'basemanage': baseManage(); break;
+      case 'addguard': addGuard(m); break;
+      case 'repair': repair(m); break;
       case 'shoptax': shopTax(m); break;
       case 'taxrate': taxRate(m); break;
       case 'safemoney': safeMoney(m); break;

@@ -30,7 +30,8 @@
   16 아지트로 가기 0x797 (SendOpenGoAgit 0x41b400, 조건 +0x4348 ≥ 5000). 군단 아니면 0x32 / 0xdb.
   옮김: 아지트 고르기·빌리기 (ProcessClickEmptyAgit, ProcessRentEmptyAgit), 임대료 (ProcessPayAgitRentCost), 돌려주기 (ProcessRestoreAgit), 금고 돈·물건, 아지트로 가기 (ProcessGoArmyAgit, 전쟁 중 상대 입장은 전쟁과 함께), 활동비 (ProcessPayArmyActivityCost), 아지트 관리 창 (0x75c), 상점·아지트 세율 (0x75e·0x760·0x7ae), 귀환 (ProcessReturnAgit 0x778).
   군단 상점(1~24) 차지는 기지·전쟁과 함께 (RMS_ARMY_BEGINCONTROLARMYSHOP, CHANGESHOPOWNER), 세금이 상점 값에 붙는 것도 그때.
-  남은 원작 함수: 기지 (InitializeArmyBase, ProcessRepairArmyBase, ProcessRestoreArmyBase, ProcessOpenArmyBaseShop, AddBaseGuard, ProcessArmyBaseScore),
+  옮김: 기지 처음 상태 (RMS_ARMY_INITIALIZEARMYBASE 문 24 + 기관총·지뢰·독가스 각 25), 기지 관리 창, 방어물 놓기, 문 수리, 기지 반납, 기지 금고(돈 열 칸)·기지 상점 801~804.
+  남은 원작 함수: 기지 점수·점령 (ProcessArmyBaseScore, 점수 자리 4 곳), 지뢰·독가스 터짐 (ProcessBaseDefenseSystem: 반경 4 에 100만 / 8 에 50만) — 둘 다 기지 공격 군단 판정이 필요해 전쟁과 함께,
   전쟁 (ProcessStartDeclareWar, ProcessDeclareWar, ProcessWarBegin, ProcessEndWar, ProcessEndWarAgreement, ProcessSurrenderOfWar, ChangeWarScore, IncreaseWarScoreIfWar, 아지트 전쟁 코드 DoGenerateAgitWarCode·ProcessAgitCodeEntered),
   군단 이동 (ProcessGoArmyAgit, ProcessWarpToMember, ProcessUseWarpSkill)
 - 배틀 리그 전용 서버 모드 (-BattleArena·-BattleMatch·-BattleServer 로 띄운 서버, BillBattleDB 의 참가비·점수·편·순위·우승 기록). 원작 3944 서버도 이 모드 없이 돌았고, 보통 서버에서는 투기장·대전장에 들어갈 수 없다 (이동 지점은 아무 일 없음, NPC 45 도 아무 일 없음). 이것은 옮겼다.

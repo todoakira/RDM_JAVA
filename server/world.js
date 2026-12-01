@@ -1161,6 +1161,15 @@ class World {
     for (const m of [...this.mobs.values()]) { this.release(m); this.mobs.delete(m.id); this.broadcast({ t: 'die', id: m.id }); this.respawnLater(m); }
   }
   // 배치표의 영역 좌표를 그대로 써서 자리를 고른다 (CMopServer::LoadMop 0x4773ac)
+  // 군단 기지 방어물 (CMopServer::AddBaseGuard 0x4777b0): 0x3b·0x3c 기관총, 0x3d 문 (이름 BMG/BaseDoor + 번호). 체력은 기지 기록 그대로
+  spawnGuard(g) {
+    const info = this.game.mopInfo[g.kind]; if (!info) return null;
+    const s = { kind: g.kind, rect: [g.x, g.y, g.x, g.y], pattern: 0, name: (g.kind === 0x3d ? 'BaseDoor' : 'BMG') + g.no, drops: [] };
+    const m = this.spawnMob(s, 'guard' + g.no, { x: g.x, y: g.y, z: 0 }); if (!m) return null;
+    m.guard = g.no; m.hp = Math.min(m.maxHp, g.hp); if (m.hp <= 0) { this.release(m); this.mobs.delete(m.id); return null; }
+    this.broadcast({ t: 'madd', m: pubM(m) }); return m;
+  }
+  removeGuards() { for (const m of [...this.mobs.values()]) if (m.guard) { this.release(m); this.mobs.delete(m.id); this.broadcast({ t: 'die', id: m.id }); } }
   spawnMob(s, sid, pos) {
     const info = this.game.mopInfo[s.kind];
     const t = (pos && this.canMop(pos) && !this.occ.has(this.key(pos)) ? { x: pos.x, y: pos.y, z: pos.z } : null) || this.findFirstEmptyPlace(s.rect, q => this.canMop(q)); if (!t) return null;
@@ -1867,6 +1876,7 @@ class World {
     }
     const before = d.hp;
     d.hp = Math.max(0, d.hp - dmg); d.hitAt = now;
+    if (d.guard) this.game.army.guardHp(d.guard, d.hp);   // CArmy::SetArmyBaseGuardHP
     // 공격자가 장비 +0x4358 (분류 6 의 18 번) 이거나 효과 82·83 이면 50% 로 맞은 쪽에 효과 27 을 공격자 DB 기골 ÷ 100 초.
     //   몬스터는 맞은 뒤 체력이 최대의 절반보다 많을 때 (CMopServer::DecreaseHP 0x478502), 사람은 체력이 공격자 최대 체력의 1/10 이상일 때 (0x439611)
     if (a && !a.mob && dmg > 0 && (a.eqFlag4358 || this.fxOn(a, 82, now) || this.fxOn(a, 83, now))) {
@@ -1889,6 +1899,7 @@ class World {
     this.near(a, { t: 'atk', id: a.id, tid: d.id, dir: a.dir, dmg, hp: d.hp, ...extra });
     if (d.hp > 0) return;
     this.broadcast({ t: 'die', id: d.id, by: !d.mob && a && !a.mob ? a.name : undefined });
+    if (d.mob && d.guard) { this.release(d); this.mobs.delete(d.id); this.game.army.guardHp(d.guard, 0); return; }   // 기지 방어물은 다시 나지 않는다
     if (d.mob) {
       this.release(d); this.mobs.delete(d.id);
       if (d.item) this.dropItem(d, d.item);
@@ -2057,6 +2068,8 @@ class Game {
   constructor() {
     this.mopInfo = readJson('data', 'mops.json') || {};
     this.story = new STORY.Story(this); this.subq = new SUBQ.SubQuest(this); this.ship = new SHIP.SpaceShip(this); this.pk = new PKM.PK(this); this.board = new BOARD.Board(this); this.accounts = new ACC.Accounts(this); this.pills = new Pills(); this.groups = new Groups(this); this.trades = new Trades(this); this.mail = new Mail(this); this.army = new Army(this);
+    // 기지 방어물: 기록이 없으면 처음 상태로 (CMapServerServer::InitializeArmyBase), 있으면 맵 131 에 놓는다 (LoadAgitInfo 뒤)
+    setImmediate(() => { try { if (!Object.keys(this.army.baseGuards()).length) this.army.initBase(); else this.army.placeGuards(); } catch (e) { console.error('[기지]', e.message); } });
     this.lang = 1;                                               // 서버 설정 rmServer.ini [Info] Lang=1 (+0x3664, 0x445e40)
     this.gEvents = readJson('data', 'events.json') || {}; this.shops = readJson('data', 'shops.json') || {};
     this.items = readJson('data', 'items.json') || {};

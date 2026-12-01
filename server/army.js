@@ -112,7 +112,7 @@ class Army {
       if (!(id > 0)) { this.msg(p, 0x32); return; }
       const n = this.agitNo(w.mapId), own = this.isBase(w) ? this.isBaseOwner(id) : n > 0 && this.isAgitOwner(id, n);
       if (kind === 15) { if (!own) { this.msg(p, 0x32); return; } p.send({ t: 'army', w: 'agitcomputer' }); return; }   // 0x725: 관리 로그인
-      if (kind === 13) { if (n < 0 && !this.isBase(w)) return; if (!own) { this.msg(p, 0x32); return; } this.safeOpen(p); return; }   // 금고 0x767
+      if (kind === 13) { if (n < 0 && !this.isBase(w)) return; if (!own) { this.msg(p, 0x32); return; } if (this.isBase(w)) p.send({ t: 'army', w: 'basesafe' }); else this.safeOpen(p); return; }   // 기지는 0x7a7   // 금고 0x767
       if (kind === 14) { if (!own) { this.msg(p, 0x32); return; } this.game.board.open(p, this.isBase(w) ? 0x33 : n + 10); return; }   // 군단 게시판
     }
     if (kind === 16) {                                                  // 아지트로 가기 (+0x4348 ≥ 5000, SendOpenGoAgit 0x797)
@@ -127,6 +127,7 @@ class Army {
     const w = p.world, n = this.agitNo(w.mapId), k = n >= 1 ? n : this.isBase(w) ? 100 : 0; if (!k) return null;
     const own = k === 100 ? this.isBaseOwner(id) : this.isAgitOwner(id, k);
     let g = k === 100 ? (this.db.base.safe ||= { money: [0, 0, 0], items: {} }) : this.db.agits[k];
+    if (g && k === 100) while (g.money.length < 10) g.money.push(0);   // 기지 금고 돈은 열 칸 (0x7ab, 0x28 바이트)
     return { id, k, own, g };
   }
   safeBusy(p) { if (p.pshop) { this.msg(p, 0xa0); return true; } if (p.growing) { this.msg(p, 0x182); return true; } return false; }
@@ -138,8 +139,8 @@ class Army {
   }
   // 넣기 (ProcessAddArmySafeMoney 0x417900): 칸 1~3, 칸마다 40억까지 (CArmy::AddAgitSafeMoney). 빼기는 권한 8 (ProcessGetArmySafeMoney 0x417b30)
   safeMoneyMove(p, slot, n, put) {
-    slot |= 0; n = Math.floor(Number(n)); if (this.safeBusy(p) || slot < 1 || slot > 3 || !(n >= 1)) return;
-    const s = this.safeOf(p); if (!s) return; if (!s.own) { this.msg(p, 0x1e); return; }
+    slot |= 0; n = Math.floor(Number(n)); if (this.safeBusy(p) || slot < 1 || !(n >= 1)) return;
+    const s = this.safeOf(p); if (!s || slot > s.g.money.length) return; if (!s.own) { this.msg(p, 0x1e); return; }
     const M = 4000000000, have = Math.min(p.money, M), m = s.g.money;
     if (put) { n = Math.min(n, have, M - m[slot - 1]); if (n < 1) return; m[slot - 1] += n; p.money = have - n; }
     else {
@@ -266,6 +267,114 @@ class Army {
     if (grp(map) !== grp(cur)) { this.msg(p, 0xc1); return; }
     const d = this.defPos(map); if (d) this.game.gotoMap(p, map, d[0], d[1]);
   }
+  // ---- 군단 기지 (맵 131). tblArmyBase1 / tblArmyBaseGuardList1
+  //   방어물 종류: 61(0x3d) 문, 0x3b·0x3c 기관총(몬스터), 0x3e 지뢰, 0x3f 독가스 (CArmyManager 목록, 밟으면 터진다)
+  baseGuards() { return (this.db.base.guards ||= {}); }
+  guardCount(k, k2) { return Object.values(this.baseGuards()).filter(g => g.kind === k || (k2 && g.kind === k2)).length; }   // GetArmyBaseGuardCount
+  validGuardPos(x, y) { return !Object.values(this.baseGuards()).some(g => g.x === x && g.y === y); }                       // IsValidArmyBaseGuardPosition ("X=%d and Y=%d")
+  emptyGuardNo() { const g = this.baseGuards(); return Math.max(0, ...Object.keys(g).map(Number)) + 1; }                   // GetEmptyArmyBaseGuardNumber (MAX+1)
+  guardHp(no, hp) { const g = this.baseGuards()[no]; if (!g) return; if (hp <= 0 && g.kind !== 0x3d) delete this.baseGuards()[no]; else g.hp = Math.max(0, hp); this.saveSoon(); }
+  saveSoon() { if (this._st) return; this._st = setTimeout(() => { this._st = null; this.save(); }, 2000); }
+  // RMS_ARMY_INITIALIZEARMYBASE + CMapServerServer::InitializeArmyBase 0x446e20: 주인 없음, 문 24 개, 그 밖 75 개를 빈 자리에 무작위로
+  initBase() {
+    const DOORS = [[8,17],[9,16],[10,15],[89,16],[90,17],[91,18],[20,47],[21,47],[22,47],[77,47],[78,47],[79,47],[20,112],[21,112],[22,112],[78,112],[79,112],[80,112],[6,142],[7,143],[8,144],[92,144],[93,143],[94,142]];
+    const shopsLost = Object.keys(this.db.shops).filter(n => this.db.shops[n].army === this.db.base.owner);
+    void shopsLost;
+    this.db.base = { owner: 0, begin: Date.now(), tax: 0, gain: 0, safe: (this.db.base && this.db.base.safe) || { money: [0, 0, 0], items: {} }, guards: {} };
+    for (const a of Object.values(this.db.armies)) a.baseScore = 0;
+    const G = this.db.base.guards; DOORS.forEach(([x, y], i) => { G[i + 1] = { no: i + 1, kind: 61, x, y, hp: 42664050 }; });
+    const w = this.game.world(131); let no = this.emptyGuardNo();
+    for (let i = 0; i < 75; i++) {
+      const grp = Math.floor(i / 25), kind = grp === 0 ? 0x3b + (Math.random() < .5 ? 0 : 1) : grp === 1 ? 0x3e : 0x3f, hp = grp === 0 ? 0x28ae42 : 0;
+      let pos = null;
+      for (let t = 0; t < 10; t++) { const q = w.findEmptyPlace({ x: Math.floor(Math.random() * w.w), y: Math.floor(Math.random() * w.h), z: 0 }); if (q && this.validGuardPos(q.x, q.y)) { pos = q; break; } pos = q; }
+      if (!pos) continue; G[no] = { no, kind, x: pos.x, y: pos.y, hp }; no++;
+    }
+    this.save(); this.placeGuards();
+  }
+  placeGuards() {
+    const w = this.game.world(131); w.removeGuards();
+    for (const g of Object.values(this.baseGuards())) if (g.kind >= 0x3b && g.kind <= 0x3d) w.spawnGuard(g);
+  }
+  // 기지 관리 (ProcessClickManageArmyBase 0x41a890 → 0x79d, ia-z9-ba)
+  baseManage(p) {
+    const id = this.idOf(p.name, true);
+    if (!(id > 0) || !this.isBaseOwner(id) || !this.permitted(p.name, id, 0x20)) { this.msg(p, 0x101); return; }
+    const side = this.side(p.world); if (side && this.db.armies[id].camp !== side) { this.msg(p, 0xee); return; }
+    p.send({ t: 'army', w: 'basemanage' });
+  }
+  baseWar() { return !!(this.isBaseWar && this.isBaseWar()); }   // CMapServerServer::IsWar (전쟁을 옮길 때)
+  // 방어 시스템 (ProcessClickAddBaseGuard 0x41a9f0 → 0x79f: 종류, 수, 최대 25, 값 100만)
+  guardKind(k) { return k === 1 ? [0x3b, 0x3c] : k === 2 ? [0x3e, 0] : k === 3 ? [0x3f, 0] : null; }
+  baseGuardClick(p, k) {
+    const kk = this.guardKind(k |= 0); if (!kk) return;
+    if (this.baseWar()) { this.msg(p, 0x3e); return; }
+    const n = this.guardCount(kk[0], kk[1]); if (n > 24) { this.msg(p, 0x124); return; }
+    p.send({ t: 'army', w: 'addguard', kind: k, n, max: 25, cost: 1000000 });
+  }
+  // 방어물 놓기 (ProcessAddBaseGuard 0x41ab00): 좌표가 맞고 빈 자리여야 (아니면 0x125). 100만 → 0x130, 모자라면 0x12d
+  baseGuardAdd(p, k, x, y) {
+    const kk = this.guardKind(k |= 0); if (!kk) return; x |= 0; y |= 0;
+    if (this.baseWar()) { this.msg(p, 0x3e); return; }
+    const w = this.game.world(131);
+    const q = x >= 0 && y >= 0 && x <= w.w && y <= w.h && this.validGuardPos(x, y) ? w.findEmptyPlace({ x, y, z: 0 }) : null;
+    if (!q) { this.msg(p, 0x125); return; }
+    if (this.guardCount(kk[0], kk[1]) > 24) { this.msg(p, 0x124); return; }
+    if (p.money < 1000000) { this.msg(p, 0x12d); return; }
+    const no = this.emptyGuardNo(), kind = k === 1 ? 0x3b + (Math.random() < .5 ? 0 : 1) : kk[0];
+    const g = this.baseGuards()[no] = { no, kind, x, y, hp: k === 1 ? 0x28ae42 : 0 };
+    if (kind <= 0x3d) w.spawnGuard(g);
+    p.money -= 1000000; this.game.sendInv(p); this.game.save(p); this.save(); this.msg(p, 0x130);
+  }
+  // 문 손상도 (ProcessClickRepairArmyBase 0x41ada0 → 0x7a3): 문 24 개를 셋씩 여덟 묶음, 묶음마다 평균 손상 %
+  doorDamage() {
+    const G = this.baseGuards(), out = [];
+    for (let grp = 0; grp < 8; grp++) {
+      let s = 0; for (let j = 1; j <= 3; j++) { const g = G[grp * 3 + j], hp = g ? g.hp : 0; s += Math.max(0, 100 - Math.floor(hp * 100 / 42664050)); }
+      out.push(Math.floor(s / 3));
+    }
+    return out;
+  }
+  baseRepairClick(p) { if (this.baseWar()) { this.msg(p, 0x3e); return; } p.send({ t: 'army', w: 'repair', groups: this.doorDamage(), unit: 3000000 }); }
+  // 수리 (ProcessRepairArmyBase 0x41aed0): 묶음의 문 셋, 손상 % × 100만. 돈이 모자라면 0x12e. 다 고치면 0x131
+  baseRepair(p, grp) {
+    grp |= 0; if (grp < 1 || grp > 8) return;
+    if (this.baseWar()) { this.msg(p, 0x3e); return; }
+    const G = this.baseGuards(); let cost = 0;
+    for (let j = grp * 3 - 2; j <= grp * 3; j++) { const hp = G[j] ? G[j].hp : 0; cost += Math.max(0, 100 - Math.floor(hp * 100 / 42664050)) * 1000000; }
+    if (p.money < cost) { this.msg(p, 0x12e); return; }
+    p.money -= cost; this.game.sendInv(p); this.game.save(p);
+    const w = this.game.world(131);
+    for (let j = grp * 3 - 2; j <= grp * 3; j++) {
+      const g = G[j]; if (!g) continue; g.hp = 42664050;
+      const m = [...w.mobs.values()].find(o => o.guard === j);
+      if (m) { m.hp = m.maxHp; w.near(m, { t: 'hp', id: m.id, hp: m.hp }); } else w.spawnGuard(g);
+    }
+    this.save(); this.msg(p, 0x131); this.baseRepairClick(p);
+  }
+  // 기지 반납 (ProcessRestoreArmyBase 0x41b090): 기지 안에서, 전쟁 중이 아닐 때. 주인을 0 으로 (RMS_ARMY_CHANGEARMYBASEOWNER) 하고 기지를 처음으로 → 0x126
+  baseRestore(p) {
+    const id = this.idOf(p.name, true);
+    if (!(id > 0) || !this.isBaseOwner(id) || !this.permitted(p.name, id, 0x20)) { this.msg(p, 0x101); return; }
+    if (!this.isBase(p.world)) { this.msg(p, 0x127); return; }
+    if (this.baseWar()) { this.msg(p, 0x3e); return; }
+    this.changeBaseOwner(id, 0); this.initBase(); this.msg(p, 0x126);
+  }
+  // RMS_ARMY_CHANGEARMYBASEOWNER: 점수를 지우고, 잃은 군단이 아지트가 없으면 상점을 잃고 활동 기간이 지금부터 한 달.
+  //   얻은 군단의 상점은 (Kind=4) 내놓는다
+  changeBaseOwner(from, to) {
+    if (this.db.base.owner !== from) return false;
+    this.db.base.owner = to; this.db.base.begin = Date.now();
+    for (const a of Object.values(this.db.armies)) a.baseScore = 0;
+    if (from && !this.agitCount(from)) {
+      for (const n of Object.keys(this.db.shops)) if (this.db.shops[n].army === from) delete this.db.shops[n];
+      const a = this.db.armies[from]; if (a) { const e = new Date(); e.setMonth(e.getMonth() + 1); a.activity = e.getTime(); }
+    }
+    if (to) for (const n of Object.keys(this.db.shops)) if (this.db.shops[n].army === to) delete this.db.shops[n];
+    this.save(); return true;
+  }
+  // 기지 상점 (ProcessOpenArmyBaseShop 0x41b1f0): 상점 번호 800 + n 의 판매 목록
+  baseShop(p, n) { this.game.openShop && this.game.openShop(p, 800 + (n | 0)); }
   // 아지트로 가기 (ProcessGoArmyAgit 0x41a270): 0 = 기지, 1~20 = 진영 아지트. 들어갈 수 있으면 (13,13), 기지는 기본 자리
   goAgit(p, k) {
     k |= 0; if (k < 0 || k > 20) return;

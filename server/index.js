@@ -109,6 +109,8 @@ wss.on('connection', ws => {
       else if (a === 'payrent') A.payRent(player); else if (a === 'restoreagit') A.restoreAgit(player); else if (a === 'goagit') A.goAgit(player, m.n); else if (a === 'payactivity') A.payActivity(player);
       else if (a === 'agitmanage') A.agitManage(player); else if (a === 'shoptax') A.shopTax(player); else if (a === 'changetax') A.changeTax(player, m.shop, m.rate);
       else if (a === 'agittax') A.agitTaxClick(player); else if (a === 'returnagit') A.returnAgit(player);
+      else if (a === 'basemanage') A.baseManage(player); else if (a === 'guardclick') A.baseGuardClick(player, m.kind); else if (a === 'guardadd') A.baseGuardAdd(player, m.kind, m.x, m.y);
+      else if (a === 'repairclick') A.baseRepairClick(player); else if (a === 'repair') A.baseRepair(player, m.grp); else if (a === 'baserestore') A.baseRestore(player); else if (a === 'baseshop') A.baseShop(player, m.n);
       else if (a === 'notice') A.notice(player, m.text, m.kind | 0); else if (a === 'hire') A.hire(player, m.name, !!m.fire); else if (a === 'hireans') A.hireAnswer(player, m.commander, !!m.ok);
       else if (a === 'cmdpw') A.cmdPassword(player, m.password); else if (a === 'transfer') A.transfer(player, m.name);
       else if (a === 'transferans') A.transferAnswer(player, m.commander, !!m.ok, m.password); else if (a === 'appoint') A.appoint(player, m.name, !!m.on);
