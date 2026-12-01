@@ -998,6 +998,8 @@ class World {
   // NPC 의 원래 일 (상점·병원·은행·교환소)
   npcAction(p, n) {
     const e = this.game.gEvents[n.event], kind = e ? e[0] : 0;
+    // 군단 상점 NPC (이벤트 51~74 = 군단 상점 1~24, ProcessEvent 0x41f848~): 비어 있고, 군단장이고, 군단 상점이 없고, 아지트가 있고, 기지 주인이 아니면 ArmyShopQuest
+    if (n.event >= 51 && n.event <= 74 && this.game.army.canBeShopOwner(p, n.event - 50)) { this.script.named(p, 'ArmyShopQuest', n); return; }
     if ((SHOP_KINDS.includes(kind) || kind === 27 || kind === 28) && this.game.shops[e[1]]) { this.game.openShop(p, e[1], n); return; }
     if (kind === 8 || kind === 81) { this.game.cure(p, n); return; }
     if (kind === 6 || kind === 80) { this.game.openBank(p, n); return; }
@@ -2075,7 +2077,7 @@ class Game {
     this.mopInfo = readJson('data', 'mops.json') || {};
     this.story = new STORY.Story(this); this.subq = new SUBQ.SubQuest(this); this.ship = new SHIP.SpaceShip(this); this.pk = new PKM.PK(this); this.board = new BOARD.Board(this); this.accounts = new ACC.Accounts(this); this.pills = new Pills(); this.groups = new Groups(this); this.trades = new Trades(this); this.mail = new Mail(this); this.army = new Army(this);
     // 기지 방어물: 기록이 없으면 처음 상태로 (CMapServerServer::InitializeArmyBase), 있으면 맵 131 에 놓는다 (LoadAgitInfo 뒤)
-    setInterval(() => { try { this.army.warTick(Date.now()); this.army.baseScoreTick(); } catch (e) { console.error('[전쟁]', e.message); } }, 1000).unref();   // 기지 점수: CMapServerServer::OnTimer (Nw200 서버 루프가 부른다, 고정 주기 값 없음 → 1초)   // 맵센터 전쟁 시간 관리 (0x401670)
+    setInterval(() => { try { this.army.warTick(Date.now()); this.army.baseScoreTick(); this.army.pointTick(1000); } catch (e) { console.error('[전쟁]', e.message); } }, 1000).unref();   // 기지 점수: CMapServerServer::OnTimer (Nw200 서버 루프가 부른다, 고정 주기 값 없음 → 1초)   // 맵센터 전쟁 시간 관리 (0x401670)
     setImmediate(() => { try { if (!Object.keys(this.army.baseGuards()).length) this.army.initBase(); else this.army.placeGuards(); } catch (e) { console.error('[기지]', e.message); } });
     this.lang = 1;                                               // 서버 설정 rmServer.ini [Info] Lang=1 (+0x3664, 0x445e40)
     this.gEvents = readJson('data', 'events.json') || {}; this.shops = readJson('data', 'shops.json') || {};
@@ -2402,9 +2404,11 @@ class Game {
   }
   // 되팔 때는 상점 가격의 절반, 35번 상점만 1/4 (ProcessUserSellItem 0x42a8e3~0x42a9e2)
   sellDiv(shopId) { return shopId === 35 ? 4 : 2; }
+  taxed(price, tax) { return tax > 0 ? Math.min(F.MONEY_MAX, price + Math.floor(price * tax / 100)) : price; }
   openShop(p, shopId, npc) {
-    p.shop = { id: shopId, npc: npc.id };
-    const items = this.shops[shopId].map((e, idx) => { const f = this.itemInfo(e[0], e[1]); return f ? { idx, k: e[0], i: e[1], n: e[2] > 4000000000 ? -1 : e[2], price: this.shopPrice(e), sells: e[4] & 1, buys: e[4] & 2 ? 1 : 0, name: f.name, desc: f.desc || '', icon: f.icon, weight: f.weight || 0 } : null; }).filter(Boolean);
+    // 군단 상점(1~24)은 세금을 붙인 값 (ProcessGetShopSellList 0x4292a7~0x429431): 창을 열 때의 세율을 그 사람에게 적어 두고 살 때도 쓴다
+    p.shop = { id: shopId, npc: npc.id, tax: shopId >= 1 && shopId <= 24 ? this.army.shopTaxFor(p, shopId) : 0 };
+    const items = this.shops[shopId].map((e, idx) => { const f = this.itemInfo(e[0], e[1]); return f ? { idx, k: e[0], i: e[1], n: e[2] > 4000000000 ? -1 : e[2], price: this.taxed(this.shopPrice(e), p.shop.tax), sells: e[4] & 1, buys: e[4] & 2 ? 1 : 0, name: f.name, desc: f.desc || '', icon: f.icon, weight: f.weight || 0 } : null; }).filter(Boolean);
     p.send({ t: 'shop', id: shopId, name: npc.name, div: this.sellDiv(shopId), items });
   }
   shopOf(p) {
@@ -2417,7 +2421,7 @@ class Game {
   buy(p, idx, n) {
     const shop = this.shopOf(p), e = shop && shop[idx]; n = Math.floor(Number(n));
     if (!e || !(e[4] & 1) || !(n >= 1) || n > 1000000) return;
-    const f = this.itemInfo(e[0], e[1]), price = this.shopPrice(e); if (!f) return;
+    const f = this.itemInfo(e[0], e[1]), base = this.shopPrice(e), price = this.taxed(base, p.shop.tax); if (!f) return;
     if (e[2] <= 4000000000) n = Math.min(n, e[2]);
     if (n < 1) return;
     //  남은 무게가 한 개 무게보다 작으면 0xc, 모자라면 들 수 있는 만큼으로 줄인다 (0x4298dd~0x42990d)
@@ -2433,6 +2437,7 @@ class Game {
     if (st && st.n >= 4000000000) { this.story.msg(p, 0xd); return; }                              // 이미 40억 개 (0x429a17)
     const took = this.giveItem(p, e[0], e[1], n); if (!took) { this.story.msg(p, 0xc); return; }
     p[c] = (p[c] || 0) - price * took; if (e[2] <= 4000000000) e[2] -= took;
+    if (price > base) this.army.shopGain(p.shop.id, (price - base) * took);   // 세금 몫 (0x429d96~)
     this.sendInv(p);
     p.world.script.bought(p, e[0], e[1], took);
   }

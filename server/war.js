@@ -1,4 +1,6 @@
 'use strict';
+// 상점 주인 이름 (RMS_ARMY_SENDARMYSHOPGAIN)
+const SHOP_OWNER = ["Street 1 Shop Merchant", "Street 1 Weapon Shop Merchant", "Street 1 Runaway Girl", "Street 1 Old Lady 2", "Street 2 Store Merchant", "Street 2 Weapon Shop Merchant", "Street 2 Runaway Girl", "Street 3 Store Merchant", "Street 3 Geographer", "Street 3 Old Lady1", "Street 3 Runaway Girl", "Street 3 Old Lady 2", "Downtown 1 Archeologist", "Downtown 1 Watchman", "Downtown 2 Shop1 Merchant", "Downtown 2 Store 2 Merchant", "Downtown 2 Weapon Shop 1 Merchant", "Downtown 2 Archeologist", "Downtown 3 Weapon Shop 1 Merchant", "Downtown 3 Weapon Shop 3 Merchant", "Downtown 3 Geographer", "Downtown 4 Store Merchant", "Himalaya Shop Merchant", "Himalaya Food Shop Merchant"];
 // 군단 전쟁. 원작은 셋이 나눠 맡는다:
 //  - svMapServer: 선포·항복·종전협정 요청 처리 (ProcessStartDeclareWar 0x4158a0, ProcessFinishDeclareWar 0x415e00,
 //    ProcessEndWarAgreement 0x416160, ProcessAnswerEndWarAgreement 0x416270, ProcessSurrenderOfWar 0x4162d0), 처치 점수 (IncreaseWarScoreIfWar 0x41b360)
@@ -394,5 +396,90 @@ module.exports = {
     const grp = m => (m < 0x6d || (m > 0x88 && m < 0xb1)) ? 1 : 0;
     if (NO(q.world.mapId) || grp(q.world.mapId) !== grp(p.world.mapId)) { this.msg(p, 0xc1); return; }
     this.game.gotoMap(p, q.world.mapId, q.x, q.y);
+  },
+  // ---- 군단 상점 (tblArmyShopList1: 상점 1~24, 군단, 세율, 세율 바꾼 때, 모인 돈)
+  canBeShopOwner(p, n) {
+    const id = this.idOf(p.name, true); if (!(id > 0) || n < 1 || n > 24 || this.db.shops[n]) return false;
+    if (this.db.armies[id].commander !== p.name) return false;
+    if (Object.values(this.db.shops).some(s => s.army === id)) return false;
+    return this.agitCount(id) > 0 && !this.isBaseOwner(id);
+  },
+  // BeShopOwner → RMS_ARMY_BEGINCONTROLARMYSHOP: 빈 상점이고 군단장이면 그 군단 것 (세율 0, 세율은 바로 바꿀 수 있게 2001-1-1) → 0x11d (상점 번호)
+  beShopOwner(p, npc) {
+    const n = npc ? npc.event - 50 : 0; if (n < 1 || n > 24 || this.db.shops[n]) return;
+    const id = this.idOf(p.name, true); if (!(id > 0) || this.db.armies[id].commander !== p.name) return;
+    this.db.shops[n] = { army: id, tax: 0, gain: 0, begin: Date.now(), changed: new Date(2001, 0, 1).getTime() }; this.save();
+    this.msg(p, 0x11d, n);
+  },
+  shopOfNpc(npc) { return npc && npc.event >= 51 && npc.event <= 74 ? npc.event - 50 : 0; },
+  shopTaxRate(n) { const s = n && this.db.shops[n]; return s && this.db.armies[s.army] ? s.tax : 0; },   // GetArmyShopTax (주인이 없으면 0)
+  // 사는 사람에게 붙는 세율 (0x4292c2~0x429353): 주인 군단이면 0, 같은 진영 군단이면 절반, 다른 진영 군단이면 두 배, 군단이 없으면 그대로
+  shopTaxFor(p, n) {
+    let tax = this.shopTaxRate(n); if (!(tax > 0) || tax > 100) return 0;
+    const me = this.idOf(p.name, true); if (!(me > 0)) return tax;
+    const owner = this.db.shops[n].army; if (owner === me) return 0;
+    return (this.db.armies[me] || {}).camp === (this.db.armies[owner] || {}).camp ? Math.trunc(tax / 2) : tax * 2;
+  },
+  // 세금 몫 (0x429d96~0x429f1f): 기지 주인이 없으면 모두 상점 몫, 상점 주인이 기지 주인과 같은 진영이면 10%, 다르면 30% 를 기지 몫으로 (AddArmyBaseGain), 나머지는 상점 몫 (AddArmyShopGain)
+  shopGain(n, amount) {
+    const s = this.db.shops[n]; if (!s || !(amount > 0)) return;
+    const base = this.db.armies[this.db.base.owner], camp = base ? base.camp : 0;
+    if (camp) { const cut = Math.floor(amount * (camp === (this.db.armies[s.army] || {}).camp ? 10 : 30) / 100); amount -= cut; this.addBaseGain(cut); }
+    // RMS_ARMY_ADDARMYSHOPGAIN: 100만을 넘으면 SENDARMYSHOPGAIN 을 100만이 안 될 때까지
+    s.gain = (s.gain || 0) + amount;
+    if (s.gain > 1000000) while (s.gain >= 1000000 && this.sendShopGain(n));
+    this.saveSoon();
+  },
+  // RMS_ARMY_SENDARMYSHOPGAIN: 군단장에게 'ShopOwner' 의 'Pay Shop Tax' 우편 (돈 100만), 1000분의 1 로 특수 아이템 하나 더
+  sendShopGain(n) {
+    const s = this.db.shops[n], a = s && this.db.armies[s.army]; if (!a || s.gain < 1000000) return false;
+    const text = `Hello.  I am the ${SHOP_OWNER[n - 1]}\nI have sent you the earnings from the shop\nfor protecting it.  Please continue use your\nstrength to protect the shop.`;
+    const items = [{ k: 5, i: 0, n: 1000000 }]; if (Math.floor(Math.random() * 1000) >= 999) items.push(this.gainBonusItem());
+    this.game.mail.deliver(a.commander, 'ShopOwner', 'Pay Shop Tax', text, items);
+    s.gain -= 1000000; return true;
+  },
+  // RMS_ARMY_ADDARMYBASEGAIN / SENDARMYBASEGAIN: 기지 주인이 있을 때만 쌓이고, 1000만 마다 'Shop and Army hall tax payment' (1000분의 2 로 특수 아이템)
+  addBaseGain(amount) {
+    const b = this.db.base; if (!(b.owner > 0) || !(amount > 0)) return;
+    b.gain = (b.gain || 0) + amount;
+    if (b.gain > 1000000) while (b.gain >= 1000000 && this.sendBaseGain());
+    this.saveSoon();
+  },
+  sendBaseGain() {
+    const b = this.db.base, a = this.db.armies[b.owner]; if (!a || b.gain < 10000000) return false;
+    const items = [{ k: 5, i: 0, n: 10000000 }]; if (Math.floor(Math.random() * 1000) >= 998) items.push(this.gainBonusItem());
+    this.game.mail.deliver(a.commander, 'ArmyAdmin', 'Shop and Army hall tax payment', 'Hello, I am the Army Administrator. \nI am sending  you a portion of the tax from your\nArmy hall and shop rent.', items);
+    b.gain -= 10000000; return true;
+  },
+  gainBonusItem() { return { k: 6, i: [1, 2, 10, 11, 15, 24, 26, 28][Math.floor(Math.random() * 8)], n: 4 }; },   // tblSpecialItem1 (종류 6, 내구 4) 을 그 우편에
+  // 상점 전쟁 점수와 떠돌이 전쟁 점수 (CUser::OnTimer 0x43df1c~0x43dffb): 기지 점수와 같은 효과 19·26·35 가 없을 때,
+  //   상점 전쟁(종류 3·4, 상태 1·3) 중인 군단(동맹 포함) 사람이 그 상점 NPC 곁 (IsShopArmyWarPointPos 0x401b00: 칸 거리 + 층 보정 < 5) 에 있으면 1초마다 +5,
+  //   아니면 보통 전쟁(종류 0) 중이고 진영 맵(47·109) 에 있으면 30초마다 +1. 대전장 맵(0xb4~0xbc) 은 빼고
+  pointTick(ms) {
+    const now = Date.now();
+    for (const w of this.game.worlds.values()) {
+      if (w.mapId >= 0xb4 && w.mapId <= 0xbc) continue;
+      for (const p of w.players.values()) {
+        const id = this.idOf(p.name, true); if (!(id > 0) || p.dead) continue;
+        if (w.fxOn(p, 19, now) || w.fxOn(p, 26, now) || w.fxOn(p, 35, now)) continue;
+        const side = this.warSide(id);
+        if (this.atShopPoint(p, side)) {
+          p.warAcc = (p.warAcc || 0) + ms; if (p.warAcc < 1000) continue;
+          const k = Math.floor(p.warAcc / 1000); p.warAcc %= 1000; this.changeScore(id, k * 5);
+        } else if ((w.mapId === 47 || w.mapId === 109) && side.some(x => { const r = this.warOf(x); return r && r.kind === 0 && (r.state === 1 || r.state === 3); })) {
+          p.warAcc = (p.warAcc || 0) + ms; if (p.warAcc < 30000) continue;
+          const k = Math.floor(p.warAcc / 30000); p.warAcc %= 30000; this.changeScore(id, k);
+        }
+      }
+    }
+  },
+  atShopPoint(p, side) {
+    let n = 0;
+    for (const x of side) { const r = this.warOf(x); if (r && (r.kind === 3 || r.kind === 4) && (r.state === 1 || r.state === 3)) { n = r.place; break; } }
+    if (!(n > 0 && n < 25)) return false;
+    const npc = p.world.npcs.find(q => q.event === 50 + n); if (!npc) return false;   // 상점 NPC 의 지금 자리 (SetNPCPos, 그 NPC 가 있는 맵에서)
+    const pz = p.z | 0, nz = npc.z | 0, d = Math.max(Math.abs(npc.x - p.x), Math.abs(npc.y - p.y));
+    const pen = nz !== pz && ((nz === 0 && p.x > npc.x && p.y > npc.y) || (pz === 0 && npc.x > p.x && npc.y > p.y)) ? 1 : 0;
+    return d + pen < 5;
   },
 };

@@ -68,8 +68,8 @@ class Mail {
     else if (e[0] >= 23 && e[0] <= 26) p.world.itemEvent(p, ev, e, Date.now());   // 아이템이 생기는 자리 (ProcessEvent 0x420e44~)              // 게시판 (ProcessEvent case 2 → SendOpenBulletinPacket)            // ProcessEvent case 0xb: 군단 컴퓨터
   }
   // 서버가 보내는 우편 (RMS_SENDMAIL): 받는 사람이 접속해 있으면 알린다
-  deliver(to, from, title, text) {
-    this.list(to).push({ time: Date.now(), from, read: 0, title, text, items: [] }); this.save();
+  deliver(to, from, title, text, items) {
+    this.list(to).push({ time: Date.now(), from, read: 0, title, text, items: items || [] }); this.save();
   }
 
   header(m, i) { return { i, read: m.read ? 1 : 0, time: m.time, from: m.from, title: m.title, lines: String(m.text || '').split('\n').length, items: (m.items || []).filter(Boolean).length }; }

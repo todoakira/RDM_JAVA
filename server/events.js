@@ -159,6 +159,9 @@ class Events {
       else if (/^BeginSubQuest[123]$/.test(cmd) && p) this.w.game.subq.begin(p, Number(cmd.slice(-1)));
       else if (cmd === 'StopSubQuestAndResume' && p) this.w.game.subq.stopAndResume(p);
       else if (cmd === 'TryMakeMysteryPill' && p) this.w.game.tryMakeMysteryPill(p);
+      // 군단 상점 차지 대본 (ArmyShopQuest): OpenShop 은 그 NPC 의 상점, BeShopOwner 는 BeginCotrolEmptyArmyShop (DoEventServerAction 0x428050~ → 0x11d)
+      else if (cmd === 'OpenShop' && p && npc) { const ge = this.w.game.gEvents[npc.event]; if (ge && this.w.game.shops[ge[1]]) this.w.game.openShop(p, ge[1], npc); }
+      else if (cmd === 'BeShopOwner' && p) this.w.game.army.beShopOwner(p, npc);
       else if (p && this.w.game.story.action(p, cmd, w)) { /* 퀘스트 행동 */ }
       // 그룹 만들기·해산, 보너스 초기화(InitBonus, 그 조건 WantToInitBonus 는 이 서버판에서 어디서도 걸리지 않는다)는 아직
     }

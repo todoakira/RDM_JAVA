@@ -97,7 +97,7 @@ class Army {
     p.money -= total; this.game.sendStat(p); this.game.sendInv(p);
     const now = Date.now(), exp = new Date(now); exp.setMonth(exp.getMonth() + 1);   // RMS_ARMY_RENTEMPTYAGIT: 만료 = 한 달 뒤
     this.db.agits[c.n] = { army: c.id, begin: now, exp: exp.getTime(), money: [0, 0, 0], items: {} };
-    if (c.cost.taxPart) this.db.base.gain = (this.db.base.gain || 0) + c.cost.taxPart;   // AddArmyBaseGain
+    if (c.cost.taxPart) this.addBaseGain(c.cost.taxPart);   // AddArmyBaseGain
     this.save(); this.msg(p, 0x31, c.cost.deposit, c.cost.rent, local);
   }
   // NPC 종류 12~16 (ProcessEvent 0x420c10~0x420cc5)
@@ -199,7 +199,7 @@ class Army {
       if (g.money[0] + g.money[1] + g.money[2] < cost) { this.msg(p, 0x107, cost, n); continue; }
       let left = cost; for (let i = 0; i < 3 && left > 0; i++) { const t = Math.min(left, g.money[i]); g.money[i] -= t; left -= t; }
       const e = new Date(g.exp); e.setMonth(e.getMonth() + 1); g.exp = e.getTime();   // RMS_ARMY_EXTENDAGITEXPIRATION
-      if (taxPart > 0) this.db.base.gain = (this.db.base.gain || 0) + taxPart;
+      if (taxPart > 0) this.addBaseGain(taxPart);
       this.msg(p, 0x36); this.msg(p, 0x16d, n); paid = true;
     }
     this.save(); if (!paid) this.msg(p, 0xed);
