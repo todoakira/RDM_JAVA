@@ -39,7 +39,8 @@
   관리소장 (아지트 맵 DefaultMopRegenOff → 전쟁 시작 때 RegenSpecificMop, 끝나면 ClearAllMop), 코드 넷 + 관리소장이면 점령.
   옮김(기지): 점수 자리 넷, 열린 전쟁 점령 (180 점 + 아지트), 기지 전쟁 점령, 지뢰·독가스.
   채운 것: 기지 점수를 셈하는 OnTimer 는 Nw200 서버 루프가 부르는데 생성 인자가 −1 이라 고정 주기가 없어 1초로 두었다.
-  남은 것: 0x166 (진영 간 전쟁 열림 날짜 +0x31cc), 용병(tblHiredSoldierList).
+  옮김: 군단 창 자리 38 개 (창 만들기의 CRect 왼쪽·위, 800×600 기준).
+  옮김: 0x166 (진영 간 선포 열림 2001-08-31 19:00), 용병 (0x77c/0x77e 종류 2: 돈을 주고 고용, 전쟁이 끝나면 풀림).
   남은 원작 함수:
   전쟁 (ProcessStartDeclareWar, ProcessDeclareWar, ProcessWarBegin, ProcessEndWar, ProcessEndWarAgreement, ProcessSurrenderOfWar, ChangeWarScore, IncreaseWarScoreIfWar, 아지트 전쟁 코드 DoGenerateAgitWarCode·ProcessAgitCodeEntered),
   군단 이동 (ProcessGoArmyAgit, ProcessWarpToMember, ProcessUseWarpSkill)

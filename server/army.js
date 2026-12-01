@@ -32,6 +32,7 @@ class Army {
   idOf(name, active) {
     for (const [id, a] of Object.entries(this.db.armies)) if (a.commander === name && (!active || a.state > 0)) return Number(id);
     const m = this.db.members[name]; if (m && this.db.armies[m.army] && (!active || this.db.armies[m.army].state > 0)) return m.army;
+    const h = this.db.hired && this.db.hired[name]; if (h && this.db.armies[h]) return h;   // 용병 (tblHiredSoldierList1, 전쟁이 끝나면 풀린다)
     return 0;
   }
   members(id) { return Object.keys(this.db.members).filter(n => this.db.members[n].army === id); }
@@ -584,6 +585,33 @@ class Army {
     o.notice = String(text).slice(0, 62); this.save(); p.send({ t: 'army', w: 'noticed' });
   }
   // 병사 모집 (ProcessArmyEmployment 0x4197f0): 군단장. 한도 = 군단장 레벨/10 + 100. 해고는 RMS_ARMY_REMOVEARMYMEMBER Kind 1
+  // 용병 (같은 패킷 0x77c 종류 2): 권한 2, 전쟁 기록이 있을 때만 (아니면 0x2f), 한 명까지 (0x27, 1), 군단장보다 레벨이 높으면 0x10d.
+  //   해고는 없다 (0x165). 묻기 0/0/0x15a (군단, 군단장, 돈). 받아들이면 그 돈을 군단장에게서 용병에게 (모자라면 0x42), 군단장에게 0x81
+  hireSoldier(p, who, pay, fire) {
+    who = String(who || '').trim(); const id = this.idOf(p.name, true), a = this.db.armies[id];
+    if (!a) { this.msg(p, 0xdb); return; }
+    if (!this.permitted(p.name, id, 2)) { this.msg(p, 0xf1); return; }
+    if (!this.inWar(id)) { this.msg(p, 0x2f); return; }
+    if (fire) { if (this.idOf(who) !== id) { this.msg(p, 0xd8); return; } this.msg(p, 0x165); return; }
+    if (this.idOf(who) > 0) { this.msg(p, 0xd8); return; }
+    const hired = Object.values(this.db.hired || {}).filter(x => x === id).length;
+    if (hired > 0) { this.msg(p, 0x27, 1); return; }
+    const lv = this.levelOf(a.commander); if (lv < this.levelOf(who)) { this.msg(p, 0x10d); return; }
+    const q = this.game.findOnline(who); if (!q) return;
+    (q.armyAsk ||= {})[p.name] = { kind: 2, pay: Math.max(0, Math.floor(Number(pay)) || 0) };
+    q.send({ t: 'army', w: 'askhire', army: a.name, commander: p.name, pay: q.armyAsk[p.name].pay });
+  }
+  hireSoldierAnswer(p, commander, yes) {
+    commander = String(commander || ''); const ask = p.armyAsk && p.armyAsk[commander]; if (!ask || ask.kind !== 2) return; delete p.armyAsk[commander];
+    const c = this.game.findOnline(commander);
+    if (!yes) { if (c) this.msg(c, 0xd9, p.name); return; }
+    if (this.idOf(p.name)) { this.msg(p, 0xd7); return; }
+    const id = this.idOf(commander, true); if (!(id > 0) || !c) return;
+    if (c.money < ask.pay) { this.msg(c, 0x42, p.name); return; }
+    c.money -= ask.pay; p.money = Math.min(4000000000, p.money + ask.pay); this.game.sendInv(c); this.game.sendInv(p); this.game.save(c); this.game.save(p);
+    (this.db.hired ||= {})[p.name] = id; this.save(); this.sendBadge(p);
+    this.msg(c, 0x81, p.name);
+  }
   hire(p, who, fire) {
     who = String(who || '').trim(); const id = this.idOf(p.name, true), a = this.db.armies[id];
     if (!a) { this.msg(p, 0xdb); return; }

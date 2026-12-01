@@ -9,11 +9,13 @@ const ArmyUI = (() => {
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const A = o => send(Object.assign({ t: 'army' }, o));
   // 창 하나: 원작 배경 그림, 화면 가운데 (원작의 이 창들 기본 위치는 아직 찾지 못했다)
+  const WIN_POS = {"arComp":[327,235],"arRes":[275,207],"arResNew":[293,217],"arResInfo":[293,124],"arCreate":[286,126],"arCore":[293,160],"arEmp":[282,243],"arMng":[332,137],"arBul":[305,246],"arCmd":[305,246],"arNot":[272,217],"arMem":[293,6],"arLt":[295,218],"arPerm":[295,158],"arPw":[286,230],"arLtNew":[290,202],"arAlly":[336,248],"arAllyAsk":[286,230],"arAllyBrk":[285,246],"arAgit":[274,162],"arAgRent":[286,230],"arSafe":[331,248],"arSafeM":[307,207],"arSafeM10":[307,50],"arSafeI":[179,69],"arAgMng":[320,235],"arShopTax":[280,220],"arTax":[299,237],"arBase":[305,215],"arGuardK":[331,235],"arGuardAdd":[288,220],"arRepair":[239,163],"arBaseSafe":[334,204],"arWar":[331,235],"arWarList":[293,208],"arWarPlace":[293,208],"arWarDecl2":[292,199],"arCode":[332,223]};
   function win(id, img, w, h) {
     let d = el(id); if (d) return d;
     d = document.createElement('div'); d.id = id; d.className = 'win armyw';
-    // 군단 정보 창만 원작 기본 위치 "Army" (245,113, Main.dll 0x10007480 GetProfileInt) 를 안다. 나머지 군단 창은 아직 가운데
-    const pos = id === 'arInfo' ? 'left:calc(50% - 400px + 245px);top:calc(50% - 300px + 113px);' : `left:calc(50% - ${w >> 1}px);top:calc(50% - ${h >> 1}px);`;
+    // 원작 자리 (800×600 기준): 군단 정보 창은 "Army" (245,113, Main.dll 0x10007480 GetProfileInt), 나머지는 창 만들기 0x1000eb20~ 의 CRect 왼쪽·위
+    const at = id === 'arInfo' ? [245, 113] : WIN_POS[id];
+    const pos = at ? `left:calc(50% - 400px + ${at[0]}px);top:calc(50% - 300px + ${at[1]}px);` : `left:calc(50% - ${w >> 1}px);top:calc(50% - ${h >> 1}px);`;
     d.style.cssText = `display:none;position:fixed;${pos}width:${w}px;height:${h}px;background:url(assets/int/${img}.png);z-index:22`;
     document.body.appendChild(d); return d;
   }
@@ -168,7 +170,7 @@ const ArmyUI = (() => {
       btn(d, 470, 76, 348, 24, 23, () => UI.msgBox(M0(0x148).trim(), ['yes', 'no'], y => { if (y) A({ a: 'withdraw' }); }));
       btn(d, 471, 99, 348, 22, 23, () => UI.msgBox(M0(0x149), ['yes', 'no'], y => { if (y) A({ a: 'unitquit' }); }));
       btn(d, 472, 121, 348, 24, 23, () => employ(1));
-      btn(d, 473, 145, 348, 23, 23, no);
+      btn(d, 473, 145, 348, 23, 23, () => employ(2));   // 용병 (0x77c 종류 2)
       btn(d, 474, 169, 348, 22, 23, () => employ(3));
       btn(d, 475, 191, 348, 24, 23, () => UI.msgBox(M0(0x1a5), ['yes', 'no'], y => { if (y) no(); }));
       btn(d, 476, 214, 348, 24, 23, () => UI.msgBox(M0(0x1a4), ['ok', 'cancel'], (y, v) => { if (y && v) no(); }, true));
@@ -189,7 +191,8 @@ const ArmyUI = (() => {
       text(d, 18, 24, 207, 22).id = 'arEmpText';
       const n = input(d, 36, 53, 115, 17, 14); n.id = 'arEmpName';
       const go = fire => { const v = n.value.trim(); if (!v) return;
-        if (empKind === 'lt') A({ a: 'appoint', name: v, on: fire ? 0 : 1 }); else if (empKind === 3) A({ a: 'unithire', name: v, fire }); else A({ a: 'hire', name: v, fire }); };
+        if (empKind === 'lt') A({ a: 'appoint', name: v, on: fire ? 0 : 1 }); else if (empKind === 2) { if (fire) A({ a: 'soldier', name: v, fire: 1 }); else UI.msgBox(fmt(M0(0x6a), v), ['ok', 'cancel'], (y, pay) => { if (y) A({ a: 'soldier', name: v, pay: Math.floor(Number(pay)) || 0 }); }, true); }   // 0/0/0x6a → 입력 종류 0x2d
+        else if (empKind === 3) A({ a: 'unithire', name: v, fire }); else A({ a: 'hire', name: v, fire }); };
       btn(d, 555, 166, 53, 23, 20, () => go(0));
       btn(d, 554, 192, 53, 23, 20, () => go(1));
       btn(d, 553, 56, 81, 60, 20, () => hide(d));
@@ -689,6 +692,7 @@ const ArmyUI = (() => {
       case 'coredel': core = core.filter(n => n !== m.name); drawCore(); UI.sysLine(M0(0x19b)); break;
       case 'formed': hide(el('arCore')); hide(el('arComp') || document.createElement('div')); UI.sysLine(M0(0x19c)); break;
       case 'askcore': UI.msgBox(fmt(M0(0x157), m.army, m.commander), ['yes', 'no'], y => A({ a: 'inviteans', commander: m.commander, ok: y ? 1 : 0 })); break;
+      case 'askhire': UI.msgBox(fmt(M0(0x15a), m.army, m.commander, m.pay), ['yes', 'no'], y => A({ a: 'soldierans', commander: m.commander, ok: y ? 1 : 0 })); break;
       case 'askjoin': UI.msgBox(fmt(M0(0x158), m.army, m.commander), ['yes', 'no'], y => A({ a: 'hireans', commander: m.commander, ok: y ? 1 : 0 })); break;
       case 'info': info(m); break;
       case 'members': members(m); break;

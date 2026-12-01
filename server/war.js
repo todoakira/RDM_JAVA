@@ -73,6 +73,9 @@ module.exports = {
     const age = x => (Date.now() - (this.db.armies[x].created || 0)) / HOUR;
     if (age(id) < 168) { this.msg(p, 0x167); return; }
     if (age(tid) < 168) { this.msg(p, 0x168); return; }
+    // 진영이 다른 군단끼리는 2001-08-31 19:00 (서버 +0x31cc = CTime(2001,8,31,19,0,0), 0x442b7b) 전에는 선포할 수 없다 (0x166)
+    const OPEN = new Date(2001, 7, 31, 19, 0, 0).getTime();
+    if (Date.now() < OPEN && this.db.armies[id].camp !== this.db.armies[tid].camp) { this.msg(p, 0x166, Math.floor(OPEN / 1000)); return; }
     const places = [];
     for (const [n, g] of Object.entries(this.db.agits)) if (g.army === tid) places.push({ k: 1, n: +n });
     for (const [n, s] of Object.entries(this.db.shops)) if (s.army === tid) places.push({ k: 2, n: +n });
@@ -179,6 +182,9 @@ module.exports = {
     const kind = this.warOf(x).kind;
     if (kind === 0) this.resultNormal(x, y, loser); else if (kind === 1) this.resultAgit(x, y, loser);
     else if (kind === 3) this.resultShop(x, y, loser); else if (kind === 5) this.resultBase(x, y, loser);
+    // RMS_ARMY_ENDWAR: 두 편(동맹 포함)의 용병을 지운다 (맵 서버 ProcessEndWarResult 에서 군단 번호도 0)
+    const sides = [...this.warSide(a), ...this.warSide(b)];
+    for (const n of Object.keys(this.db.hired || {})) if (sides.includes(this.db.hired[n])) { delete this.db.hired[n]; const q = this.game.findOnline(n); if (q) this.sendBadge(q); }
     const log = (this.db.warLog ||= {}), now = Date.now();
     log[a] = now; log[b] = now; log[[a, b].sort().join('-')] = now;
     delete this.wars()[a]; delete this.wars()[b]; this.save();

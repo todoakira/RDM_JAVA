@@ -114,6 +114,7 @@ wss.on('connection', ws => {
       else if (a === 'warmanage') A.warManage(player); else if (a === 'wartargets') A.warTargets(player); else if (a === 'warstart') A.warStart(player, m.name);
       else if (a === 'wardeclare') A.warDeclare(player, m); else if (a === 'waragree') A.warAgree(player); else if (a === 'waranswer') A.warAgreeAnswer(player, !!m.yes); else if (a === 'warsurrender') A.warSurrender(player); else if (a === 'code') A.submitCode(player, m.kind | 0, m.code);
       else if (a === 'notice') A.notice(player, m.text, m.kind | 0); else if (a === 'hire') A.hire(player, m.name, !!m.fire); else if (a === 'hireans') A.hireAnswer(player, m.commander, !!m.ok);
+      else if (a === 'soldier') A.hireSoldier(player, m.name, m.pay, !!m.fire); else if (a === 'soldierans') A.hireSoldierAnswer(player, m.commander, !!m.ok);
       else if (a === 'cmdpw') A.cmdPassword(player, m.password); else if (a === 'transfer') A.transfer(player, m.name);
       else if (a === 'transferans') A.transferAnswer(player, m.commander, !!m.ok, m.password); else if (a === 'appoint') A.appoint(player, m.name, !!m.on);
       else if (a === 'appointans') A.appointAnswer(player, m.commander, !!m.ok, m.unit, m.password); else if (a === 'changelt') A.changeLt(player, m.from, m.to);
