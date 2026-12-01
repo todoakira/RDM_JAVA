@@ -172,8 +172,8 @@ const ArmyUI = (() => {
       btn(d, 472, 121, 348, 24, 23, () => employ(1));
       btn(d, 473, 145, 348, 23, 23, () => employ(2));   // 용병 (0x77c 종류 2)
       btn(d, 474, 169, 348, 22, 23, () => employ(3));
-      btn(d, 475, 191, 348, 24, 23, () => UI.msgBox(M0(0x1a5), ['yes', 'no'], y => { if (y) no(); }));
-      btn(d, 476, 214, 348, 24, 23, () => UI.msgBox(M0(0x1a4), ['ok', 'cancel'], (y, v) => { if (y && v) no(); }, true));
+      btn(d, 475, 191, 348, 24, 23, () => UI.msgBox(M0(0x1a5), ['yes', 'no'], y => { if (y) A({ a: 'returnagit' }); }));   // 0x778
+      btn(d, 476, 214, 348, 24, 23, () => UI.msgBox(M0(0x1a4), ['ok', 'cancel'], (y, v) => { if (y && v) A({ a: 'warpmember', name: v.trim() }); }, true));   // 0x784
       btn(d, 477, 279, 9, 22, 22, () => hide(d));
     }
     const f = (c, v) => fmt(M0(c), v || '');

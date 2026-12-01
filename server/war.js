@@ -378,4 +378,21 @@ module.exports = {
       if (q.hp <= 0) w.killPlayer(q);
     }
   },
+  // 멤버에게 가기 (ProcessWarpToMember 0x41a010, 0x784): 군단장은 아무 군단원에게, 부대장은 자기 부대원에게만 (아니면 0xdd).
+  //   지금 맵이 못 쓰는 맵이면 0xc3. 상대 쪽 (0x278 → 0x470e5b): 상대 맵이 못 쓰는 맵이거나 맵 묶음이 다르면 0xc1, 아니면 그 자리로 (0x279)
+  warpToMember(p, name) {
+    name = String(name || '').trim().slice(0, 16);
+    const id = this.idOf(p.name, true); if (!(id > 0)) { this.msg(p, 0xf1); return; }
+    if (!name || name === p.name) return;
+    const cmd = this.db.armies[id].commander === p.name, lt = this.db.subs[p.name] && this.db.subs[p.name].army === id;
+    if (!cmd && !lt) { this.msg(p, 0xf1); return; }
+    if (this.idOf(name, true) !== id) { this.msg(p, 0xdb); return; }
+    const NO = m => [0x29, 0x2a, 0x4e, 0x44, 0xb3].includes(m) || (m > 0x2f && m < 0x44) || (m > 0x6d && m < 0x82) || (m > 0x81 && m < 0x84) || (m > 0x57 && m < 0x5d);
+    if (NO(p.world.mapId)) { this.msg(p, 0xc3); return; }
+    if (!cmd) { const mm = this.db.members[name]; if (!mm || mm.sub !== p.name) { this.msg(p, 0xdd); return; } }
+    const q = this.game.findOnline(name); if (!q) return;
+    const grp = m => (m < 0x6d || (m > 0x88 && m < 0xb1)) ? 1 : 0;
+    if (NO(q.world.mapId) || grp(q.world.mapId) !== grp(p.world.mapId)) { this.msg(p, 0xc1); return; }
+    this.game.gotoMap(p, q.world.mapId, q.x, q.y);
+  },
 };

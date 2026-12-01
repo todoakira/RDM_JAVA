@@ -918,7 +918,46 @@ class Army {
       for (const n of [...this.members(Number(k)), a.commander]) this.mail(n, 'Pending Army Formation', text);
       this.remove(Number(k)); ch = true;
     }
+    if (this.expire(now)) ch = true;
     if (ch) this.save();
+  }
+  // 맵센터 기한 처리 (svMapCenter 0x401970): ① 임대료 기한이 지난 아지트 (전쟁 중인 군단 것은 빼고) 회수 RMS_ARMY_REMOVEAGIT Kind 1
+  //   ② 활동 기간이 끝난 정식 군단 (전쟁 중·아지트·기지가 없는 것) 해산 RMS_ARMY_BREAKUPARMY Kind 0 → 0x71b
+  //   ③ 예비 군단 (위) ④ 5 일 안에 끝나는 활동비·임대료 알림 우편 (RMS_ARMY_SENDEXPIRATIONNOTICE, 5 일에 한 번)
+  expire(now) {
+    let ch = false; const day = s => new Date(s).toISOString().replace('T', ' ').slice(0, 19);
+    const atWar = id => !!(this.db.wars && this.db.wars[id]);
+    for (const [n, g] of Object.entries(this.db.agits)) {
+      if (!(g.exp < now) || atWar(g.army)) continue;
+      const k = +n, fl = k > 20 ? `Liberation Camp Hall ${k - 20}` : `Freedom Camp Hall ${k}`, a = this.db.armies[g.army];
+      const text = `Because you have failed to make payment, you can\nno longer occupy Army Hall ${fl}.`;
+      if (a) for (const m of [...this.members(g.army), a.commander]) this.mail(m, 'Army Hall Seized', text);
+      delete this.db.agits[n];
+      if (!this.agitCount(g.army)) for (const s of Object.keys(this.db.shops)) if (this.db.shops[s].army === g.army) delete this.db.shops[s];
+      if (a) { const e = new Date(now); e.setMonth(e.getMonth() + 1); a.activity = e.getTime(); }
+      ch = true;
+    }
+    for (const [k, a] of Object.entries(this.db.armies)) {
+      const id = +k; if (!(a.state > 0) || !(a.activity < now) || atWar(id) || this.agitCount(id) || this.isBaseOwner(id)) continue;
+      const on = this.online(id), text = `${a.name} Army Operation time has expired.\nOperation time has not been extended.${a.name} Army has been disbanded.`;
+      void text;   // RMS_ARMY_BREAKUPARMY Kind 0 은 우편을 보내지 않는다 (Kind 1~3 만)
+      this.remove(id); ch = true;
+      for (const w of this.game.worlds.values()) for (const q of w.players.values()) this.msg(q, 0x2b, a.name);   // 0x71b
+      for (const q of on) this.sendBadge(q);
+    }
+    const N = (this.db.notice ||= {}), warn = now + 5 * DAY, recent = t => t && now - t < 5 * DAY;
+    for (const [k, a] of Object.entries(this.db.armies)) {
+      if (!(a.state > 0) || !(a.activity <= warn) || this.agitCount(+k) || recent(N['a' + k])) continue;
+      this.mail(a.commander, 'Operation Fee', `Please pay your Operation Fee.\n${day(a.activity)} will be the the last day for\nyou to make payment.  Your army will be disbanded\nif you do not paid this fee.`);
+      N['a' + k] = now; ch = true;
+    }
+    for (const [n, g] of Object.entries(this.db.agits)) {
+      if (!(g.exp <= warn) || recent(N['g' + n])) continue; const a = this.db.armies[g.army]; if (!a) continue;
+      const k = +n, ac = k > 20 ? `Freedom Army Hall Floor ${k - 20}` : String(k);
+      this.mail(a.commander, `Army Hall ${ac}Rent Due`, `Rent for ${ac} is due.\n${day(g.exp)} will be\nthe last day for you to pay rent.\nYou have not paid your rent.  You can no longer\noccupy this Army hall.`);
+      N['g' + n] = now; ch = true;
+    }
+    return ch;
   }
 }
 Object.assign(Army.prototype, WAR);   // 전쟁 (server/war.js)
