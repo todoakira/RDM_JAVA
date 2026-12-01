@@ -639,6 +639,20 @@ const ArmyUI = (() => {
     d._name = name; d._place = place; d._dur = d._dur || 1;
     el('arWdName').textContent = name; el('arWdPlace').textContent = PLACE_NAME(place); el('arWdStart').value = '24'; el('arWdDur').textContent = fmt(M0(0x11d), d._dur); show(d);
   }
+  // ---- 아지트 전쟁 코드 (0x799 → bl-sb-ba 136×153, 0x10066300): 0 출입코드 / 1 점령코드. 글자판 bl-sb-bu 20×20 → 0x79a (종류, 코드)
+  const KEYS = [['E', '7', '8', '9'], ['M', '4', '5', '6'], ['W', '1', '2', '3'], ['B', '0', '!', '@']];
+  function codeWin(m) {
+    const d = win('arCode', 646, 136, 153);
+    if (!d.dataset.ok) {
+      d.dataset.ok = 1;
+      const t = text(d, 13, 5, 108, 13, ''); t.id = 'arCodeT';
+      const v = text(d, 13, 18, 108, 13, ''); v.id = 'arCodeV';
+      KEYS.forEach((row, r) => row.forEach((k, c) => btn(d, 647, 27 + 20 * c, 32 + 20 * r, 20, 20, () => { if (d._code.length < 9) { d._code += k; el('arCodeV').textContent = d._code; } }, k)));
+      btn(d, 560, 13, 120, 47, 20, () => { A({ a: 'code', kind: +d.dataset.kind, code: d._code }); hide(d); });
+      btn(d, 457, 60, 120, 60, 20, () => hide(d));
+    }
+    d.dataset.kind = m.kind; d._code = ''; el('arCodeT').textContent = M0(m.kind ? 0x1d0 : 0x1cf); el('arCodeV').textContent = ''; show(d);
+  }
   function handle(m) {
     switch (m.w) {
       case 'computer': computer(); break;
@@ -647,6 +661,7 @@ const ArmyUI = (() => {
       case 'safe': safe(); break;
       case 'agitmanage': agitManage(); break;
       case 'warmanage': warManage(m); break;
+      case 'code': codeWin(m); break;
       case 'wartargets': pickList('arWarList', M0(0x142), m.names.map(n => [n, n]), n => A({ a: 'warstart', name: n })); break;
       case 'warplaces': if (!m.places.length) warDeclareWin(m.name, { k: 0, n: 0 }); else pickList('arWarPlace', M0(0x118), m.places.map(p => [PLACE_NAME(p), p]), p => warDeclareWin(m.name, p)); break;
       case 'wardeclared': UI.msgBox(M0(0x1a3), ['ok']); break;

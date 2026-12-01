@@ -343,6 +343,7 @@ function convertServer(mapInfo) {
     const no = mi.id, out = { map: no, spawns: [], events: {}, npcs: [], ev: '' };
     // Mop000NN.rsm: 이름 종류 왼쪽 위 오른쪽 아래 아이템종류수 (분류 번호 수량)... 패턴 마릿수 리젠시간(초)
     let f = sub('Mop', `Mop${pad(no)}.rsm`);
+    if (f && /DefaultMopRegenOff/.test(krText(f))) out.regenOff = 1;   // 처음에는 몬스터를 내지 않는다 (SetMopRegen 으로 켠다)
     for (const l of f ? dataLines(krText(f)) : []) {
       const t = l.split(/\s+/); const v = t.slice(1).map(Number); if (v.length < 9 || v.some(isNaN)) continue;
       const n = v[5], drops = [];

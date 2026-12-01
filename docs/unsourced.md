@@ -35,8 +35,12 @@
   시작·끝 시간 관리, 아지트 공격 점수 1분 −60, 처치 점수 (IncreaseWarScoreIfWar), 종전협정 (거절 시 상태 +2. 받아들여도 원작은 아무 일 없음), 항복,
   결과 판정 (일반·아지트·상점·기지, svMapCenter 0x402310/0x402b10/0x4030e0/0x403370) 과 그에 따른 해산·아지트·상점·기지 이동.
   채운 것: 선포 우편 글은 가진 SP(v2.1)에서 중국어로 바뀌어 있어 넣지 않았다. 종전협정 물음(0x74f) 글은 0/0/0x14c 를 썼다.
-  남은 것: 아지트 전쟁 코드 (DoGenerateAgitWarCode·ProcessAgitCodeEntered) 와 공격 군단의 아지트 입장, 0x166 (진영 간 전쟁 열림 날짜 +0x31cc), 용병(tblHiredSoldierList).
-  남은 원작 함수: 기지 점수·점령 (ProcessArmyBaseScore, 점수 자리 4 곳), 지뢰·독가스 터짐 (ProcessBaseDefenseSystem: 반경 4 에 100만 / 8 에 50만) — 둘 다 기지 공격 군단 판정이 필요해 전쟁과 함께,
+  옮김(아지트 전쟁): 카삼에게 코드 받기 (DoGenerateAgitWarCode, 우편), 코드 창 (bl-sb-ba, 0x799/0x79a), 출입 코드로 공격 쪽 입장 (CanEnterAgit),
+  관리소장 (아지트 맵 DefaultMopRegenOff → 전쟁 시작 때 RegenSpecificMop, 끝나면 ClearAllMop), 코드 넷 + 관리소장이면 점령.
+  옮김(기지): 점수 자리 넷, 열린 전쟁 점령 (180 점 + 아지트), 기지 전쟁 점령, 지뢰·독가스.
+  채운 것: 기지 점수를 셈하는 OnTimer 는 Nw200 서버 루프가 부르는데 생성 인자가 −1 이라 고정 주기가 없어 1초로 두었다.
+  남은 것: 0x166 (진영 간 전쟁 열림 날짜 +0x31cc), 용병(tblHiredSoldierList).
+  남은 원작 함수:
   전쟁 (ProcessStartDeclareWar, ProcessDeclareWar, ProcessWarBegin, ProcessEndWar, ProcessEndWarAgreement, ProcessSurrenderOfWar, ChangeWarScore, IncreaseWarScoreIfWar, 아지트 전쟁 코드 DoGenerateAgitWarCode·ProcessAgitCodeEntered),
   군단 이동 (ProcessGoArmyAgit, ProcessWarpToMember, ProcessUseWarpSkill)
 - 배틀 리그 전용 서버 모드 (-BattleArena·-BattleMatch·-BattleServer 로 띄운 서버, BillBattleDB 의 참가비·점수·편·순위·우승 기록). 원작 3944 서버도 이 모드 없이 돌았고, 보통 서버에서는 투기장·대전장에 들어갈 수 없다 (이동 지점은 아무 일 없음, NPC 45 도 아무 일 없음). 이것은 옮겼다.

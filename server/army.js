@@ -102,8 +102,12 @@ class Army {
   // NPC 종류 12~16 (ProcessEvent 0x420c10~0x420cc5)
   npc(p, kind) {
     const id = this.idOf(p.name, true), w = p.world;
+    const fxBlock = q => { const W = q.world, t = Date.now(); return W.fxOn(q, 19, t) || W.fxOn(q, 26, t) || W.fxOn(q, 35, t); };   // +0x4026 &8·&0x400, +0x4028 &8
     if (kind === 12) {                                                  // 아지트 고르기 (SendOpenSelectAgit 0x411dc0)
       const camp = this.side(w); if (!camp) return;
+      if (id > 0 && this.agitAttackAvailable(id, w) && !this.codeInput(id, 1)) {   // 아지트 공격 중이고 출입 코드를 아직 → 코드 창 0x799 (0)
+        if (fxBlock(p)) this.msg(p, 0x169); else p.send({ t: 'army', w: 'code', kind: 0 }); return;
+      }
       const list = [];
       for (let k = 1; k <= 20; k++) { const n = k - 20 + camp * 20, g = this.db.agits[n], a = g && this.db.armies[g.army]; list.push(a ? { n: k, name: a.name, mark: a.mark, commander: a.commander } : { n: k }); }
       const bo = this.db.armies[this.db.base.owner];
@@ -112,7 +116,13 @@ class Army {
     if (kind >= 13 && kind <= 15) {
       if (!(id > 0)) { this.msg(p, 0x32); return; }
       const n = this.agitNo(w.mapId), own = this.isBase(w) ? this.isBaseOwner(id) : n > 0 && this.isAgitOwner(id, n);
-      if (kind === 15) { if (!own) { this.msg(p, 0x32); return; } p.send({ t: 'army', w: 'agitcomputer' }); return; }   // 0x725: 관리 로그인
+      if (kind === 15) {                                                // SendOpenAgitComputer 0x411bb0
+        if (n > 0 && this.agitAttacking(id, n)) {                       // 공격 군단: 점령 코드 창 0x799 (1). 셋 다 넣었으면 0x32
+          if (p.dead) return; if (this.codeInput(id, 0xe)) { this.msg(p, 0x32); return; }
+          if (fxBlock(p)) this.msg(p, 0x169); else p.send({ t: 'army', w: 'code', kind: 1 }); return;
+        }
+        if (!own) { this.msg(p, 0x32); return; } p.send({ t: 'army', w: 'agitcomputer' }); return;   // 0x725: 관리 로그인
+      }
       if (kind === 13) { if (n < 0 && !this.isBase(w)) return; if (!own) { this.msg(p, 0x32); return; } if (this.isBase(w)) p.send({ t: 'army', w: 'basesafe' }); else this.safeOpen(p); return; }   // 기지는 0x7a7   // 금고 0x767
       if (kind === 14) { if (!own) { this.msg(p, 0x32); return; } this.game.board.open(p, this.isBase(w) ? 0x33 : n + 10); return; }   // 군단 게시판
     }
@@ -382,10 +392,14 @@ class Army {
     const camp = this.side(p.world) || (this.db.armies[this.idOf(p.name, true)] || {}).camp; if (!camp) return;
     const n = k === 0 ? 100 : k - 20 + camp * 20, map = k === 0 ? 131 : this.agitMap(n), id = this.idOf(p.name, true);
     const w = p.world; if (w.mapId >= 0xb4 && w.mapId <= 0xbc) return;
-    let can = 0;
-    if (id > 0) can = n === 100 ? (this.isBaseOwner(id) ? 1 : 0) : this.isAgitOwner(id, n) ? 1 : 0;   // 전쟁 중 상대 입장은 전쟁을 옮길 때 (CArmyManager::CanEnterAgit 0x403640)
-    if (can !== 1) { this.msg(p, 0x23); return; }
-    if (n === 100) { const d = this.defPos(map); if (d) this.game.gotoMap(p, map, d[0], d[1]); } else this.game.gotoMap(p, map, 13, 13);
+    const can = this.canEnter(id, n);                                   // CArmyManager::CanEnterAgit 0x403640
+    if (can === 3) { this.msg(p, 299, Math.floor((this.db.base.begin || 0) / 1000)); return; }
+    if (can === 1 || can === 2) {
+      const to = n === 100 && can === 2 ? map - 1 : map;                // 기지 공격 쪽은 맵 130 기본 자리
+      if (n === 100) { const d = this.defPos(to); if (d) this.game.gotoMap(p, to, d[0], d[1]); } else this.game.gotoMap(p, map, 13, 13);
+      return;
+    }
+    this.msg(p, 0x23);
   }
 
   // ---- 예비 군단 (Free Agent Army)

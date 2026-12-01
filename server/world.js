@@ -139,7 +139,7 @@ class World {
     }
     seq = 0;
     // 몬스터 다시 나기 (CMopServer +0xd8 의 +0x3c): 우주선 맵 88~92 는 꺼진 채 시작한다 (CMopServer::CMopServer 0x476bf1)
-    this.regenOn = !(mapId >= 88 && mapId <= 92); this.pendingSpawn = [];
+    this.regenOn = !(mapId >= 88 && mapId <= 92) && !sv.regenOff; this.pendingSpawn = [];   // Mop*.rsm 의 DefaultMopRegenOff
     for (const s of sv.spawns) {
       const info = game.mopInfo[s.kind];
       // 몬스터 이름표 "+이름_n": n 은 이 맵에서 불러온 순서 (CMopServer::LoadMop 0x4772f3, "+%s_%u"). 대본의 KillMonster 가 이것으로 고른다
@@ -909,6 +909,9 @@ class World {
     if (kind === 28 && R.sahara(p)) { ev.named(p, 'SaharaMiniMapQuest', n); return true; }   // 지리학자
     if (kind === 29) {                                                                         // 카삼 (0x4216b0)
       const say = c => p.send({ t: 'chat', id: n.id, name: n.name, text: this.script.line(c), npc: 1 });
+      // 아지트 공격 중인 군단원이면 점령 코드를 우편으로 (0x42166c~: DoGenerateAgitWarCode → 0x29f 대사)
+      const aid = this.game.army.idOf(p.name, true);
+      if (aid > 0 && this.game.army.agitAttackAvailable(aid, this)) { if (this.game.army.agitCodes(p)) say(0x29f); return true; }
       if (R.kasam1(p)) ev.named(p, 'KasamQuest1', n);
       else if (R.esper(p) || (!R.kasam2(p) && !R.kasam3(p) && R.captain(p))) say(0x296);     // "일을 마치고 오게"
       else if (R.kasam2(p)) ev.named(p, 'KasamQuest2', n);
@@ -1899,6 +1902,7 @@ class World {
     this.near(a, { t: 'atk', id: a.id, tid: d.id, dir: a.dir, dmg, hp: d.hp, ...extra });
     if (d.hp > 0) return;
     this.broadcast({ t: 'die', id: d.id, by: !d.mob && a && !a.mob ? a.name : undefined });
+    if (d.mob && d.info === this.game.mopInfo[58] && this.game.army.agitNo(this.mapId) > 0) this.game.army.agitBossDead(this.mapId);   // 아지트 관리소장 (Dead 0x478850)
     if (d.mob && d.guard) { this.release(d); this.mobs.delete(d.id); this.game.army.guardHp(d.guard, 0); return; }   // 기지 방어물은 다시 나지 않는다
     if (d.mob) {
       this.release(d); this.mobs.delete(d.id);
@@ -2003,6 +2007,7 @@ class World {
       this.release(p); if (dir !== 5) p.dir = dir; p.x = n.x; p.y = n.y; p.z = n.z; p.nextAt = now + dur; this.take(p);
       this.nearMove(p, { t: 'step', id: p.id, x: n.x, y: n.y, z: n.z, dir: p.dir, dur, run: running ? 1 : 0, last: G.same(n, p.goal) ? 1 : 0 });
       this.script.moved(p); if (p.world !== this) continue;
+      if (this.mapId === 131) { this.game.army.baseStep(p); if (p.dead || p.world !== this) continue; }   // 기지 지뢰·독가스 (0x468aaf)
       // Dimensional Gate 가 연 문 (동적 이벤트 종류 1)
       const gt = [...this.gates.values()].find(g => g.x === n.x && g.y === n.y);
       if (gt) { this.game.gotoMap(p, gt.to, gt.tx, gt.ty); continue; }
@@ -2070,7 +2075,7 @@ class Game {
     this.mopInfo = readJson('data', 'mops.json') || {};
     this.story = new STORY.Story(this); this.subq = new SUBQ.SubQuest(this); this.ship = new SHIP.SpaceShip(this); this.pk = new PKM.PK(this); this.board = new BOARD.Board(this); this.accounts = new ACC.Accounts(this); this.pills = new Pills(); this.groups = new Groups(this); this.trades = new Trades(this); this.mail = new Mail(this); this.army = new Army(this);
     // 기지 방어물: 기록이 없으면 처음 상태로 (CMapServerServer::InitializeArmyBase), 있으면 맵 131 에 놓는다 (LoadAgitInfo 뒤)
-    setInterval(() => { try { this.army.warTick(Date.now()); } catch (e) { console.error('[전쟁]', e.message); } }, 1000).unref();   // 맵센터 전쟁 시간 관리 (0x401670)
+    setInterval(() => { try { this.army.warTick(Date.now()); this.army.baseScoreTick(); } catch (e) { console.error('[전쟁]', e.message); } }, 1000).unref();   // 기지 점수: CMapServerServer::OnTimer (Nw200 서버 루프가 부른다, 고정 주기 값 없음 → 1초)   // 맵센터 전쟁 시간 관리 (0x401670)
     setImmediate(() => { try { if (!Object.keys(this.army.baseGuards()).length) this.army.initBase(); else this.army.placeGuards(); } catch (e) { console.error('[기지]', e.message); } });
     this.lang = 1;                                               // 서버 설정 rmServer.ini [Info] Lang=1 (+0x3664, 0x445e40)
     this.gEvents = readJson('data', 'events.json') || {}; this.shops = readJson('data', 'shops.json') || {};

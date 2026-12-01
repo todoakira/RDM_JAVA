@@ -156,6 +156,9 @@ module.exports = {
       if ((w.state === 0 || w.state === 2) && now >= w.begin) {                     // RMS_ARMY_BEGINWAR → 0x713 → 맵 서버 0x4d
         for (const x of [id, w.opp]) { const r = ws[x]; if (r && (r.state === 0 || r.state === 2)) r.state++; }
         for (const x of [id, w.opp]) for (const y of this.warSide(x)) for (const q of this.online(y)) this.msg(q, 0x4d);
+        // ProcessWarBegin 0x466610: 아지트 전쟁이고 공격 쪽이 관리소장을 아직 못 잡았으면 그 아지트 맵의 몬스터를 다시 낸다 (RegenSpecificMop)
+        const att = w.kind === 1 ? id : ws[w.opp] && ws[w.opp].kind === 1 ? w.opp : 0;
+        if (att && !this.codeInput(att, 0x10)) { const m = this.agitMap(ws[att].place); if (m > 0) this.game.world(m).setRegen(true); }
         this.save(); done.add(w.opp); continue;
       }
       if (w.state === 1 || w.state === 3) {
@@ -169,6 +172,8 @@ module.exports = {
   endWar(a, b, loser) {
     const A = this.warOf(a), B = this.warOf(b); if (!A || !B) return;
     for (const x of [a, b]) for (const y of this.warSide(x)) for (const q of this.online(y)) this.msg(q, 0x4e);
+    // ProcessEndWar 0x466a70: 아지트 맵이면 몬스터를 모두 없앤다 (ClearAllMop)
+    for (const r of [A, B]) if ((r.kind === 1 || r.kind === 2) && r.place > 0) { const m = this.agitMap(r.place); const wd = m > 0 && this.game.worlds.get(m); if (wd) { wd.clearMobs(); wd.regenOn = false; } }
     // 공격 쪽을 첫째로 (0x4021a0~: 종류 2·4·6 이 앞이면 뒤바꾼다)
     let [x, y] = [a, b]; const kx = this.warOf(x).kind; if (kx === 2 || kx === 4 || kx === 6) [x, y] = [b, a];
     const kind = this.warOf(x).kind;
@@ -258,5 +263,113 @@ module.exports = {
     if (base) { this.db.base.owner = 0; this.initBase(); }
     for (const w of this.game.worlds.values()) for (const q of w.players.values()) this.msg(q, 0x2b, a.name);
     for (const q of on) this.sendBadge(q);
+  },
+  // ---- 아지트 전쟁 코드 (tblArmyWarList1 EntranceCode·ManagementCode·WarehouseCode·BulletinCode, InputCodeState 비트 1·2·4·8, 0x10 관리소장)
+  codeBits(id) { const w = this.warOf(id); return w ? (w.codeIn || 0) : 0; },
+  codeInput(id, mask) { return (this.codeBits(id) & mask) === mask; },                    // IsAgitWarCodeInput ("InputCodeState&%d=%d")
+  agitAttackAvailable(id, w) { if (w && w.mapId >= 0xb4 && w.mapId <= 0xbc) return false; const r = this.warOf(id); return !!(r && (r.state === 1 || r.state === 3) && r.kind === 1); }
+  ,
+  // DoGenerateAgitWarCode 0x41a6a0: 'E'·'M'·'W'·'B' 다음에 0~9·!·@ 여덟 자. 이미 있으면 있는 코드를 다시 우편으로 (RMS_ARMY_INSERTAGITWARCODE)
+  agitCodes(p) {
+    const id = this.idOf(p.name, true), w = this.warOf(id); if (!w || w.kind !== 1 || !(w.state === 1 || w.state === 3)) return false;
+    if (!w.codes) {
+      const ch = () => { const c = Math.floor(Math.random() * 12); return c < 10 ? String(c) : c === 10 ? '!' : '@'; };
+      const mk = h => h + Array.from({ length: 8 }, ch).join('');
+      w.codes = { E: mk('E'), M: mk('M'), W: mk('W'), B: mk('B') }; this.save();
+    }
+    const fl = w.place > 20 ? w.place - 20 : w.place;
+    this.mail(p.name, 'Army Hall Capture Codes', `As requested by Kasham, here are the codes to\ncapture the ${fl}F:\nArmy Hall Entry code:         ${w.codes.E}\nArmy Management code:         ${w.codes.M}\nWarehouse Managment code:     ${w.codes.W}\nBulletin Board Computer code: ${w.codes.B}\nFight bravely and with honor!`);
+    return true;
+  },
+  // 코드 넣기 (ProcessSubmitEnteredCode 0x41a420, 0x79a): 종류 0 = 출입 (E), 1 = 점령 (M·W·B). 맞으면 0x118, 틀리면 0x119
+  submitCode(p, kind, code) {
+    const id = this.idOf(p.name, true), w = this.warOf(id); if (!w || p.dead) return;
+    code = String(code || '').slice(0, 11).toUpperCase(); const h = code[0], bit = { E: 1, M: 2, W: 4, B: 8 }[h];
+    if (!bit || (bit === 1 ? kind !== 0 : kind !== 1) || this.codeInput(id, bit)) { this.msg(p, 0x119); return; }
+    if (w.kind !== 1 || !w.codes || w.codes[h] !== code) { this.msg(p, 0x119); return; }
+    w.codeIn = (w.codeIn || 0) | bit; this.save();
+    this.codeEntered(id, bit); if (bit !== 1) this.checkAgitAttack(id);
+    this.msg(p, 0x118);
+  },
+  // BroadcastAgitCodeEntered → 0x71c → ProcessAgitCodeEntered 0x467320: 두 편 모두에게 0x114 (출입)·0x115 (관리)·0x116 (창고)·0x117 (게시판)
+  codeEntered(id, bit) {
+    const w = this.warOf(id); if (!w) return; const code = { 1: 0x114, 2: 0x115, 4: 0x116, 8: 0x117 }[bit]; if (!code) return;
+    for (const x of [id, w.opp]) for (const y of this.warSide(x)) for (const q of this.online(y)) this.msg(q, code);
+  },
+  // CheckAgitAttackCondition 0x464c10: 코드 넷과 관리소장 (0x1f) 이 다 되면 0x71e → 맵센터 ProcessEndWarAgitAttackSuccess: 막는 쪽이 진다
+  checkAgitAttack(id) {
+    if (!this.codeInput(id, 0x1f)) return; const w = this.warOf(id); if (!w) return;
+    this.endWar(id, w.opp, w.opp);
+  },
+  // 아지트 맵의 관리소장이 죽음 (CMopServer::Dead 0x478850~): 그 아지트를 공격하는 군단에 0x10
+  agitBossDead(mapId) {
+    const n = this.agitNo(mapId); if (n <= 0) return; const owner = this.agitOwner(n); if (!owner) return;
+    const ow = this.warOf(owner); if (!ow) return; const att = ow.opp, aw = this.warOf(att); if (!aw || aw.kind !== 1 || aw.place !== n) return;
+    aw.codeIn = (aw.codeIn || 0) | 0x10; this.save(); this.checkAgitAttack(att);
+  },
+  // CanEnterAgit 0x403640: 주인 (동맹 포함) 1. 전쟁 중 그곳을 노리는 쪽: 아지트 전쟁은 출입 코드를 넣었으면 2, 기지 전쟁은 2
+  canEnter(id, n) {
+    if (!(id > 0)) return 0;
+    const owner = n === 100 ? this.db.base.owner : this.agitOwner(n);
+    if (n === 100 && !(owner > 0)) return (this.db.base.begin || 0) <= Date.now() ? 2 : 3;   // 열린 전쟁 기간이면 맵 130 으로, 아니면 3 (299: 시작 날짜)
+    if (!(owner > 0)) return 0;
+    if (this.warSide(id).includes(owner)) return 1;
+    for (const x of this.warSide(id)) {
+      const w = this.warOf(x); if (!w || !(w.state === 1 || w.state === 3) || w.place !== n) continue;
+      if (w.kind === 1 || w.kind === 2) return this.codeInput(x, 1) ? 2 : 0;
+      if (w.kind === 5 || w.kind === 6) return 2;
+    }
+    return 0;
+  },
+  // ---- 기지 점령 (CMapServerServer::ProcessArmyBaseScore 0x445bd0, OnTimer 0x444620 에서 기지 맵일 때)
+  //   점수 자리 (GetArmyBaseWarScorePositionKind 0x402170): (48,87,0) (52,87,1) (48,83,0) (53,83,0)
+  //   주인이 없을 때 (열린 전쟁, IsArmyBaseAttackingPeriod: ArmyID=0 이고 ControlBeginDate ≤ 지금): 네 자리를 한 군단이 모두 차지하면 그 군단 기지 점수 +1,
+  //     180 이상이고 아지트가 있으면 점령 (BroadcastBaseAttackSuccess 0x4672f0 → 0x720 → 맵센터 ProcessEndWarBaseAttackSuccess)
+  //   주인이 있을 때: 기지 전쟁 공격 쪽이 네 자리를 모두 차지하면 공격 쪽 전쟁 점수 +1, 180 이상이면 점령 → 막는 쪽이 진다
+  baseSpot(p) { const x = p.x, y = p.y, z = p.z | 0; return x === 0x30 && y === 0x57 && z === 0 ? 1 : x === 0x34 && y === 0x57 && z === 1 ? 2 : x === 0x30 && y === 0x53 && z === 0 ? 3 : x === 0x35 && y === 0x53 && z === 0 ? 4 : 0; },
+  baseAttacker(id) { const owner = this.db.base.owner; return owner > 0 ? (id !== owner && this.baseAttacking(id)) : (this.db.base.begin || 0) <= Date.now(); },
+  baseScoreTick() {
+    const w = this.game.worlds.get(131); if (!w) return;
+    const owner = this.db.base.owner, held = [0, 0, 0, 0, 0], on = [0, 0, 0, 0, 0], now = Date.now();
+    for (const p of w.players.values()) {
+      const id = this.idOf(p.name, true); if (!(id > 0) || id === owner || p.dead) continue;
+      if (!this.baseAttacker(id)) continue;
+      if (w.fxOn(p, 19, now) || w.fxOn(p, 26, now) || w.fxOn(p, 35, now)) continue;
+      const k = this.baseSpot(p); if (k < 1) continue;
+      if (owner < 1) held[k] = id; else on[k] = 1;
+    }
+    if (owner < 1) {
+      const a = held[1]; if (!(a > 0) || held[2] !== a || held[3] !== a || held[4] !== a) return;
+      const r = this.db.armies[a]; if (!r) return; r.baseScore = (r.baseScore || 0) + 1; this.saveSoon();
+      if (r.baseScore >= 180 && this.agitCount(a) > 0) this.baseCaptured(a, true);
+      return;
+    }
+    if (!(on[1] && on[2] && on[3] && on[4])) return;
+    const att = this.warOf(owner) && this.warOf(owner).opp; if (!(att > 0)) return;
+    this.changeScore(att, 1); const aw = this.warOf(att);
+    if (aw && aw.score >= 180) this.baseCaptured(att, false);
+  },
+  // 점령: 열린 전쟁이면 주인이 바뀌고 (ChangeArmyBaseOwner 0 → 군단) 모두에게 0x12a (ProcessEndOpenWarResult 0x466c00, 기지 맵의 다른 사람은 맵 130 으로),
+  //   기지 전쟁이면 막는 쪽이 진다
+  baseCaptured(id, open) {
+    if (!open) { const w = this.warOf(id); if (w) this.endWar(id, w.opp, w.opp); return; }
+    this.changeBaseOwner(0, id); const name = this.db.armies[id].name;
+    for (const wd of this.game.worlds.values()) for (const q of wd.players.values()) if (this.idOf(q.name, true) > 0) this.msg(q, 0x12a, name);
+    const bw = this.game.worlds.get(131), d = this.defPos(130);
+    if (bw && d) for (const q of [...bw.players.values()]) if (this.idOf(q.name, true) !== id) this.game.gotoMap(q, 130, d[0], d[1]);
+  },
+  // 지뢰·독가스 (ProcessBaseDefenseSystem 0x402070, 이동 0x468aaf): 기지를 공격하는 군단원이 그 칸을 밟으면 터지고 없어진다.
+  //   지뢰(0x3e) 는 둘레 4 칸에 100만, 독가스(0x3f) 는 8 칸에 50만 (GetAttack 0x4101f0) — 그 안의 사람에게
+  baseStep(p) {
+    const w = p.world; if (!w || w.mapId !== 131) return;
+    const id = this.idOf(p.name, true); if (!(id > 0) || !this.baseAttacker(id)) return;
+    const G = this.baseGuards(), g = Object.values(G).find(o => (o.kind === 0x3e || o.kind === 0x3f) && o.x === p.x && o.y === p.y); if (!g) return;
+    delete G[g.no]; this.saveSoon();
+    const r = g.kind === 0x3e ? 4 : 8, dmg = g.kind === 0x3e ? 1000000 : 500000;
+    for (const q of [...w.players.values()]) {
+      if (q.dead || Math.abs(q.x - g.x) > r || Math.abs(q.y - g.y) > r) continue;
+      q.hp = Math.max(0, q.hp - dmg); w.near(q, { t: 'hp', id: q.id, hp: q.hp }); this.game.sendStat(q);
+      if (q.hp <= 0) w.killPlayer(q);
+    }
   },
 };
