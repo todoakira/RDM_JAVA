@@ -390,7 +390,7 @@ module.exports = {
     if (!cmd && !lt) { this.msg(p, 0xf1); return; }
     if (this.idOf(name, true) !== id) { this.msg(p, 0xdb); return; }
     const NO = m => [0x29, 0x2a, 0x4e, 0x44, 0xb3].includes(m) || (m > 0x2f && m < 0x44) || (m > 0x6d && m < 0x82) || (m > 0x81 && m < 0x84) || (m > 0x57 && m < 0x5d);
-    if (NO(p.world.mapId)) { this.msg(p, 0xc3); return; }
+    if (p.world.moveSkillOff || NO(p.world.mapId)) { this.msg(p, 0xc3); return; }   // +0x3548 (운영자 워프 금지)
     if (!cmd) { const mm = this.db.members[name]; if (!mm || mm.sub !== p.name) { this.msg(p, 0xdd); return; } }
     const q = this.game.findOnline(name); if (!q) return;
     const grp = m => (m < 0x6d || (m > 0x88 && m < 0xb1)) ? 1 : 0;

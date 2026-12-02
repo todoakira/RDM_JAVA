@@ -60,6 +60,7 @@ const ACC = require('./account');
 const STORY = require('./story');
 const { Groups } = require('./group');
 const { Trades } = require('./trade');   // 이벤트 대본 (NPC 대사, 초보 안내, 퀘스트)   // 기술 (svMapServer.exe UseSkill*, rm3944.dll)         // 원작의 위치·방향·거리 계산
+const { GM } = require('./gm');
 const { Mail } = require('./mail');
 const { Army } = require('./army');      // 군단 (Process*Army*)      // 우편 (ProcessGetMailList 등)
 const MOB_TICK = 250;                // 몬스터 처리 주기 (CMopServer::InitializeMopTimer 0x477000)
@@ -273,7 +274,8 @@ class World {
 
   // ---------- 주인공 ----------
   // 맵에 들어온다 (접속, 맵 이동, 부활 공통)
-  enter(p, x, y) {
+  enter(p, x, y, force) {
+    if (!force) { const r = this.game.gm.redirect(p, this); if (r) { const t = this.game.world(r[0]); if (t && t !== this) { t.enter(p, r[1], r[2], true); return; } if (t) { x = r[1]; y = r[2]; } } }
     const want = x === undefined ? { x: this.spawn[0], y: this.spawn[1], z: 1 } : { x, y, z: 1 };
     const t = this.nearUser(want, 10, true) || this.nearUser(want, 10) || this.nearUser({ x: this.spawn[0], y: this.spawn[1], z: 1 }, 40) || want;
     p.enteredAt = Date.now();                                  // 맵에 들어온 뒤 시간 (+0x4348, OnTimer 가 늘린다)
@@ -285,6 +287,7 @@ class World {
     if (Array.isArray(p.inoc) && p.inoc.some(v => v > 0)) p.send({ t: 'inoc', s: INOC.states(p) });   // 이노큘레이터 상태 (패킷 0xf9)
     this.broadcast({ t: 'add', p: pubP(p) }, p.id);
     this.game.groups.moved(p);
+    this.game.gm.onEnter(p);
     const K = this.game.pk; K.enterNotice(p, this); K.legalNotice(p); if (p.pkState || p.pkPen > 0) K.send(p);   // PK 안내 (0x162 등), 남은 정당방위 (0xce)
   }
   leave(p) { if (p.trade) this.game.trades.cancel(p); this.release(p); p.evAt = {}; if (this.players.delete(p.id)) this.broadcast({ t: 'del', id: p.id }); }
@@ -311,7 +314,7 @@ class World {
   }
   skillCmd(p, sid, id, run) {
     const m = id ? this.mobs.get(id) : null, s = SK.get(sid);
-    if (p.dead || !s || this.fxOn(p, 39) || !this.skillReady(p, sid, s)) return;   // 효과 39: 기술도 못 쓴다 (ProcessUseSkill 0x43c357)
+    if (p.dead || !s || this.fxOn(p, 39) || !this.skillReady(p, sid, s) || !this.game.gm.canSkill(p)) return;   // 효과 39: 기술도 못 쓴다 (ProcessUseSkill 0x43c357)
     const area = s.l >= 10000;
     // 원작은 분기표에 없는 종류도 받는다 (한 대상: 0x451120 / 0x44c3be, 범위: 효과 없이 방향만). 그래서 사거리만 있으면 쓸 수 있다
     const ok = area || s.l > 0;
@@ -343,9 +346,10 @@ class World {
   // 쓰면 서버는 맵만 보고 입력 창을 열게 한다 (UseSkillMove 0x447460: 0xff Gate, 0x101 Recall, 0x107 Teleport). 창 글은 0/0/185, 186, 197
   moveSkillAsk(p, s) {
     const id = this.mapId;
-    if (s.n === 20 && !SK.GATE_MAPS.has(id)) return p.send({ t: 'sys', code: 0x6c, args: [] });
-    if (s.n === 23 && SK.RECALL_NO.has(id)) return p.send({ t: 'sys', code: 0x72, args: [] });
-    if (s.n === 48 && SK.TELE_NO.has(id)) return p.send({ t: 'sys', code: 0xc3, args: [] });
+    if (s.n === 20 && (!SK.GATE_MAPS.has(id) || this.moveSkillOff)) return p.send({ t: 'sys', code: 0x6c, args: [] });
+    // 운영자 워프 금지(+0x3548 = 0)는 못 쓰는 맵과 같이 본다 (UseSkillMove 0x4474b8~)
+    if (s.n === 23 && (SK.RECALL_NO.has(id) || this.moveSkillOff)) return p.send({ t: 'sys', code: 0x72, args: [] });
+    if (s.n === 48 && (SK.TELE_NO.has(id) || this.moveSkillOff)) return p.send({ t: 'sys', code: 0xc3, args: [] });
     p.send({ t: 'mvask', kind: s.n });
   }
   skillOf(p, n) { for (const id of SK.list(p)) { const s = SK.get(id); if (s && s.a === 0 && s.n === n) return [id, s]; } return [0, null]; }
@@ -373,13 +377,13 @@ class World {
     }
     const u = this.game.findOnline(text); if (!u || u === p) return;
     if (n === 23) {                                             // Recall: 불려 올 사람에게 묻는다 (0x103 → 0/0/187)
-      if (SK.RECALL_NO.has(u.world.mapId)) return p.send({ t: 'sys', code: 0x71, args: [u.name] });
+      if (SK.RECALL_NO.has(u.world.mapId) || u.world.moveSkillOff) return p.send({ t: 'sys', code: 0x71, args: [u.name] });
       if (this.payForSkill(p, s) < 0) return;
       u.recall = { from: p.name, map: this.mapId, x: p.x, y: p.y };
       u.send({ t: 'askrecall', name: p.name });
       this.near(p, { t: 'cast', id: p.id, sk: sid, tid: p.id });
     } else if (n === 48) {                                      // Teleport: 그 사람 자리로 (0x276 → SendChangeMapPacket)
-      if (SK.TELE_NO.has(u.world.mapId)) return p.send({ t: 'sys', code: 0xc3, args: [] });
+      if (SK.TELE_NO.has(u.world.mapId) || u.world.moveSkillOff) return p.send({ t: 'sys', code: 0xc3, args: [] });
       if (this.payForSkill(p, s) < 0) return;
       this.game.gotoMap(p, u.world.mapId, u.x, u.y);
     }
@@ -1029,7 +1033,7 @@ class World {
     const info = this.game.itemInfo(it[0], it[1]); if (!info) return;
     const g = { id: this.game.nextId++, k: it[0], i: it[1], n: it[2], x: at.x, y: at.y, z: at.z, name: info.name, icon: info.icon };
     this.ground.set(g.id, g); this.broadcast({ t: 'gadd', g });
-    this.after(GROUND_ITEM_MS, () => { if (this.ground.delete(g.id)) this.broadcast({ t: 'gdel', id: g.id }); });
+    this.after(GROUND_ITEM_MS, () => { if (this.keepItems) return; if (this.ground.delete(g.id)) this.broadcast({ t: 'gdel', id: g.id }); });
   }
   // 버리기 (ProcessDropItem 0x42f210, CMapServerClient::DropItem 0x433760)
   //  - 거래 중이면 0/2/0xa0, 성장 창이 열려 있으면 0x182 (성장 창은 아직 없음).
@@ -1922,6 +1926,7 @@ class World {
   killPlayer(d, announce = true, killer = null) {
     if (announce) this.broadcast({ t: 'die', id: d.id });
     this.game.pk.killed(d, killer);                                    // 벌칙 (Dead 0x43b2ab)
+    this.game.gm.dead(d);                                              // 살아남기 끝 (ProcessDead 0x43ab74)
     if (killer && !killer.mob) this.game.army.killScore(killer, d);     // 전쟁 점수 (IncreaseWarScoreIfWar: DoSkillAttackUser 0x45f6b7, ApplyAttack 0x46f343)
     if (d.trade) this.game.trades.cancel(d);
     d.hp = 0; d.dead = true; d.target = 0; d.cast = null; d.goal = null; d.pick = 0; d.talk = 0;
@@ -2075,9 +2080,9 @@ class Pills {
 class Game {
   constructor() {
     this.mopInfo = readJson('data', 'mops.json') || {};
-    this.story = new STORY.Story(this); this.subq = new SUBQ.SubQuest(this); this.ship = new SHIP.SpaceShip(this); this.pk = new PKM.PK(this); this.board = new BOARD.Board(this); this.accounts = new ACC.Accounts(this); this.pills = new Pills(); this.groups = new Groups(this); this.trades = new Trades(this); this.mail = new Mail(this); this.army = new Army(this);
+    this.story = new STORY.Story(this); this.subq = new SUBQ.SubQuest(this); this.ship = new SHIP.SpaceShip(this); this.pk = new PKM.PK(this); this.board = new BOARD.Board(this); this.accounts = new ACC.Accounts(this); this.pills = new Pills(); this.groups = new Groups(this); this.trades = new Trades(this); this.mail = new Mail(this); this.army = new Army(this); this.gm = new GM(this, ROOT);
     // 기지 방어물: 기록이 없으면 처음 상태로 (CMapServerServer::InitializeArmyBase), 있으면 맵 131 에 놓는다 (LoadAgitInfo 뒤)
-    setInterval(() => { try { this.army.warTick(Date.now()); this.army.baseScoreTick(); this.army.pointTick(1000); } catch (e) { console.error('[전쟁]', e.message); } }, 1000).unref();   // 기지 점수: CMapServerServer::OnTimer (Nw200 서버 루프가 부른다, 고정 주기 값 없음 → 1초)   // 맵센터 전쟁 시간 관리 (0x401670)
+    setInterval(() => { try { this.army.warTick(Date.now()); this.army.baseScoreTick(); this.army.pointTick(1000); for (const v of this.worlds.values()) for (const q of v.players.values()) this.gm.tick(q, 1000); } catch (e) { console.error('[전쟁]', e.message); } }, 1000).unref();   // 기지 점수: CMapServerServer::OnTimer (Nw200 서버 루프가 부른다, 고정 주기 값 없음 → 1초)   // 맵센터 전쟁 시간 관리 (0x401670)
     setImmediate(() => { try { if (!Object.keys(this.army.baseGuards()).length) this.army.initBase(); else this.army.placeGuards(); } catch (e) { console.error('[기지]', e.message); } });
     this.lang = 1;                                               // 서버 설정 rmServer.ini [Info] Lang=1 (+0x3664, 0x445e40)
     this.gEvents = readJson('data', 'events.json') || {}; this.shops = readJson('data', 'shops.json') || {};
@@ -2433,6 +2438,7 @@ class Game {
   shopOf(p) {
     if (!p.shop || p.dead) return null;
     const n = p.world.npcs.find(q => q.id === p.shop.npc);
+    if (p.shop.id > 1000 && p.shop.npc === -1 && (this.gm.flags(p) & 0x800)) return this.shops[p.shop.id];   // 운영 상점 (OpenOPShop 0x41da80)
     if (!n || G.dist(p, n) >= TALK_DIST) { p.shop = null; p.send({ t: 'shopclose' }); return null; }
     return this.shops[p.shop.id];
   }

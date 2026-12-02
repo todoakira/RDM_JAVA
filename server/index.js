@@ -55,6 +55,7 @@ wss.on('connection', ws => {
       if (m.t !== 'select') return;
       const name = A.db[acct] && A.db[acct].chars[m.slot | 0]; if (!name) return;
       if (game.isOnline(name)) { err(8); return; }
+      if (game.gm.sanctioned(name)) { err(27); return; }   // 캐릭터 사용 제재 (CUserSanctionList, 0/1/27)
       const fresh = !A.oldSave(name), pd = pending[name] || { chr: 1, beginner: true };
       player = game.join(name, send, A.db[acct].auth, fresh ? pd.chr : 1, fresh && pd.beginner); game.save(player);
       game.mail.login(player); game.army.sendBadge(player); game.sendQuickSkill(player); game.story.sendInfo(player, false); game.story.checkAndStart(player);
@@ -81,6 +82,7 @@ wss.on('connection', ws => {
     else if (m.t === 'ginvite') game.groups.invite(player, m.name);
     else if (m.t === 'gjoin') game.groups.join(player, String(m.leader || ''), !!m.ok);
     else if (m.t === 'gleave') game.groups.leave(player, m.name ? String(m.name) : null);
+    else if ((m.t === 'gchat' || m.t === 'whisper' || (m.t === 'chat' && !String(m.text || '').trim().startsWith('`')) || (m.t === 'army' && m.a === 'chat')) && !game.gm.canChat(player)) return;   // 벙어리·모두 벙어리 (ProcessChat 0x441070)
     else if (m.t === 'gchat') game.groups.chat(player, m.text);
     else if (m.t === 'qput') game.quickPut(player, m.slot | 0);
     else if (m.t === 'qget') game.quickGet(player, m.q | 0);
@@ -159,6 +161,7 @@ wss.on('connection', ws => {
     else if (m.t === 'exchcancel') game.exchCancel(player);
     else if (m.t === 'exchclose') player.exchAt = null;
     else if (m.t === 'chat') {
+      if (game.gm.command(player, String(m.text || '').trim())) return;   // 운영자 '`' 명령 (server/gm.js)
       // 시험용 명령: "/맵 3" 으로 해당 맵에 바로 이동 ("/맵 1 75 100" 처럼 칸을 줄 수도 있다)
       const g = /^\/(?:맵|map)\s+(\d+)(?:\s+(\d+)\s+(\d+))?$/.exec(String(m.text || '').trim());
       const it = /^\/(?:아이템|item)\s+(\d+)\s+(\d+)(?:\s+(\d+))?$/.exec(String(m.text || '').trim());

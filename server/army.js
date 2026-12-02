@@ -274,7 +274,7 @@ class Army {
     let n = this.isBaseOwner(id) ? 100 : Math.min(...Object.keys(this.db.agits).filter(k => this.db.agits[k].army === id).map(Number));
     if (!(n >= 1)) return;
     const cur = p.world.mapId, NO = [0x29, 0x2a, 0x44, 0x48, 0x4c, 0x4d, 0x4e, 0x53, 0x54, 0x55, 0x56, 0xb1, 0xb2, 0xb3];
-    if (NO.includes(cur) || (cur > 0x2f && cur < 0x44) || (cur > 0x6d && cur < 0x84) || (cur >= 0x58 && cur <= 0x5c)) { this.msg(p, 0x71, p.name); return; }
+    if (p.world.moveSkillOff || NO.includes(cur) || (cur > 0x2f && cur < 0x44) || (cur > 0x6d && cur < 0x84) || (cur >= 0x58 && cur <= 0x5c)) { this.msg(p, 0x71, p.name); return; }
     const map = n === 100 ? 131 : this.agitMap(n), grp = m => (m < 0x6d || (m > 0x88 && m < 0xb1)) ? 1 : 0;
     if (grp(map) !== grp(cur)) { this.msg(p, 0xc1); return; }
     const d = this.defPos(map); if (d) this.game.gotoMap(p, map, d[0], d[1]);

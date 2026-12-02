@@ -385,8 +385,9 @@ let holdTimer = null, lastPtr = null;
 const send = m => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); };
 // 맵의 클릭 영역 (.rmm 머리, tools/map_rects.js). 누르면 그 이벤트 번호를 서버에 알린다 (게시판 1, 우체통 2 등)
 function rectAt(wx, wy) { return ((map && map.rects) || []).find(r => wx >= r[1] && wx < r[3] && wy >= r[2] && wy < r[4]) || null; }
+let moveLocked = false;   // 0x46f: 운영자가 맵 전체를 멈춤 (SetMoveMode)
 function sendMove() {
-  if (!lastPtr) return;
+  if (!lastPtr || moveLocked) return;
   const wx = lastPtr.x / zoom + camX, wy = lastPtr.y / zoom + camY;
   // 누른 곳에서 가장 가까운 자리를 고른다: 칸 모서리(z=0)와 칸 한가운데(z=1) 중 가까운 쪽
   const x0 = Math.round(wx / map.tw), y0 = Math.round(wy / map.th), x1 = Math.floor(wx / map.tw), y1 = Math.floor(wy / map.th);
@@ -621,6 +622,8 @@ const handlers = {
   },
   note(m) { log(esc(m.text), 'sys'); },
   sys(m) { const t = UI.sysText(m.code, m.args); if (t) log(esc(t), 'sys'); },
+  sysstr(m) { log(esc(m.text), 'sys'); },   // SendMessageStringPacket
+  movemode(m) { moveLocked = !m.on; },
   quest(m) { UI.quest(m); },
   // 우편 (서버 패킷 0x1c3 우편함 열기, 0x1af~0x1b3 목록, 0x1b5~0x1b9 읽기, 0x1bb 지우기, 0x1bd 쓰기 시작, 0x1bf 아이템 받기, 0x1c1 우편 알림)
   army(m) { ArmyUI.handle(m); },
