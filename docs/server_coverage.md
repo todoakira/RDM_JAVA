@@ -7,24 +7,22 @@
   - **구현**: 우리 판에 같은 기능이 있다.
   - **확인 필요**: 비슷한 것은 있지만 원작 함수를 읽고 맞춰 보지 않았다.
   - **없음**: 아직 우리 판에 없다.
-  - **운영자 기능**, **군단**: 뒤로 미룬 것이다.
 - "근거" 칸의 O 는 우리 코드나 문서에 그 원작 함수 이름이 적혀 있다는 뜻이다. 그 함수를 읽고 옮겼다는 표시다.
   - 구현인데 O 가 없으면, 원작 함수를 직접 읽지 않고 다른 경로로 맞춘 것이다. 다시 읽어 확인해야 한다.
 
 ## 합계
 
-- 군단 (맨 마지막): 78
-- 구현: 48
-- 운영자 기능 (뒤로): 17
-- 확인 필요: 7
-- 없음: 5
+- 구현: 151
+- 해당 없음/옮기지 않음: 3
+- 확인 필요: 1
+- 운영자 명령은 원작 클라이언트처럼 대화창에 '`' 로 시작하는 줄로 쓴다. 권한은 save/gm.json 의 ops { 이름: 비트 }. 0x454 (`종료) 와 0x464 (`자유군 해체) 는 맵 서버가 처리하지 않는다 (ProcessPacket 기본 갈래).
 
 ## 표
 
 | 패킷 | 원작 함수 | 상태 | 근거 |
 |---|---|---|---|
 | 0x0 | ProcessRegisterUser | 구현 | O |
-| 0x1 | ProcessCancelItemGrowth | 없음 |  |
+| 0x1 | ProcessCancelItemGrowth | 구현 (server/world.js 성장) |  |
 | 0x3 | ProcessRegisterUser | 구현 | O |
 | 0x7c | ProcessUserMoving | 구현 | O |
 | 0xca | ProcessUserMoving | 구현 | O |
@@ -36,7 +34,7 @@
 | 0xe0 | ProcessGiveItem | 구현 — 같은 맵 사람에게 아이템·돈·시그 건네기 (GiveItemTo 0x462a90: 거래 중 0xa0, 이벤트 10 칸 한쪽만 0x18, 돈 넘침 5, Tau 넘침 0x16f, 같은 아이템 40억 4, 다 못 받으면 2). 화면 조작은 원작 클라이언트와 같다: 아이템 창에서 끌어 사람 위에 놓으면 (창이 메시지 0x1710 을 보냄 0x100988ce → 0x10019fd0) 수를 묻고 (0/0/18 아이템·20 돈·437 시그, 잘못된 수 0/0/42) 패킷 0xe0 을 보낸다 (0x1008877f) | O |
 | 0xe2 | ProcessMoveItem | 구현 | O |
 | 0xe4 | ProcessUseItem | 구현 | O |
-| 0xf2 | ProcessSelectedBattleChar | 없음 |  |
+| 0xf2 | ProcessSelectedBattleChar | 옮기지 않음 — 대전장 전용 서버 모드 (배틀 리그) |  |
 | 0xfa | ProcessUseSkill | 구현 | O |
 | 0xfc | ProcessRegisterSkill | 구현 | O |
 | 0xfe | ProcessUseGateSkill | 구현 | O |
@@ -65,13 +63,13 @@
 | 0x1d2 | ProcessGetBankItem | 구현 | O |
 | 0x1d6 | ProcessCure | 구현 | O |
 | 0x1da | ProcessMoveJail | 구현 | O |
-| 0x1f4 | ProcessGetShopSellList | 다름 — 원작은 군단 아지트 상점이면 세금(GetArmyShopTax 0~100%)을 붙인다 (0x429230). 우리 판에는 세금이 없다 (군단 일) |  |
+| 0x1f4 | ProcessGetShopSellList | 구현 — 군단 상점(1~24)이면 세금. 주인 군단 0, 같은 진영 절반, 다른 진영 두 배 (0x4292c2~0x429431, war.js shopTaxFor) |  |
 | 0x1f6 | ProcessUserBuyItem | 구현 | O |
 | 0x1f8 | ProcessUserSellItem | 구현 | O |
-| 0x1fa | ProcessGetShopBuyList | 다름 — 위와 같은 세금 쪽 (0x42a260) |  |
+| 0x1fa | ProcessGetShopBuyList | 구현 — 파는 값에는 세금이 없다 (0x42a260 에 세율을 읽는 곳이 없음) |  |
 | 0x386 | ProcessInformUserSelection | 구현 | O |
 | 0x3b6 | ProcessExchangeSellItem | 구현 | O |
-| 0x3b8 | ProcessExchangeRequestItemList | 다름 — 원작은 한 번에 24 개씩 쪽으로 보낸다 (GetItemForSaleList, 0x40f610). 우리 판 쪽 나누기는 맞춰 보지 않음 |  |
+| 0x3b8 | ProcessExchangeRequestItemList | 구현 — 남은 수 > 0 인 줄을 최근 것부터 24 건, 커서보다 앞선 것이 다음 쪽 (GetItemForSaleList 0x10033820, 0x40f610) |  |
 | 0x3ba | ProcessExchangeBuyItem | 구현 | O |
 | 0x3be | ProcessExchangeCancel | 구현 | O |
 | 0x3ca | ProcessTryTrade | 구현 | O |
@@ -80,101 +78,101 @@
 | 0x3d0 | ProcessCancelTrade | 구현 — 원작 확인: CMapServerServer::CancelTrade 0x444280, trade.js |  |
 | 0x3d2 | ProcessTradeOK | 구현 | O |
 | 0x3f6 | ProcessChangePKMode | 구현 | O |
-| 0x3f8 | ProcessOperatorInvisible | 운영자 기능 (뒤로) |  |
-| 0x44c | ProcessCloseMap | 운영자 기능 (뒤로) |  |
-| 0x450 | ProcessPreserveItem | 운영자 기능 (뒤로) |  |
-| 0x452 | ProcessChangeMapPKMode | 없음 | O |
-| 0x456 | ProcessMobRegen | 운영자 기능 (뒤로) |  |
-| 0x458 | ProcessOpenOpBulletin | 운영자 기능 (뒤로) | O |
-| 0x45a | ProcessManageDumbUser | 운영자 기능 (뒤로) |  |
-| 0x45c | ProcessManageOPArmy | 운영자 기능 (뒤로) |  |
-| 0x45e | ProcessManageOPPKTimer | 운영자 기능 (뒤로) | O |
-| 0x460 | ProcessOpenOPShop | 운영자 기능 (뒤로) |  |
-| 0x462 | ProcessWarpToUser | 운영자 기능 (뒤로) |  |
-| 0x466 | ProcessManageSurvivalEvent | 운영자 기능 (뒤로) |  |
-| 0x468 | ProcessChangeMoveSkillMode | 운영자 기능 (뒤로) |  |
-| 0x46a | ProcessChangeChatMode | 운영자 기능 (뒤로) |  |
-| 0x46c | ProcessChangeSkillMode | 운영자 기능 (뒤로) |  |
-| 0x46e | ProcessChangeMoveMode | 운영자 기능 (뒤로) |  |
-| 0x470 | ProcessManageUserSanction | 운영자 기능 (뒤로) |  |
-| 0x472 | ProcessManageChatLogUser | 운영자 기능 (뒤로) |  |
-| 0x4be | ProcessMoveItemToGrowthWindow | 없음 |  |
-| 0x4c0 | ProcessTryItemGrowth | 없음 |  |
-| 0x70a | ProcessClickReserveArmy | 군단 (맨 마지막) | O |
-| 0x70c | ProcessTryToCreateReserveArmy | 군단 (맨 마지막) | O |
-| 0x70e | ProcessAttemptCreateReserveArmy | 군단 (맨 마지막) | O |
-| 0x710 | ProcessSearchReserveArmy | 군단 (맨 마지막) | O |
-| 0x712 | ProcessClickReserveArmyList | 군단 (맨 마지막) | O |
-| 0x714 | ProcessTryToCreateArmy | 군단 (맨 마지막) | O |
-| 0x716 | ProcessCreateArmyInfo | 군단 (맨 마지막) | O |
-| 0x718 | ProcessInviteInitMember | 군단 (맨 마지막) | O |
-| 0x71a | ProcessRemoveInitMember | 군단 (맨 마지막) | O |
-| 0x71c | ProcessAttemptCreateArmy | 군단 (맨 마지막) | O |
-| 0x71e | ProcessCancelCreateArmy | 군단 (맨 마지막) | O |
-| 0x720 | ProcessJoinReserveArmyInitMember | 군단 (맨 마지막) | O |
-| 0x724 | ProcessResponseInviteInitMember | 군단 (맨 마지막) | O |
-| 0x726 | ProcessArmyManagementLogin | 군단 (맨 마지막) | O |
-| 0x728 | ProcessRewriteNotice | 군단 (맨 마지막) | O |
-| 0x72a | ProcessFinishRewriteNotice | 군단 (맨 마지막) | O |
-| 0x72c | ProcessManageSubCommander | 군단 (맨 마지막) |  |
-| 0x72e | ProcessAppointSubCommander | 군단 (맨 마지막) | O |
-| 0x730 | ProcessSubArmyCreateInfo | 군단 (맨 마지막) | O |
-| 0x732 | ProcessChangeSubCommander | 군단 (맨 마지막) | O |
-| 0x734 | ProcessSubArmyChangeInfo | 군단 (맨 마지막) | O |
-| 0x736 | ProcessClickSubCommanderPermission | 군단 (맨 마지막) |  |
-| 0x738 | ProcessRequestSubCommanderPermission | 군단 (맨 마지막) | O |
-| 0x73a | ProcessChangeSubCommanderPermission | 군단 (맨 마지막) | O |
-| 0x73c | ProcessClickSubCommanderPassword | 군단 (맨 마지막) |  |
-| 0x73e | ProcessChangeSubCommanderPassword | 군단 (맨 마지막) | O |
-| 0x740 | ProcessClickRequestArmyAlliance | 군단 (맨 마지막) | O |
-| 0x742 | ProcessRequestArmyAlliance | 군단 (맨 마지막) |  |
-| 0x744 | ProcessAnswerArmyAlliance | 군단 (맨 마지막) | O |
-| 0x748 | ProcessClickManageArmyWar | 군단 (맨 마지막) |  |
-| 0x74a | ProcessStartDeclareWar | 군단 (맨 마지막) |  |
-| 0x74c | ProcessFinishDeclareWar | 군단 (맨 마지막) |  |
-| 0x74e | ProcessEndWarAgreement | 군단 (맨 마지막) |  |
-| 0x750 | ProcessAnswerEndWarAgreement | 군단 (맨 마지막) |  |
-| 0x752 | ProcessSurrenderOfWar | 군단 (맨 마지막) |  |
-| 0x754 | ProcessClickArmyMemberInfo | 군단 (맨 마지막) | O |
-| 0x756 | ProcessChangeCommanderPassword | 군단 (맨 마지막) | O |
-| 0x758 | ProcessChangeArmyCommander | 군단 (맨 마지막) | O |
-| 0x75a | ProcessResultAskChangeCommander | 군단 (맨 마지막) | O |
-| 0x75c | ProcessClickAgitManagement | 군단 (맨 마지막) |  |
-| 0x75e | ProcessClickManageShopTax | 군단 (맨 마지막) |  |
-| 0x760 | ProcessChangeTax | 군단 (맨 마지막) |  |
-| 0x762 | ProcessPayAgitRentCost | 군단 (맨 마지막) |  |
-| 0x764 | ProcessRestoreAgit | 군단 (맨 마지막) |  |
-| 0x768 | ProcessClickArmySafeMoney | 군단 (맨 마지막) |  |
-| 0x76a | ProcessClickArmySafeItem | 군단 (맨 마지막) |  |
-| 0x76c | ProcessAddArmySafeMoney | 군단 (맨 마지막) |  |
-| 0x76e | ProcessGetArmySafeMoney | 군단 (맨 마지막) |  |
-| 0x770 | ProcessAddArmySafeItem | 군단 (맨 마지막) |  |
-| 0x772 | ProcessGetArmySafeItem | 군단 (맨 마지막) |  |
-| 0x774 | ProcessArmyInfoWindow | 군단 (맨 마지막) | O |
-| 0x776 | ProcessWithdrawalFromArmy | 군단 (맨 마지막) | O |
-| 0x778 | ProcessReturnAgit | 군단 (맨 마지막) |  |
-| 0x77a | ProcessClickArmyEmployment | 군단 (맨 마지막) |  |
-| 0x77c | ProcessArmyEmployment | 군단 (맨 마지막) | O |
-| 0x77e | ProcessAnswerJoinArmy | 군단 (맨 마지막) | O |
-| 0x780 | ProcessSubArmyEmployment | 군단 (맨 마지막) | O |
-| 0x782 | ProcessAnswerJoinSubArmy | 군단 (맨 마지막) | O |
-| 0x784 | ProcessWarpToMember | 군단 (맨 마지막) |  |
-| 0x788 | ProcessClickEmptyAgit | 군단 (맨 마지막) |  |
-| 0x78a | ProcessRentEmptyAgit | 군단 (맨 마지막) |  |
-| 0x78c | ProcessPayArmyActivityCost | 군단 (맨 마지막) |  |
-| 0x78e | ProcessClickBreakArmyAlliance | 군단 (맨 마지막) |  |
-| 0x790 | ProcessBreakArmyAlliance | 군단 (맨 마지막) | O |
-| 0x792 | ProcessBreakUpReserveArmy | 군단 (맨 마지막) | O |
-| 0x794 | ProcessRequestSubArmyMemberInfo | 군단 (맨 마지막) | O |
-| 0x796 | ProcessBreakUpArmy | 군단 (맨 마지막) | O |
-| 0x798 | ProcessGoArmyAgit | 군단 (맨 마지막) |  |
-| 0x79a | ProcessSubmitEnteredCode | 군단 (맨 마지막) |  |
-| 0x79c | ProcessClickManageArmyBase | 군단 (맨 마지막) |  |
-| 0x79e | ProcessClickAddBaseGuard | 군단 (맨 마지막) |  |
-| 0x7a0 | ProcessAddBaseGuard | 군단 (맨 마지막) |  |
-| 0x7a2 | ProcessClickRepairArmyBase | 군단 (맨 마지막) |  |
-| 0x7a4 | ProcessRepairArmyBase | 군단 (맨 마지막) |  |
-| 0x7a6 | ProcessRestoreArmyBase | 군단 (맨 마지막) |  |
-| 0x7a8 | ProcessOpenArmyBaseShop | 군단 (맨 마지막) |  |
-| 0x7ae | ProcessClickChangeAgitTaxRate | 군단 (맨 마지막) |  |
-| 0x7b0 | ProcessClickDeclareWar | 군단 (맨 마지막) |  |
+| 0x3f8 | ProcessOperatorInvisible | 구현 — `은신 시작/끝 (권한 0x8000, 효과 26), server/gm.js |  |
+| 0x44c | ProcessCloseMap | 구현 — `문 열기/닫기 (권한 1). 닫힌 맵은 0x1c 와 함께 다른 곳으로 (0x4239a1~) |  |
+| 0x450 | ProcessPreserveItem | 구현 — `아이템 없애기/안없애기 (권한 4) |  |
+| 0x452 | ProcessChangeMapPKMode | 구현 — `공격 못하게/하게/결투장 (권한 8, +0x35d0) | O |
+| 0x456 | ProcessMobRegen | 구현 — `몹 나오기/안나오기 (권한 0x20) |  |
+| 0x458 | ProcessOpenOpBulletin | 구현 — `게시판 운영 (권한 0x40, 게시판 999) | O |
+| 0x45a | ProcessManageDumbUser | 구현 — `벙어리 만들기 날수 이름/해제/조회 (권한 0x80), 벙어리면 0x6b |  |
+| 0x45c | ProcessManageOPArmy | 구현 — `용병군 만들기/해제/조회 (권한 0x200, 효과 28) |  |
+| 0x45e | ProcessManageOPPKTimer | 구현 — `살해제제 만들기 분 이름/해제/조회 (권한 0x400, PK 벌칙 시간 +0x4214) | O |
+| 0x460 | ProcessOpenOPShop | 구현 — `상점 운영 무기/방어구/장신구/회복제/특수 (권한 0x800, 상점 1001~1005) |  |
+| 0x462 | ProcessWarpToUser | 구현 — `이동 근처로 이름 (권한 0x1000), 없으면 0x11 |  |
+| 0x466 | ProcessManageSurvivalEvent | 구현 — `살아남기 만들기/해제/조회 (권한 0x2000, 효과 29, 1분마다 시간, 죽으면 끝) |  |
+| 0x468 | ProcessChangeMoveSkillMode | 구현 — `워프 금지/해제 (권한 1, +0x3548: 이동 기술·아지트 귀환·멤버에게 가기) |  |
+| 0x46a | ProcessChangeChatMode | 구현 — `모두 벙어리 만들기/해제 (권한 0x10000) |  |
+| 0x46c | ProcessChangeSkillMode | 구현 — `모두 기술 금지/사용 (권한 0x20000) |  |
+| 0x46e | ProcessChangeMoveMode | 구현 — `모두 정지 / 정지 해제 (권한 0x40000, 0x46f 로 알림) |  |
+| 0x470 | ProcessManageUserSanction | 구현 — `캐릭터제한 만들기 날수 이름/해제/조회 (권한 0x80), 제재 중이면 고르기에서 0/1/27 |  |
+| 0x472 | ProcessManageChatLogUser | 해당 없음 — 원작 클라이언트에 이 패킷을 보내는 곳이 없다 |  |
+| 0x4be | ProcessMoveItemToGrowthWindow | 구현 (server/world.js 성장) |  |
+| 0x4c0 | ProcessTryItemGrowth | 구현 (server/world.js 성장) |  |
+| 0x70a | ProcessClickReserveArmy | 구현 (server/army.js, war.js) | O |
+| 0x70c | ProcessTryToCreateReserveArmy | 구현 (server/army.js, war.js) | O |
+| 0x70e | ProcessAttemptCreateReserveArmy | 구현 (server/army.js, war.js) | O |
+| 0x710 | ProcessSearchReserveArmy | 구현 (server/army.js, war.js) | O |
+| 0x712 | ProcessClickReserveArmyList | 구현 (server/army.js, war.js) | O |
+| 0x714 | ProcessTryToCreateArmy | 구현 (server/army.js, war.js) | O |
+| 0x716 | ProcessCreateArmyInfo | 구현 (server/army.js, war.js) | O |
+| 0x718 | ProcessInviteInitMember | 구현 (server/army.js, war.js) | O |
+| 0x71a | ProcessRemoveInitMember | 구현 (server/army.js, war.js) | O |
+| 0x71c | ProcessAttemptCreateArmy | 구현 (server/army.js, war.js) | O |
+| 0x71e | ProcessCancelCreateArmy | 구현 (server/army.js, war.js) | O |
+| 0x720 | ProcessJoinReserveArmyInitMember | 구현 (server/army.js, war.js) | O |
+| 0x724 | ProcessResponseInviteInitMember | 구현 (server/army.js, war.js) | O |
+| 0x726 | ProcessArmyManagementLogin | 구현 (server/army.js, war.js) | O |
+| 0x728 | ProcessRewriteNotice | 구현 (server/army.js, war.js) | O |
+| 0x72a | ProcessFinishRewriteNotice | 구현 (server/army.js, war.js) | O |
+| 0x72c | ProcessManageSubCommander | 구현 (server/army.js, war.js) |  |
+| 0x72e | ProcessAppointSubCommander | 구현 (server/army.js, war.js) | O |
+| 0x730 | ProcessSubArmyCreateInfo | 구현 (server/army.js, war.js) | O |
+| 0x732 | ProcessChangeSubCommander | 구현 (server/army.js, war.js) | O |
+| 0x734 | ProcessSubArmyChangeInfo | 구현 (server/army.js, war.js) | O |
+| 0x736 | ProcessClickSubCommanderPermission | 구현 (server/army.js, war.js) |  |
+| 0x738 | ProcessRequestSubCommanderPermission | 구현 (server/army.js, war.js) | O |
+| 0x73a | ProcessChangeSubCommanderPermission | 구현 (server/army.js, war.js) | O |
+| 0x73c | ProcessClickSubCommanderPassword | 구현 (server/army.js, war.js) |  |
+| 0x73e | ProcessChangeSubCommanderPassword | 구현 (server/army.js, war.js) | O |
+| 0x740 | ProcessClickRequestArmyAlliance | 구현 (server/army.js, war.js) | O |
+| 0x742 | ProcessRequestArmyAlliance | 구현 (server/army.js, war.js) |  |
+| 0x744 | ProcessAnswerArmyAlliance | 구현 (server/army.js, war.js) | O |
+| 0x748 | ProcessClickManageArmyWar | 구현 (server/army.js, war.js) |  |
+| 0x74a | ProcessStartDeclareWar | 구현 (server/army.js, war.js) |  |
+| 0x74c | ProcessFinishDeclareWar | 구현 (server/army.js, war.js) |  |
+| 0x74e | ProcessEndWarAgreement | 구현 (server/army.js, war.js) |  |
+| 0x750 | ProcessAnswerEndWarAgreement | 구현 (server/army.js, war.js) |  |
+| 0x752 | ProcessSurrenderOfWar | 구현 (server/army.js, war.js) |  |
+| 0x754 | ProcessClickArmyMemberInfo | 구현 (server/army.js, war.js) | O |
+| 0x756 | ProcessChangeCommanderPassword | 구현 (server/army.js, war.js) | O |
+| 0x758 | ProcessChangeArmyCommander | 구현 (server/army.js, war.js) | O |
+| 0x75a | ProcessResultAskChangeCommander | 구현 (server/army.js, war.js) | O |
+| 0x75c | ProcessClickAgitManagement | 구현 (server/army.js, war.js) |  |
+| 0x75e | ProcessClickManageShopTax | 구현 (server/army.js, war.js) |  |
+| 0x760 | ProcessChangeTax | 구현 (server/army.js, war.js) |  |
+| 0x762 | ProcessPayAgitRentCost | 구현 (server/army.js, war.js) |  |
+| 0x764 | ProcessRestoreAgit | 구현 (server/army.js, war.js) |  |
+| 0x768 | ProcessClickArmySafeMoney | 구현 (server/army.js, war.js) |  |
+| 0x76a | ProcessClickArmySafeItem | 구현 (server/army.js, war.js) |  |
+| 0x76c | ProcessAddArmySafeMoney | 구현 (server/army.js, war.js) |  |
+| 0x76e | ProcessGetArmySafeMoney | 구현 (server/army.js, war.js) |  |
+| 0x770 | ProcessAddArmySafeItem | 구현 (server/army.js, war.js) |  |
+| 0x772 | ProcessGetArmySafeItem | 구현 (server/army.js, war.js) |  |
+| 0x774 | ProcessArmyInfoWindow | 구현 (server/army.js, war.js) | O |
+| 0x776 | ProcessWithdrawalFromArmy | 구현 (server/army.js, war.js) | O |
+| 0x778 | ProcessReturnAgit | 구현 (server/army.js, war.js) |  |
+| 0x77a | ProcessClickArmyEmployment | 구현 (server/army.js, war.js) |  |
+| 0x77c | ProcessArmyEmployment | 구현 (server/army.js, war.js) | O |
+| 0x77e | ProcessAnswerJoinArmy | 구현 (server/army.js, war.js) | O |
+| 0x780 | ProcessSubArmyEmployment | 구현 (server/army.js, war.js) | O |
+| 0x782 | ProcessAnswerJoinSubArmy | 구현 (server/army.js, war.js) | O |
+| 0x784 | ProcessWarpToMember | 구현 (server/army.js, war.js) |  |
+| 0x788 | ProcessClickEmptyAgit | 구현 (server/army.js, war.js) |  |
+| 0x78a | ProcessRentEmptyAgit | 구현 (server/army.js, war.js) |  |
+| 0x78c | ProcessPayArmyActivityCost | 구현 (server/army.js, war.js) |  |
+| 0x78e | ProcessClickBreakArmyAlliance | 구현 (server/army.js, war.js) |  |
+| 0x790 | ProcessBreakArmyAlliance | 구현 (server/army.js, war.js) | O |
+| 0x792 | ProcessBreakUpReserveArmy | 구현 (server/army.js, war.js) | O |
+| 0x794 | ProcessRequestSubArmyMemberInfo | 구현 (server/army.js, war.js) | O |
+| 0x796 | ProcessBreakUpArmy | 구현 (server/army.js, war.js) | O |
+| 0x798 | ProcessGoArmyAgit | 구현 (server/army.js, war.js) |  |
+| 0x79a | ProcessSubmitEnteredCode | 구현 (server/army.js, war.js) |  |
+| 0x79c | ProcessClickManageArmyBase | 구현 (server/army.js, war.js) |  |
+| 0x79e | ProcessClickAddBaseGuard | 구현 (server/army.js, war.js) |  |
+| 0x7a0 | ProcessAddBaseGuard | 구현 (server/army.js, war.js) |  |
+| 0x7a2 | ProcessClickRepairArmyBase | 구현 (server/army.js, war.js) |  |
+| 0x7a4 | ProcessRepairArmyBase | 구현 (server/army.js, war.js) |  |
+| 0x7a6 | ProcessRestoreArmyBase | 구현 (server/army.js, war.js) |  |
+| 0x7a8 | ProcessOpenArmyBaseShop | 구현 (server/army.js, war.js) |  |
+| 0x7ae | ProcessClickChangeAgitTaxRate | 구현 (server/army.js, war.js) |  |
+| 0x7b0 | ProcessClickDeclareWar | 구현 (server/army.js, war.js) |  |
