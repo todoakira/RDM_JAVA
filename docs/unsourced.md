@@ -42,9 +42,7 @@
   채운 것: 기지 점수를 셈하는 OnTimer 는 Nw200 서버 루프가 부르는데 생성 인자가 −1 이라 고정 주기가 없어 1초로 두었다.
   옮김: 군단 창 자리 38 개 (창 만들기의 CRect 왼쪽·위, 800×600 기준).
   옮김: 0x166 (진영 간 선포 열림 2001-08-31 19:00), 용병 (0x77c/0x77e 종류 2: 돈을 주고 고용, 전쟁이 끝나면 풀림).
-  남은 원작 함수:
-  전쟁 (ProcessStartDeclareWar, ProcessDeclareWar, ProcessWarBegin, ProcessEndWar, ProcessEndWarAgreement, ProcessSurrenderOfWar, ChangeWarScore, IncreaseWarScoreIfWar, 아지트 전쟁 코드 DoGenerateAgitWarCode·ProcessAgitCodeEntered),
-  군단 이동 (ProcessGoArmyAgit, ProcessWarpToMember, ProcessUseWarpSkill)
+  전쟁 (선포·시작·끝·종전협정·항복·점수·아지트 전쟁 코드)과 군단 이동 (아지트 가기·멤버에게 가기·Warp) 도 옮겼다 (server/war.js, server/army.js, server/world.js).
 - 배틀 리그 전용 서버 모드 (-BattleArena·-BattleMatch·-BattleServer 로 띄운 서버, BillBattleDB 의 참가비·점수·편·순위·우승 기록). 원작 3944 서버도 이 모드 없이 돌았고, 보통 서버에서는 투기장·대전장에 들어갈 수 없다 (이동 지점은 아무 일 없음, NPC 45 도 아무 일 없음). 이것은 옮겼다.
 - 시그너스 돈(SigMoney)은 Tau(5/2)·시그너스 은행·죽을 때 떨어뜨리기로 이미 옮겨져 있음
 

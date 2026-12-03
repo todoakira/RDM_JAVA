@@ -2,7 +2,7 @@
 // 군단(Army). 원작 서버 svMapServer.exe(3944판)의 Process*Army* 와 rmDB.dll CArmy, DB 프로시저 RMS_ARMY_* 를 옮겼다. 자세한 근거는 docs/army_notes.md.
 // 지금 있는 것: 예비 군단(Free Agent Army) 목록·찾기·만들기·상세·핵심 멤버로 들기·해산, 군단 만들기(이름·비밀번호·문장, 핵심 멤버 초대·빼기, 마침·취소),
 //   군단 정보, 병사 모집·대답·해고, 탈퇴, 해산, 공지, 군단 대화.
-// 아직 없는 것: 부대(부관), 권한, 비밀번호 바꾸기, 군단장 넘기기, 동맹, 전쟁, 홀(아지트)·금고·본부·상점 세금, 용병.
+//   부대(부관), 권한, 비밀번호 바꾸기, 군단장 넘기기, 동맹, 홀(아지트)·금고·본부·상점 세금, 용병도 여기 있고 전쟁은 server/war.js.
 const fs = require('fs');
 const path = require('path');
 const F = require('./formulas');
