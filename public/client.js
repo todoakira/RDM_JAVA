@@ -239,7 +239,7 @@ window.dropTarget = (cx, cy) => {
   if (cy / zoom >= 568) return null;
   for (const e of ents.values()) {
     if (e.mob || e.npc || e.obj || e.id === myId || e.dead || e.deadAt) continue;
-    if (Math.abs(wx - e.px) <= 20 && wy >= e.py - 80 && wy <= e.py + 10 && (!best || e.py > best.py)) best = e;
+    if (inBody(e, wx, wy) && (!best || e.py > best.py)) best = e;   // 가장 아래(앞)에 선 것 (0x10035230)
   }
   if (best) return { name: best.name };
   const x0 = Math.round(wx / map.tw), y0 = Math.round(wy / map.th), x1 = Math.floor(wx / map.tw), y1 = Math.floor(wy / map.th);
@@ -247,12 +247,18 @@ window.dropTarget = (cx, cy) => {
   const [x, y, z] = d0 < d1 ? [x0, y0, 0] : [x1, y1, 1];
   return { x, y, z };
 };
+// 캐릭터 몸 네모 (Main.dll 0x100329f0): 그림 크기 (cx, cy) 로 x ± cx, y − cy ~ y + 3 (cy 가 음수면 y + cy ~ y + cy + 50). PtInRect 라 오른쪽·아래는 빼고 본다
+function inBody(e, wx, wy) {
+  const s = chrSet(e.chr), sz = (s && s.def.size) || null; if (!sz) return false;
+  const [cx, cy] = sz, top = cy < 0 ? e.py + cy : e.py - cy, bot = cy < 0 ? e.py + cy + 50 : e.py + 3;
+  return wx >= e.px - cx && wx < e.px + cx && wy >= top && wy < bot;
+}
 function mobAt(wx, wy, npc) {
   let best = null;
   for (const e of ents.values()) {
     // PK 모드가 켜져 있으면 다른 사람도 고를 수 있다
     if (e.obj || (npc ? !e.npc : (e.npc || e.deadAt || (!e.mob && (myPk !== 2 || e.id === myId || e.dead))))) continue;
-    if (Math.abs(wx - e.px) <= 20 && wy >= e.py - 80 && wy <= e.py + 10 && (!best || e.py > best.py)) best = e;
+    if (inBody(e, wx, wy) && (!best || e.py > best.py)) best = e;   // 가장 아래(앞)에 선 것 (0x10035230)
   }
   return best;
 }
@@ -423,8 +429,7 @@ const canStand = g => { const w = map && map.walkC; if (!w || g.x <= 0 || g.y <=
 const fxOn = n => (myFxEnd[n] || 0) > performance.now();
 // 아이템 위를 덮은 몸 (0x10035230: 아이템 자리 10점 위와 55점 위에서 가장 앞(y 가 큰)의 다른 캐릭터. 나는 이 목록에 없다).
 // 10점 위의 것이 사람(깃발 2)이고, 그 둘 중 하나가 내 자리와 똑같은 곳에 서 있으면 줍지 않는다 (0x1001183e, 0x10005a7d).
-// 몸 네모는 원작이 그림 크기(+0xac,+0xb0)로 잡는데 여기서는 mobAt 과 같은 네모를 쓴다
-function bodyAt(wx, wy) { let best = null; for (const e of ents.values()) if (!e.obj && e.id !== myId && Math.abs(wx - e.px) <= 20 && wy >= e.py - 80 && wy <= e.py + 10 && (!best || e.py > best.py)) best = e; return best; }
+function bodyAt(wx, wy) { let best = null; for (const e of ents.values()) if (!e.obj && e.id !== myId && inBody(e, wx, wy) && (!best || e.py > best.py)) best = e; return best; }
 function pickOk(g, me) {
   const [gx, gy] = cellPx(g.x, g.y, g.z), a = bodyAt(gx, gy - 10), b = bodyAt(gx, gy - 55);
   if (!a || a.mob || a.npc) return true;

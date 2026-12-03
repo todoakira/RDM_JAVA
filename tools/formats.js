@@ -47,7 +47,8 @@ function parseLst(buf) {
 function parseRmd(buf) {
   const r = new Reader(buf);
   r.str(); r.i32(); r.i32(); r.i32();
-  // 이름 뒤 두 값: 움직임 장 수, 한 장에 든 칸 수 (Main.dll 0x100363e0: 칸 번호 + 칸 수 × 움직임 표 값)
+  // 이름 뒤 8 바이트는 CSize (ExStage CSpriteManagerItemFile::Serialize → +0x2c, GetSize). 캐릭터는 몸 반너비·높이(Main.dll +0xac·+0xb0),
+  //   오브젝트는 움직임 장 수·한 장에 든 칸 수로 쓴다 (Main.dll 0x100363e0: 칸 번호 + 칸 수 × 움직임 표 값)
   const name = r.strKr(), frameCount = r.i32(), stride = r.i32(); r.bytes();
   const n = r.i32();
   const ents = [];

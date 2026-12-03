@@ -237,6 +237,7 @@ function convertSprite(kind, no, lstName, folder, outName, quiet) {
     (anims[Math.floor(i / 10)] ||= {})[i % 10] = fr;
   });
   const json = { id: no, name: def.name, pages: pages.length, frames, anims };
+  if (kind === 'Chr') json.size = [def.frameCount, def.stride];   // 이름 뒤 8 바이트 = CSize (ExStage CSpriteManagerItemFile::Serialize +0x2c, GetSize). 캐릭터 몸 반너비·높이 (Main.dll +0xac·+0xb0)
   if (Object.keys(adds).length) json.adds = adds;      // 장면 번호 → 밝게 더해 그릴 그림
   if (anyDye) json.dye = 1;                            // 쪽마다 <번호>_<쪽>m.png 염색 덮개가 있다
   if (kind !== 'Chr') json.entries = def.ents.map((_, e) => index.has(e) ? index.get(e) : -1);   // 항목 번호 → 장면 번호
