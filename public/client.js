@@ -356,11 +356,11 @@ function pxDir(ax, ay, bx, by) {                                   // grid.direc
 }
 // from: 시작 엔티티(없으면 to 자리에서 바로 터짐), to: 엔티티 또는 {px, py}
 // 원작 (0x10023d97, 0x1002f1b0): 시작점과 겨누는 점은 캐릭터 자리(+0x80,+0x84)에서 15점 위. 맞은 모양도 대상 자리 15점 위에 그린다.
-function addBullet(no, from, to) {
+function addBullet(no, from, to, miss) {
   if (!no) return;
   bulSet(no);
   const [wait, spd] = BUL_TAB[no] || [23, 4];
-  bullets.push({ no, x: from ? from.px : to.px, y: from ? from.py - 15 : to.py - (to.id !== undefined ? 15 : 0), to, phase: from ? 0 : 1, wait: from ? wait : 0, spd, dir: 2, k: 0, vx: 0, vy: 0, acc: 0, last: performance.now() });
+  bullets.push({ miss: !!miss, no, x: from ? from.px : to.px, y: from ? from.py - 15 : to.py - (to.id !== undefined ? 15 : 0), to, phase: from ? 0 : 1, wait: from ? wait : 0, spd, dir: 2, k: 0, vx: 0, vy: 0, acc: 0, last: performance.now() });
 }
 // 한 장(50ms) 처리: 0x1002f1b0
 function bulTick(b, s) {
@@ -369,7 +369,7 @@ function bulTick(b, s) {
   const tx = b.to.px, ty = b.to.py - (b.to.id !== undefined || b.phase === 0 ? 15 : 0);
   if (b.phase === 0) {
     // 대상 자리 ±20 점 네모 안에 들어오면 맞음 (0x10032970)
-    if (b.x >= b.to.px - 20 && b.x < b.to.px + 20 && b.y >= b.to.py - 20 && b.y < b.to.py + 20) { b.phase = 1; b.k = 0; }
+    if (b.x >= b.to.px - 20 && b.x < b.to.px + 20 && b.y >= b.to.py - 20 && b.y < b.to.py + 20) { if (b.miss) return false; b.phase = 1; b.k = 0; }   // 빗나간 대상(0xfe)은 종류 2: 닿으면 맞은 모양 없이 사라진다
     else {                                                        // 겨누기 0x1002eff0
       b.dir = pxDir(b.x, b.y, tx, ty);
       const ux = tx - b.x, uy = ty - b.y, v = b.spd * 8;
@@ -669,9 +669,10 @@ const handlers = {
   },
   atk(m) {
     const now = performance.now(), a = ents.get(m.id), d = ents.get(m.tid);
-    if (a) { a.dir = m.dir; a.act = m.k ? 'attack2' : 'attack'; a.actAt = now; a.moving = false; a.shownAt = now; }
+    if (a) { a.dir = m.dir; const g = m.sk && !a.mob ? UI.skAct(m.sk) : (m.k ? 'attack2' : 'attack'); if (g) { a.act = g; a.actAt = now; a.moving = false; a.shownAt = now; } }   // 기술이면 시전 동작은 기술 칸 g (0 이면 그대로, 0x10023c85)
     if (!d) return;
-    if (m.sk && !m.area) addBullet(UI.skillBul(m.sk), a, d);   // 한 대상 기술: 시전자에서 대상까지 날아간다
+    // 기술 결과 패킷 (Main.dll 0x10023bd0): 대상마다 시전자에서 그 대상으로 발사체가 난다. 범위 기술도 맞힌·빗나간 대상마다 (서버 SendRectUseSkill, 빗나감 = 0xfe)
+    if (m.sk) addBullet(UI.skillBul(m.sk), a, d, m.miss);
     else if (m.bul) addBullet(m.bul, a, d);                     // 원거리 무기·몬스터 원거리 공격의 총알
     d.hp = m.hp; d.shownAt = now;
     if (!m.miss && !d.act && !d.moving) { d.act = 'hit'; d.actAt = now; }
@@ -729,9 +730,9 @@ const handlers = {
     // 시전자의 동작은 기술 칸 g (+0xc) 의 동작 번호다 (Main.dll 0x10023ce3 → SetAction 0x10032250). 몬스터는 기술 칸이 아니라 공격 동작
     const a = ents.get(m.id), g = !a || a.mob ? 'attack2' : UI.skAct(m.sk); if (a && g) { a.act = g; a.actAt = performance.now(); a.moving = false; a.shownAt = a.actAt; }   // g = 0 이면 동작을 바꾸지 않는다 (0x10023c85: g ≠ 0 일 때만)
     const no = m.bul !== undefined ? m.bul : UI.skillBul(m.sk);       // bul: 기술이 아닌 맞는 그림 (이노큘레이터 쓰기 0x55~0x5e)
-    if (m.r !== undefined) { const [px, py] = cellPx(m.x, m.y, m.z); addBullet(no, null, { px, py }); }   // 범위 기술: 중심 자리
+    if (m.r !== undefined) {}                                                                         // 범위 기술: 중심에는 아무것도 그리지 않는다. 발사체는 대상마다 (atk)
     else if (m.tid) { const d = ents.get(m.tid); if (d) addBullet(no, a, d); }                       // 약화 등 대상 기술
-    else if (a) addBullet(no, null, a);                                                              // 자기 기술
+    else if (a) addBullet(no, a, a);                                                                 // 자기 기술: 대상이 시전자 자신. 기다린 뒤 바로 맞음 (15점 위 < 20)
   },
   fx(m) { UI.fx(m.fx); myFxEnd = {}; for (const [n, s] of m.fx || []) myFxEnd[n] = performance.now() + s * 1000; },
   look(m) { const e = ents.get(m.id); if (e) { e.hair = m.hair; e.cloth = m.cloth; } },
