@@ -218,13 +218,14 @@
     <div id="prPic" style="display:none;position:absolute;left:3px;top:102px;width:794px;height:269px;cursor:pointer"></div>
     <div id="prTxt" style="display:none;position:absolute;left:130px;top:376px;width:540px;height:95px;color:#f9c657;font:500 13px var(--uf);white-space:pre-wrap;cursor:pointer"></div>
     <!-- 로그인 창 iw-lo-ba 350×151 -->
-    <div id="dlgLogin" class="dlg" style="left:225px;top:340px;width:350px;height:151px;background-image:url(assets/int/71.png)">
-      <input id="nm" class="fld" maxlength="14" autocomplete="off" style="left:164px;top:37px;width:168px"><input id="pw" class="fld" type="password" maxlength="64" autocomplete="off" style="left:164px;top:63px;width:168px">
-      <div class="okb" id="lgOk" style="left:42px;top:100px"></div><div class="cab" id="lgCa" style="left:183px;top:100px"></div></div>
-    <!-- 새 ID 창 iw-id-ba 500×329 (Main.dll 0x10009733: 150,126) -->
+    <!-- 로그인 창 iw-lo-ba (Main.dll 0x10009687: (225,225)~(575,375)). 칸·단추는 0x10086390: ID (163,40)~(332,57), 비밀번호 (163,65)~(332,82), OK (50,100), Cancel (185,100) -->
+    <div id="dlgLogin" class="dlg" style="left:225px;top:225px;width:350px;height:151px;background-image:url(assets/int/71.png)">
+      <input id="nm" class="fld" maxlength="14" autocomplete="off" style="left:163px;top:40px;width:169px"><input id="pw" class="fld" type="password" maxlength="64" autocomplete="off" style="left:163px;top:65px;width:169px">
+      <div class="okb" id="lgOk" style="left:50px;top:100px"></div><div class="cab" id="lgCa" style="left:185px;top:100px"></div></div>
+    <!-- 새 ID 창 iw-id-ba 500×329 (Main.dll 0x10009733: 150,126). 칸·단추는 0x1008b2c0: 입력칸 (207, 31+24k)~(479, 46+24k) 열 개 중 앞 셋을 ID·비밀번호·확인으로 쓴다, OK (125,282), Cancel (250,282) -->
     <div id="dlgNew" class="dlg" style="left:150px;top:126px;width:500px;height:329px;background-image:url(assets/int/64.png)">
-      <input id="nid" class="fld" maxlength="14" autocomplete="off" style="left:204px;top:28px;width:276px"><input id="npw" class="fld" type="password" maxlength="64" autocomplete="off" style="left:204px;top:52px;width:276px"><input id="npw2" class="fld" type="password" maxlength="64" autocomplete="off" style="left:204px;top:76px;width:276px">
-      <div class="okb" id="nwOk" style="left:120px;top:332px"></div><div class="cab" id="nwCa" style="left:255px;top:332px"></div></div>
+      <input id="nid" class="fld" maxlength="14" autocomplete="off" style="left:207px;top:31px;width:272px"><input id="npw" class="fld" type="password" maxlength="64" autocomplete="off" style="left:207px;top:55px;width:272px"><input id="npw2" class="fld" type="password" maxlength="64" autocomplete="off" style="left:207px;top:79px;width:272px">
+      <div class="okb" id="nwOk" style="left:125px;top:282px"></div><div class="cab" id="nwCa" style="left:250px;top:282px"></div></div>
   </div>
   <!-- 캐릭터 고르기 (Main.dll 0x10015370): if-co-ba, 칸마다 전신 if-co-* 220×387 을 (49|291|532, 31) 에, 이름 칸 (x, 370)~(x+218, 416).
        단추 (250, 456~576) 300×24, 그림은 세 칸 (0, 24, 48) -->
