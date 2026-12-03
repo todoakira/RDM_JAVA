@@ -136,15 +136,42 @@ function chunk(cx, cy) {
 // 칸마다 서는 자리가 둘: z=0 은 칸의 왼쪽 위 모서리, z=1 은 칸 한가운데 (원작 서버의 위치 체계)
 const cellPx = (x, y, z = 1) => [x * map.tw + (z ? map.tw / 2 : 0), y * map.th + (z ? map.th / 2 : 0)];
 const isSafe = (x, y) => safeStr.charCodeAt(y * map.w + x) === 49;
-// 그림 겹마다 정해진 섞는 방식 (원작 ExStage.dll CxDDGround::Draw 0x10009090 의 표)
-//   0 그대로, 1 그림 75% + 바탕 25%, 2 반반(그림자·유리), 3 그림 25% + 바탕 75%, 4 더하기, 5 그림 150% 더하기, 6 그림 200% 더하기
-function blit(fx, draw) {
-  if (!fx) { draw(); return; }
-  if (fx <= 3) { ctx.globalAlpha = [0, .75, .5, .25][fx]; draw(); ctx.globalAlpha = 1; return; }
-  if (fx > 6) { draw(); return; }
-  ctx.globalCompositeOperation = 'lighter'; draw();
-  if (fx === 5) { ctx.globalAlpha = .5; draw(); ctx.globalAlpha = 1; } else if (fx === 6) draw();
-  ctx.globalCompositeOperation = 'source-over';
+// 섞어 그리기: ExStage CxDDGround::Draw (0x10009090) 의 번호 → DigitalFX(Dfx_p5s.dll) 효과. 점마다 5비트 색으로 셈한다 (Dfx 를 에뮬레이터로 돌려 맞춘 식)
+//   4 섞기 (a, b): 색 = ⌊그림×a/100⌋ + ⌊바탕×b/100⌋ (0~31). a = b = 100 은 따로: min(30, (그림 & ~1) + (바탕 & ~1)).
+//   0x800 칸마다 (r, g, b, R, G, B): 색 = ⌊그림×r/100⌋ + ⌊바탕×R/100⌋ …
+//   번호: 1 (75,25) 2 (50,50) 3 (25,75) 4 (100,100) 5 (150,100) 6 (200,100) 0xc (−100,100),
+//         0x32 빨강 (100,0,0 / 0,0,0) 0x33 파랑 (0,0,100) 0x34 (50,0,0 / 50,50,50) 0x35 (0,0,50 / 50,50,50) 0x36 (70,70,100) 0x37 (100,70,70)
+//         0x65 노랑 (100,100,0) 0x67 (50,50,0 / 50,50,50)
+const DFX = { 1: [75, 25], 2: [50, 50], 3: [25, 75], 4: [100, 100], 5: [150, 100], 6: [200, 100], 0xc: [-100, 100],
+  0x32: [100, 0, 0, 0, 0, 0], 0x33: [0, 0, 100, 0, 0, 0], 0x34: [50, 0, 0, 50, 50, 50], 0x35: [0, 0, 50, 50, 50, 50],
+  0x36: [70, 70, 100, 0, 0, 0], 0x37: [100, 70, 70, 0, 0, 0], 0x65: [100, 100, 0, 0, 0, 0], 0x67: [50, 50, 0, 50, 50, 50] };
+function dfxFn(fx) {
+  const p = DFX[fx]; if (!p) return null;
+  const cl = v => v < 0 ? 0 : v > 31 ? 31 : v, term = (v, a) => a >= 0 ? Math.floor(v * a / 100) : -Math.floor(v * -a / 100);
+  if (p.length === 2) { const [a, b] = p; if (a === 100 && b === 100) return (s, d) => Math.min(30, (s & ~1) + (d & ~1)); return (s, d) => cl(term(s, a) + term(d, b)); }
+  return (s, d, k) => cl(term(s, p[k]) + term(d, p[k + 3]));
+}
+const srcData = new WeakMap();
+function srcPixels(img, sx, sy, w, h) {
+  let m = srcData.get(img); if (!m) srcData.set(img, m = new Map());
+  const k = sx + ',' + sy + ',' + w + ',' + h; let d = m.get(k);
+  if (!d) { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.drawImage(img, sx, sy, w, h, 0, 0, w, h); d = g.getImageData(0, 0, w, h).data; m.set(k, d); }
+  return d;
+}
+// (dx, dy) 는 세계 좌표. 화면 점을 읽어 셈한 뒤 다시 쓴다 (확대는 정수배, 부드럽게 하지 않음)
+function dfxDraw(fx, img, sx, sy, w, h, dx, dy) {
+  const f = dfxFn(fx); if (!f) { ctx.drawImage(img, sx, sy, w, h, dx, dy, w, h); return; }
+  const S = srcPixels(img, sx, sy, w, h), Z = zoom;
+  let X0 = Math.round((dx - camX) * Z), Y0 = Math.round((dy - camY) * Z), W = w * Z, H = h * Z;
+  const x0 = Math.max(0, X0), y0 = Math.max(0, Y0), x1 = Math.min(cv.width, X0 + W), y1 = Math.min(cv.height, Y0 + H);
+  if (x1 <= x0 || y1 <= y0) return;
+  const D = ctx.getImageData(x0, y0, x1 - x0, y1 - y0), dd = D.data, DW = x1 - x0;
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    const si = ((Math.floor((y - Y0) / Z) * w) + Math.floor((x - X0) / Z)) * 4; if (S[si + 3] < 128) continue;
+    const di = ((y - y0) * DW + (x - x0)) * 4;
+    for (let k = 0; k < 3; k++) { const v = f(S[si + k] >> 3, dd[di + k] >> 3, k); dd[di + k] = (v << 3) | (v >> 2); }
+  }
+  ctx.putImageData(D, x0, y0);
 }
 // 머리 위 상태 그림 (Main.dll 0x1003b520, rm3944cl NewSetIcons 0x1000191e). [효과 번호, 그림 이름] 을 이 차례로 보며 켜지면 뒤에 붙이고 꺼지면 뺀다 (CPtrList)
 const ST_ICONS = [[0, 'pu'], [1, 'wj'], [13, 'hr'], [2, 'pb'], [10, 'sa'], [11, 'ys'], [3, 'su'], [7, 'gj'], [14, 'sl'], [4, 'uh'], [12, 'jd'], [9, 'ps'], [15, 'p2'], [17, 'a2'],
@@ -156,6 +183,14 @@ const ST_IMG = name => INTIDX_BY_NAME[name.includes('-') ? 'ic-' + name : `ic-${
 const ST_POS = [[0, 0], [11, 0], [22, 0], [33, 0], [44, 0], [0, 11], [11, 11], [22, 11], [33, 11], [44, 11], [0, 22], [11, 22], [22, 22], [33, 22], [44, 22], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]];
 const stOff = n => n === 0 ? [0, 0] : n === 1 ? [-5, -11] : n === 2 ? [-11, -11] : n === 3 ? [-16, -11] : n === 4 ? [-22, -11] : n === 5 ? [-27, -11] : n <= 10 ? [-27, -22] : [-27, -33];
 // PK 그림(ic-pk-st, 26번): 그 캐릭터의 효과 37 과 (나면 늘, 남이면) 내 효과 38 이 둘 다 있을 때 (0x10032bd0, 0x100236e2)
+// 움직임 빠르기 (Main.dll 0x100310a0, 깃발은 0x10031d60~0x10031e1f·rm3944cl NewQuickEffect): 한 장(50ms)마다 빠르면 두 칸, 느리면 두 장에 한 칸, 둘 다거나 아니면 한 칸.
+//   공격 동작은 +0x28(빠름)·+0x2c(느림), 그 밖은 +0x30·+0x34
+function animIdx(e, ticks, atk) {
+  const S = e.stSet || new Set(), wc = e.wc || 0, hasten = S.has(3) || S.has(36), quick = (S.has(74) && wc === 7) || S.has(49);
+  const slow = S.has(14) || S.has(55) || S.has(43);
+  const fast = atk ? hasten || (S.has(10) && wc === 2) || (S.has(49) && wc === 4) || quick : hasten || quick;
+  return fast && !slow ? ticks * 2 : slow && !fast ? Math.floor(ticks / 2) : ticks;
+}
 function setSt(e, list) {
   e.stSet = new Set(list || []); const L = e.stIcons || (e.stIcons = []);
   const on = (key, yes) => { const i = L.indexOf(key); if (yes && i < 0) L.push(key); else if (!yes && i >= 0) L.splice(i, 1); };
@@ -195,14 +230,14 @@ function drawEnt(e, now) {
   else if (e.act) {
     let a = typeof e.act === 'number' ? e.act : ACT[e.act];          // 숫자면 기술의 동작 번호 (기술 칸 g, SetAction 0x10032250)
     seq = seqOf(s, a, e.dir); if (!seq && (e.act === 'attack2' || typeof e.act === 'number')) { a = ACT.attack2; seq = seqOf(s, a, e.dir); if (!seq) { a = ACT.attack; seq = seqOf(s, a, e.dir); } }
-    i = Math.floor((now - e.actAt) / ANIM_MS);
+    i = animIdx(e, Math.floor((now - e.actAt) / ANIM_MS), e.act === 'attack' || e.act === 'attack2');
     if (!seq || i >= seq.length) { e.act = ''; seq = null; }
     else if (onScreen(e)) Sound.frameSound(s.def, a, i, e, 'snd' + e.actAt);   // 동작 소리 (ExStage SOUND_SET)
   }
   if (!seq) {
     seq = (e.moving ? (e.run && seqOf(s, ACT.run, e.dir)) || seqOf(s, ACT.walk, e.dir) : null) || seqOf(s, ACT.stand, e.dir) || seqOf(s, ACT.walk, e.dir);
     if (!seq) return;
-    i = Math.floor(now / ANIM_MS) % seq.length;
+    i = animIdx(e, Math.floor(now / ANIM_MS), false) % seq.length;
   }
   const fi = seq[Math.max(0, Math.min(i, seq.length - 1))], f = s.def.frames[fi]; if (!f) return;
   const img = chrPage(s, e.chr, f[0]); if (!img) return;
@@ -362,7 +397,7 @@ function frame() {
   list.sort((a, b) => a.key - b.key);
   for (const o of list) {
     if (o.e) drawEnt(o.e, now);
-    else { const im = image('obj', o.d[0]); if (im) blit(o.d[9], () => ctx.drawImage(im, o.d[1], o.d[2], o.d[3], o.d[4], o.x, o.y, o.d[3], o.d[4])); }
+    else { const im = image('obj', o.d[0]); if (im) { if (o.d[9]) dfxDraw(o.d[9], im, o.d[1], o.d[2], o.d[3], o.d[4], o.x, o.y); else ctx.drawImage(im, o.d[1], o.d[2], o.d[3], o.d[4], o.x, o.y, o.d[3], o.d[4]); } }
   }
   drawBullets(now);
   for (const e of visible) { drawSt(e); drawLabels(e, now); }
@@ -794,7 +829,7 @@ const handlers = {
     else if (m.tid) { const d = ents.get(m.tid); if (d) addBullet(no, a, d); }                       // 약화 등 대상 기술
     else if (a) addBullet(no, a, a);                                                                 // 자기 기술: 대상이 시전자 자신. 기다린 뒤 바로 맞음 (15점 위 < 20)
   },
-  st(m) { const e = ents.get(m.id); if (e) setSt(e, m.fx); },
+  st(m) { const e = ents.get(m.id); if (e) { if (m.wc !== undefined) e.wc = m.wc; setSt(e, m.fx); } },
   fx(m) { UI.fx(m.fx); myFxEnd = {}; for (const [n, s] of m.fx || []) myFxEnd[n] = performance.now() + s * 1000; },
   look(m) { const e = ents.get(m.id); if (e) { e.hair = m.hair; e.cloth = m.cloth; } },
   // 물체 (CObjectServer): 꽃·나무 따위. 맞히거나 고를 수 없다

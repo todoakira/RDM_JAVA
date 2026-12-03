@@ -269,8 +269,8 @@ Shop (250,90), Bank (268,169), Post (150,140), PostItem (200,130), Choose (164,3
 | 5 | 51번 Sharpshoot | 총 종류 무기를 들었을 때 피해 + ⌊피해/5⌋ | CMopServer::GetAttack 0x47acf6 |
 | 9 | 13번 Absolute Defense | 몬스터에게 맞으면 체력 대신 마력이 2 × 피해 + ⌊피해/4⌋ 줄어듦(체력이 줄지 않아 DP 도 안 참). 마력이 0 이 되면 끝남 | UseSkillAlone 0x447ae5, CMopServer::Attack 0x47f581 |
 | 12 | 33번 Psycho Kinesis | 걸어가지 않고 떨어진 곳의 아이템을 바로 주움 (원작 서버는 그 자리가 들어갈 수 있는 곳인지만 확인, 거리 제한은 클라이언트 쪽) | ProcessGetItem 0x42edda |
-| 6 | 72번 Hasten | 효과 표시만. 원작 서버는 예약된 공격 지연을 반으로 줄이는 데만 쓰고, 이동 속도는 클라이언트가 바꾸는데 그 값을 아직 찾지 못함 | UseSkillAlone 0x447a65, ProcessCSAttack 0x45fe3a |
-| 13 | 52번 Faster Reload | 효과 표시만. 총이 아니면 풀림. 장전 속도 변화는 클라이언트 쪽이며 아직 찾지 못함 | 0x447c9a, InitializeEquipmentEffect 0x437b40 |
+| 6 | 72번 Hasten | 효과 3: 걸음 (12,6)/(8,4) 점, 움직임·공격 동작 한 장에 두 칸 (Main.dll 0x10030d60·0x100310a0) | UseSkillAlone 0x447a65 |
+| 13 | 52번 Faster Reload | 효과 10: 총(무기 갈래 2)이면 공격 동작 한 장에 두 칸 → 공격 간격 절반. 총이 아니면 풀림 (Main.dll 0x10031d99·0x100310a0) | 0x447c9a, InitializeEquipmentEffect 0x437b40 |
 | 14 | 53번 Eye of the Hawk | 총을 들었을 때 무기 사거리 + 2. 총이 아니면 풀림 | 0x447ceb, Main.dll 0x1001125b |
 | 27 | 34번 Hide | 숨기(다시 쓰면 풀림, 공격하면 풀림). 지속 ⌊정신력 ÷ 5⌋ + p 초. 그림 0x61·0x62 가 아닌 몬스터는 알아보지 못함 | UseSkillAlone 0x447d8c, rm3944 NewCanRecognize |
 | 28 | 35번 Horror | 4칸 안의 몬스터 중 정신력이 (2 × 내 정신력) 이하인 것이 달아남 | FindNextAction 0x47d09e, DoNextAction 0x47c13f |

@@ -97,6 +97,13 @@ function moveMode(p, now = Date.now()) {
   const fast = on(3) || INOC.on(p, 0) || on(63), mid = !on(63) && on(53), slow = on(14) || on(43) || on(55);
   return mid && !slow ? 'mid' : !fast && slow ? 'slow' : fast && !slow ? 'fast' : 'normal';
 }
+// 공격 빠르기 깃발 (0x10031d60~0x10031e1f, rm3944cl NewQuickEffect 0x10002235):
+//   +0x28 빠름 = 효과 3·36, 효과 10 이고 총, 효과 49 이고 창, (NewQuickEffect) 효과 74 이고 런처, 효과 49.  +0x2c 느림 = 효과 14·55·43
+function atkSpeed(p, now = Date.now()) {
+  const on = e => !!(p.fx && p.fx[e] > now), wc = wcOf(p);
+  const fast = on(3) || INOC.on(p, 0) || (on(10) && wc === 2) || (on(49) && wc === 4) || (on(74) && wc === 7) || on(49);
+  return { fast, slow: on(14) || on(55) || on(43) };
+}
 const stepMsOf = (p, dir, run) => stepFrames(moveMode(p), dir, run) * FRAME_MS;
 
 class World {
@@ -1939,7 +1946,7 @@ class World {
     for (const g of [...this.gates.values()]) if (now >= g.until) { this.gates.delete(g.id); this.broadcast({ t: 'gate', id: g.id, on: 0 }); }
     // 상태 비트 (CIS +0x1a~, 효과 e = 비트 e)가 바뀌면 둘레에 알린다 (SendRectSetCIS 0x463f50). 클라이언트는 머리 위 상태 그림을 고친다 (Main.dll 0x1003b520)
     for (const o of [...this.players.values(), ...this.mobs.values()]) {
-      const s = stBits(o, now); if (s !== (o.stKey || '')) { o.stKey = s; this.near(o, { t: 'st', id: o.id, fx: s ? s.split(',').map(Number) : [] }); }
+      const s = stBits(o, now), wc = wcOf(o), key = s + '|' + wc; if (key !== (o.stKey || '')) { o.stKey = key; this.near(o, { t: 'st', id: o.id, fx: s ? s.split(',').map(Number) : [], wc }); }
     }
     this.game.ship.tick(this, now);                                     // 우주선 퀘스트 주기 (맵 87~92)
     if (now >= this.objCheckAt) {                                       // 물체: 60초마다 30분 지난 것을 없앤다 (CObjectServer::OnTimer 0x4839f0, IsValidObject 0x483a30)
@@ -2058,8 +2065,24 @@ class World {
 // 명성 단계 (UpdateCIS 0x463c3d, CIS +0x26): 명성 > 0 이면 ⌊(명성−1)/200⌋+1 (최대 5), < 0 이면 −(⌊(−명성−1)/200⌋+1) (최소 −5)
 const fameTier = f => f > 0 ? Math.min(5, Math.trunc((f - 1) / 200) + 1) : f < 0 ? Math.max(-5, Math.trunc((f + 1) / 200) - 1) : 0;
 // 켜진 상태 비트: 걸린 효과 번호 + PK 켜짐(효과 37 = +0x4028 & 0x20, SendChangePKMode 0x43a74a)
-const stBits = (o, now = Date.now()) => { const a = []; for (const k in o.fx || {}) if (o.fx[k] > now && +k < 80) a.push(+k); if (o.pkState === 2 && !a.includes(37)) a.push(37); return a.sort((x, y) => x - y).join(','); };
-const pubP = p => ({ st: stBits(p),  id: p.id, name: p.name, chr: p.chr, x: p.x, y: p.y, z: p.z, dir: p.dir, hp: p.hp, maxHp: p.maxHp, level: p.level, dead: p.dead ? 1 : 0, ft: fameTier(p.fame || 0), hair: p.hairColor ?? 255, cloth: p.clothColor ?? 255 });
+//   이노큘레이터 이동 속도는 +0x4028 & 0x10 = 효과 36 비트
+const stBits = (o, now = Date.now()) => { const a = []; for (const k in o.fx || {}) if (o.fx[k] > now && +k < 80) a.push(+k); if (o.pkState === 2 && !a.includes(37)) a.push(37); if (INOC.on(o, 0) && !a.includes(36)) a.push(36); return a.sort((x, y) => x - y).join(','); };
+// 무기 갈래 (Main.dll 0x10031730 → 0x10032a80, 정보 +0x14 = 무기 번호): 1 칼, 2 총, 3 활, 4 창, 5 지팡이, 6 수류탄, 7 런처
+function weaponClass(i) {
+  const r = (a, b) => i > a && i < b;
+  if (!(i > 0)) return 0;
+  if (r(0, 0x21) || r(0x60, 100) || r(0x74, 0x7c) || r(199, 0xca) || r(0x95, 0x9b)) return 1;
+  if (r(0x20, 0x33) || r(0x7c, 0x88) || r(0xe5, 0xe8) || r(0xb3, 0xb9)) return 3;
+  if (r(0x33, 0x40) || r(0x88, 0x8b) || r(0xef, 0xf2) || r(0xbd, 0xc3)) return 2;
+  if (i > 0x3f && i <= 0x44) return 6;
+  if (i > 0x44 && i < 0x49) return 7;
+  if (r(0x48, 0x51) || r(0x67, 0x74) || r(0xd1, 0xd4) || r(0x9f, 0xa5)) return 5;
+  if (r(0x50, 0x60) || r(0x8b, 0x90) || r(0xdb, 0xde) || r(0xa9, 0xaf)) return 4;
+  if (r(0x90, 0x93)) return 7;
+  return 0;
+}
+const wcOf = o => o.mob ? 0 : weaponClass(o.equip && o.equip[7] && o.equip[7].i);
+const pubP = p => ({ st: stBits(p), wc: wcOf(p),  id: p.id, name: p.name, chr: p.chr, x: p.x, y: p.y, z: p.z, dir: p.dir, hp: p.hp, maxHp: p.maxHp, level: p.level, dead: p.dead ? 1 : 0, ft: fameTier(p.fame || 0), hair: p.hairColor ?? 255, cloth: p.clothColor ?? 255 });
 const pubM = m => ({ st: stBits(m), id: m.id, mob: 1, name: m.name, chr: m.chr, x: m.x, y: m.y, z: m.z, dir: m.dir, hp: m.hp, maxHp: m.maxHp });
 
 // 시그너스 맵 (93~108, 137~176): 상점·은행은 돈 대신 Tau(시그너스 돈, 아이템 5/2, DB 칸 SigMoney)를 쓰고 은행도 따로다
@@ -2363,8 +2386,10 @@ class Game {
   attackMs(p) {
     this.atkLen ||= {};
     if (!(p.chr in this.atkLen)) { const j = readJson('assets', 'chr', p.chr + '.json'); this.atkLen[p.chr] = (j && j.anims[2]) || {}; }
-    const seq = this.atkLen[p.chr][p.dir] || this.atkLen[p.chr][2];
-    return (seq ? seq.length : 16) * FRAME_MS;
+    const seq = this.atkLen[p.chr][p.dir] || this.atkLen[p.chr][2], L = seq ? seq.length : 16;
+    // 공격 동작의 빠르기 (Main.dll 0x100310a0: 공격 동작 +0xf4·+0xf8 은 +0x28 빠름이면 한 장에 두 칸, +0x2c 느림이면 두 장에 한 칸)
+    const { fast, slow } = atkSpeed(p);
+    return (fast && !slow ? Math.ceil(L / 2) : slow && !fast ? L * 2 : L) * FRAME_MS;
   }
   // 특수 아이템 (ProcessUseItem 0x430f73~0x43106c)
   //  6/66 전설의 단약: Bonus2 +4, STotalBonus +4 (RMS_USEMYSTERYPILL)
