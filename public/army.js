@@ -8,7 +8,7 @@ const ArmyUI = (() => {
   const M0 = c => UI.M0(c);
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const A = o => send(Object.assign({ t: 'army' }, o));
-  // 창 하나: 원작 배경 그림, 화면 가운데 (원작의 이 창들 기본 위치는 아직 찾지 못했다)
+  // 창 하나: 원작 배경 그림. 자리는 원작 창 만들기의 CRect (화면 가운데로 계산된 값, 0x1000eb20~)
   const WIN_POS = {"arComp":[327,235],"arRes":[275,207],"arResNew":[293,217],"arResInfo":[293,124],"arCreate":[286,126],"arCore":[293,160],"arEmp":[282,243],"arMng":[332,137],"arBul":[305,246],"arCmd":[305,246],"arNot":[272,217],"arMem":[293,6],"arLt":[295,218],"arPerm":[295,158],"arPw":[286,230],"arLtNew":[290,202],"arAlly":[336,248],"arAllyAsk":[286,230],"arAllyBrk":[285,246],"arAgit":[274,162],"arAgRent":[286,230],"arSafe":[331,248],"arSafeM":[307,207],"arSafeM10":[307,50],"arSafeI":[179,69],"arAgMng":[320,235],"arShopTax":[280,220],"arTax":[299,237],"arBase":[305,215],"arGuardK":[331,235],"arGuardAdd":[288,220],"arRepair":[239,163],"arBaseSafe":[334,204],"arWar":[331,235],"arWarList":[293,208],"arWarPlace":[293,208],"arWarDecl2":[292,199],"arCode":[332,223]};
   function win(id, img, w, h) {
     let d = el(id); if (d) return d;
@@ -166,7 +166,6 @@ const ArmyUI = (() => {
       text(d, 70, 60, 180, 14).id = 'arInName'; text(d, 50, 80, 200, 14).id = 'arInCmd'; text(d, 50, 94, 200, 14).id = 'arInLt';
       text(d, 50, 108, 100, 14, M0(0xdd)); text(d, 48, 163, 192, 13, M0(0xde)); text(d, 48, 211, 192, 13, M0(0xdf)); text(d, 48, 261, 192, 13, M0(0xe0));
       text(d, 50, 122, 200, 36).id = 'arInAll'; text(d, 50, 180, 210, 25).id = 'arInNotice'; text(d, 50, 230, 210, 25).id = 'arInUnit'; text(d, 50, 278, 210, 26).id = 'arInStat';
-      const no = () => UI.sysLine('아직 없는 기능입니다.');
       btn(d, 470, 76, 348, 24, 23, () => UI.msgBox(M0(0x148).trim(), ['yes', 'no'], y => { if (y) A({ a: 'withdraw' }); }));
       btn(d, 471, 99, 348, 22, 23, () => UI.msgBox(M0(0x149), ['yes', 'no'], y => { if (y) A({ a: 'unitquit' }); }));
       btn(d, 472, 121, 348, 24, 23, () => employ(1));
@@ -207,7 +206,6 @@ const ArmyUI = (() => {
     const d = win('arMng', 492, 136, 325);
     if (!d.dataset.ok) {
       d.dataset.ok = 1;
-      const no = () => UI.sysLine('아직 없는 기능입니다.');
       const act = [() => ltMenu(), () => allyMenu(), () => A({ a: 'warmanage' }), () => bulletin(), () => A({ a: 'members' }), () => cmdMenu(), () => A({ a: 'agitmanage' }), () => A({ a: 'basemanage' }),
         () => UI.msgBox(M0(0x65), ['yes', 'no'], y => { if (y) { A({ a: 'breakup' }); hide(d); } })];
       act.forEach((fn, k) => btn(d, 493, 19, Z20_TOP[k], 97, 23, fn, M0(0xf3 + k).trim()));
@@ -226,7 +224,7 @@ const ArmyUI = (() => {
     }
     show(d);
   }
-  // 군단장 관리 (ia-z21-ba 둘째, 0x10057220): 비밀번호 바꾸기 0/0/0x128, 군단장 넘기기 0x129 — 아직 없음
+  // 군단장 관리 (ia-z21-ba 둘째, 0x10057220): 비밀번호 바꾸기 0/0/0x128, 군단장 넘기기 0x129
   function cmdMenu() {
     const d = win('arCmd', 494, 190, 108);
     if (!d.dataset.ok) {
