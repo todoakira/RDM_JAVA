@@ -12,7 +12,6 @@ const ents = new Map();        // 주인공과 몬스터 전부 (id -> 개체)
 const images = { tle: new Map(), obj: new Map() };
 const chrSets = new Map();     // 캐릭터 그림 묶음 (번호 -> {def, img})
 const chunks = new Map();
-const floaters = [];           // 떠오르는 피해 숫자
 const ground = new Map();      // 바닥에 떨어진 아이템
 const icoSets = new Map();     // 아이템 아이콘 묶음 (분류 -> {def, img})
 let myPk = 0;
@@ -315,12 +314,6 @@ function frame() {
   }
   drawBullets(now);
   for (const e of visible) drawLabels(e, now);
-  ctx.font = `bold 14px ${FONT}`; ctx.textAlign = 'center';
-  for (let i = floaters.length - 1; i >= 0; i--) {
-    const f = floaters[i], k = (now - f.t0) / 900;
-    if (k >= 1) { floaters.splice(i, 1); continue; }
-    ctx.globalAlpha = 1 - k * k; outlined(f.text, f.x, f.y - 70 - k * 30, f.color); ctx.globalAlpha = 1;
-  }
   if (me) {
     $('hud').innerHTML = `<b>${map.name}</b> (맵 ${map.id})${isSafe(me.x, me.y) ? ' · <span style="color:#8f8">안전지대</span>' : ''}<br>위치 ${me.x}, ${me.y}${me.z ? "" : "\u00b7"} · ${runToggle ? '달리기' : '걷기'}`;
   }
@@ -417,6 +410,15 @@ let moveLocked = false;
 const refuse = { trade: 0, recall: 0, revive: 0 };
 // `줍기모드 (+0x75dd4, 처음 0): 이동모드에서 아이템 자리를 눌러 걸어가 닿으면 저절로 줍는다 (0x10005780)
 let pickMode = 0, pendPick = null, myFxEnd = {};
+// `hp (rm3944cl NewDmgShowSwitch, 처음 꺼짐): 내 체력 알림을 켜고 끈다. 알림은 "Damaged for %u%%. Hitpoints: %u" (대화 갈래 6),
+//   %u 는 100 − 반올림(체력 ÷ 최대 × 100), 0~100 일 때만 (NewDmgShow 0x100024df, 체력 패킷 0x1001c19c)
+let dmgShow = false;
+function myHp(hp, max, fromStat) {
+  if (stat) { if (!fromStat) stat.hp = hp; if (max) stat.maxHp = max; }
+  const mx = max || (stat && stat.maxHp); if (!dmgShow || !mx) return;
+  const x = hp / mx * 100, r = Math.floor(x), f = x - r, rr = f > 0.5 || (f === 0.5 && r % 2) ? r + 1 : r, pct = 100 - rr;   // fistp: 짝수 반올림
+  if (pct >= 0 && pct <= 100) log(esc(`Damaged for ${pct}%. Hitpoints: ${hp}`), 'sys');
+}
 const canStand = g => { const w = map && map.walkC; if (!w || g.x <= 0 || g.y <= 0) return false; const v = typeof w === 'string' ? +w[g.y * map.w + g.x] : w[g.y * map.w + g.x]; return !!(v & (g.z ? 2 : 1)); };   // 0x10036a80 (walkC)
 const fxOn = n => (myFxEnd[n] || 0) > performance.now();
 // 아이템 위를 덮은 몸 (0x10035230: 아이템 자리 10점 위와 55점 위에서 가장 앞(y 가 큰)의 다른 캐릭터. 나는 이 목록에 없다).
@@ -514,6 +516,7 @@ addEventListener('keydown', e => {
         const done = () => { $('say').value = ''; $('say').blur(); $('chatbar').style.display = 'none'; e.preventDefault(); };
         if (['xy', 'XY', '좌표', '위치'].includes(c0) && me) { log(esc(UI.M0(0xa3).replace('%s', UI.msg(0, 6, map.id) || '').replace('%d', me.x).replace('%d', me.y)), 'sys'); done(); return; }   // 0/0/0xa3 (맵 이름은 6/1)
         if (['gudsh', '형노'].includes(c0) && me) { log(esc(UI.M0(0x59).replace('%d', map.id).replace('%d', me.x).replace('%d', me.y)), 'sys'); done(); return; }       // 0/0/0x59 (맵 번호)
+        if (c0 === 'hp') { dmgShow = !dmgShow; done(); return; }                                 // rm3944cl NewDmgShowSwitch: `hp
         if (['줍기모드', 'pickupmode'].includes(c0) && !a1) { pickMode = pickMode ? 0 : 1; done(); return; }   // 10005ea0: 바꾸기 (인자가 없을 때만)
         if (['이동모드', 'movemode'].includes(c0)) { clickMove = clickMove ? 0 : 1; done(); return; }   // 10005e80: 바꾸기
         if (['단축키모드', 'shortkeymode'].includes(c0)) { if (['켜기', 'on'].includes(a1)) shortKey = 1; else if (['끄기', 'off'].includes(a1)) shortKey = 0; done(); return; }
@@ -676,10 +679,10 @@ const handlers = {
     else if (m.bul) addBullet(m.bul, a, d);                     // 원거리 무기·몬스터 원거리 공격의 총알
     d.hp = m.hp; d.shownAt = now;
     if (!m.miss && !d.act && !d.moving) { d.act = 'hit'; d.actAt = now; }
-    floaters.push({ x: d.px, y: d.py, text: m.miss ? '빗나감' : m.crit ? m.dmg + '!' : String(m.dmg), color: m.miss ? '#bbb' : d.mob ? '#ffe066' : '#ff5a5a', t0: now });
-    if (d.id === myId && stat) stat.hp = m.hp;
+    // 원작은 피해 숫자를 머리 위에 띄우지 않는다 (맞음 패킷 0xd3·0xfd 처리 0x10022350·0x10023bd0). 내 체력은 `hp 를 켜면 대화 줄에 (rm3944cl NewDmgShow)
+    if (d.id === myId) myHp(m.hp);
   },
-  hp(m) { const e = ents.get(m.id); if (e) { e.hp = m.hp; if (m.maxHp) e.maxHp = m.maxHp; } if (m.id === myId && stat) stat.hp = m.hp; },
+  hp(m) { const e = ents.get(m.id); if (e) { e.hp = m.hp; if (m.maxHp) e.maxHp = m.maxHp; } if (m.id === myId) myHp(m.hp, m.maxHp); },
   die(m) {
     const e = ents.get(m.id); if (!e) return;
     e.deadAt = performance.now(); e.hp = 0; e.act = ''; e.moving = false;
@@ -693,7 +696,8 @@ const handlers = {
   inv(m) { inv = m; drawInv(); },
   got(m) { log(`${esc(m.name)}${m.n > 1 ? ' ' + m.n.toLocaleString() : ''} 획득`, 'sys'); },
   stat(m) {
-    stat = m; const me = myId && ents.get(myId); if (me) { me.hp = m.hp; me.maxHp = m.maxHp; me.level = m.level; }
+    const was = stat && stat.hp; stat = m; if (was !== undefined && was !== m.hp) myHp(m.hp, m.maxHp, true);
+    const me = myId && ents.get(myId); if (me) { me.hp = m.hp; me.maxHp = m.maxHp; me.level = m.level; }
     if (typeof UI !== 'undefined') UI.stat();
     drawSkills();
   },
@@ -763,12 +767,11 @@ const handlers = {
   exchask() { UI.exchAsk(); },
   bank(m) { UI.bank(m); },
   bankclose() { UI.closeBank(); },
-  exp(m) { log(`경험치 +${m.gain.toLocaleString()}`, 'sys'); },
+  exp() {},                                                      // 원작 클라이언트는 얻은 경험치를 글로 알리지 않는다
   lvl(m) {
     const e = ents.get(m.id); if (!e) return;
     e.level = m.level; e.hp = m.hp; e.maxHp = m.maxHp;
-    floaters.push({ x: e.px, y: e.py - 20, text: 'LEVEL UP', color: '#7fe0ff', t0: performance.now() });
-    if (m.id === myId) log(`레벨 ${m.level}이 되었습니다.`, 'sys');
+    addBullet(27, null, e);                                      // 레벨 업 (패킷 0xd9, 서버 SendLevelUp 0x41b4b0 이 효과 0x1b 를 보낸다): 그 캐릭터 15점 위에 효과 27 (0x10023200)
   },
   chat(m) {
     // 거부한 사람의 귓속말은 보이지 않고, 서버에 알려 보낸 사람에게 0/0/159 가 간다 (원작 서버 ProcessWhisperFailed 0x474030)
@@ -882,7 +885,7 @@ function connect(id, pw, create) {
       // 처음 접속할 때와 다른 맵으로 넘어갈 때 모두 온다
       const first = !myId; myId = 0;
       ready = loadAssets(m.map); Sound.playMap(m.map); await ready;
-      safeStr = m.safe || ''; ents.clear(); chunks.clear(); floaters.length = 0; targetId = 0; marker = null; ground.clear();
+      safeStr = m.safe || ''; ents.clear(); chunks.clear(); targetId = 0; marker = null; ground.clear();
       for (const g of m.ground || []) ground.set(g.id, g);
       for (const p of m.players) addEnt(p);
       for (const q of m.mobs) addEnt(q);
