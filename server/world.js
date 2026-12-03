@@ -589,12 +589,22 @@ class World {
   //   특수 기술: 반드시 맞고 ⌊레벨²/6⌋ + 50. 고유 식 기술: 민첩성 명중, 식 값 + T+0x30. 그 밖: 정신력 명중, 마력 소모량 + T+0x34
   //   약화 (AREA_USER_DEBUFF): 정신력 명중 뒤 효과. 되돌려지거나 효과 24 인 대상에게 빗나가면 시전자에게 (0x459ae5~0x45a852)
   areaUsers(p, center, rad, s, sid, cost, now) {
-    const PK = this.game.pk, adb = SK.AREA_USER_DEBUFF[s.n] || null, known = s.a === 1 || s.n === 0 || s.n === 78 || adb;
+    const PK = this.game.pk, adb = SK.AREA_USER_DEBUFF[s.n] || null, known = s.a === 1 || s.n === 0 || s.n === 78 || adb || s.n === 24;
     for (const u of [...this.players.values()]) {
       if (u === p || u.dead || G.dist(center, u) > rad || !this.noObstacle(center, u)) continue;
       if (!PK.skillGate(p, u, true)) continue;
       PK.skillSide(p, u);
       if (!known) continue;                                      // 분기표에 없는 종류: 정당방위만 남고 효과 없음 (switchD_00454e31_caseD_1)
+      // Dispel (종류 24, 0x45b160~0x45b21a): 정신력 명중 (대상 효과 44 면 대상 값 + /5). 빗나가면 아무 일 없음 (되돌림 없음, 0x45b64c).
+      //   맞으면 대상에게 효과 76·77 이 없으면 나쁜 효과와 좋은 효과를 모두 끝내고 (OnBadSkillExpired 0x42e6f0, OnGoodSkillExpired 0x42e830 + rm3944 NewOnGoodSkillExpired),
+      //   있으면 숨기(19)만 끝낸다
+      if (s.n === 24) {
+        if (F.rand100() > this.hitChance(p, u, F.hitPct(p.spi, this.fxOn(u, 44, now) ? (u.spi || 0) + Math.floor((u.spi || 0) / 5) : (u.spi || 0)), now)) { this.near(p, { t: 'atk', id: p.id, tid: u.id, dir: p.dir, k: 2, sk: sid, miss: 1, hp: u.hp, area: 1 }); continue; }
+        this.near(p, { t: 'cast', id: p.id, sk: sid, tid: u.id });
+        if (!this.fxOn(u, 76, now) && !this.fxOn(u, 77, now)) { for (const e of [...DISPEL_BAD, ...DISPEL_GOOD]) this.fxOff(u, e); }
+        else this.fxOff(u, 19);
+        continue;
+      }
       let reflect = false;
       if (this.fxOn(u, 24, now) && !(u.pkPen > 0)) { const r = Math.max(20, Math.min(80, Math.floor(Math.min(u.spi || 0, 7000) * 3 / 350) + 20)); reflect = F.rand100() < r; }
       const v44 = x => this.fxOn(u, 44, now) ? x + Math.floor(x / 5) : x;
@@ -2090,6 +2100,10 @@ function weaponOf(v) {
 const weaponClass = i => weaponOf(i)[0];
 const wpOf = o => o.mob ? [0, 0] : weaponOf(o.equip && o.equip[7] ? (o.equip[7].k === 6 ? -o.equip[7].i : o.equip[7].i) : 0), wcOf = o => wpOf(o)[0];
 const pubP = p => ({ st: stBits(p), wc: wpOf(p)[0], wi: wpOf(p)[1],  id: p.id, name: p.name, chr: p.chr, x: p.x, y: p.y, z: p.z, dir: p.dir, hp: p.hp, maxHp: p.maxHp, level: p.level, dead: p.dead ? 1 : 0, ft: fameTier(p.fame || 0), hair: p.hairColor ?? 255, cloth: p.clothColor ?? 255 });
+// 끝내는 효과 묶음: 나쁜 것 (OnBadSkillExpired 0x42e6f0), 좋은 것 (OnGoodSkillExpired 0x42e830 와 rm3944 NewOnGoodSkillExpired 0x10002017)
+const DISPEL_BAD = [4, 5, 12, 13, 14, 15, 16, 18, 27, 43, 47, 54, 55, 58, 59, 39];
+const DISPEL_GOOD = [0, 1, 2, 3, 6, 7, 8, 9, 10, 11, 17, 19, 20, 21, 22, 23, 24, 25, 26, 30, 31, 32, 33, 34, 35, 42, 44, 45, 46, 48, 49, 50, 51, 52, 53,
+  60, 61, 62, 64, 63, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77];
 const pubM = m => ({ st: stBits(m), id: m.id, mob: 1, name: m.name, chr: m.chr, x: m.x, y: m.y, z: m.z, dir: m.dir, hp: m.hp, maxHp: m.maxHp });
 
 // 시그너스 맵 (93~108, 137~176): 상점·은행은 돈 대신 Tau(시그너스 돈, 아이템 5/2, DB 칸 SigMoney)를 쓰고 은행도 따로다

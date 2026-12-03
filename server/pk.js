@@ -160,7 +160,7 @@ class PK {
     if (p.dead) return;
     if (leave) {
       if (p.world.mapId !== JAIL) return;
-      if (p.pkPen > 0) { this.msg(p, 0xaa); return; }                   // "Not allowed to leave the Prison while under PK penalty."
+      // 벌칙이 남아 있어도 막지 않는다: ProcessMoveJail 0x41c190 에는 벌칙 검사가 없고, 0/2/0xaa 를 보내는 곳은 svMapServer·rm3944·svMapCenter 어디에도 없다 (0/0/215 도 "나가시겠습니까?")
       if (!((p.story || 0) & 0x100)) { this.game.gotoMap(p, 1); return; }
     } else if (p.world.mapId === JAIL) return;
     if (p.money < JAIL_FEE) { this.msg(p, leave ? 0xaf : 0xae); return; }
