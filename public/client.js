@@ -185,6 +185,19 @@ const stOff = n => n === 0 ? [0, 0] : n === 1 ? [-5, -11] : n === 2 ? [-11, -11]
 // PK 그림(ic-pk-st, 26번): 그 캐릭터의 효과 37 과 (나면 늘, 남이면) 내 효과 38 이 둘 다 있을 때 (0x10032bd0, 0x100236e2)
 // 움직임 빠르기 (Main.dll 0x100310a0, 깃발은 0x10031d60~0x10031e1f·rm3944cl NewQuickEffect): 한 장(50ms)마다 빠르면 두 칸, 느리면 두 장에 한 칸, 둘 다거나 아니면 한 칸.
 //   공격 동작은 +0x28(빠름)·+0x2c(느림), 그 밖은 +0x30·+0x34
+// 캐릭터 그리기 효과 (Main.dll 0x10031e1f~0x10031f9f, 정보 +0x1a~ 의 효과 비트): 0 이면 그대로
+//   효과 26·35 → 2 (반반 섞기). 효과 39 → 0x65 노랑 (반투명이면 0x67). 효과 18·43 → 0x33 파랑 (0x35). 효과 5·43 → 0x32 빨강 (0x34).
+//   효과 5·26·35·39·18 이 하나도 없으면 그대로.
+function charFx(e) {
+  const S = e.stSet; if (!S || !S.size) return 0;
+  let n = 0; const half = () => n >= 1 && n <= 3;
+  if (S.has(26) || S.has(35)) n += 2;
+  if (S.has(39)) n = half() ? 0x67 : 0x65;
+  if (S.has(18) || S.has(43)) n = half() ? 0x35 : 0x33;
+  if (S.has(5) || S.has(43)) n = half() ? 0x34 : 0x32;
+  if (!S.has(5) && !S.has(26) && !S.has(35) && !S.has(39) && !S.has(18)) n = 0;
+  return n;
+}
 function animIdx(e, ticks, atk) {
   const S = e.stSet || new Set(), wc = e.wc || 0, hasten = S.has(3) || S.has(36), quick = (S.has(74) && wc === 7) || S.has(49);
   const slow = S.has(14) || S.has(55) || S.has(43);
@@ -243,8 +256,9 @@ function drawEnt(e, now) {
   const img = chrPage(s, e.chr, f[0]); if (!img) return;
   if (e.deadAt && e.mob) ctx.globalAlpha = Math.max(0, Math.min(1, (e.deadAt + 4000 - now) / 800));
   const dc = f[3] && !e.mob && !e.npc && !e.obj ? dyed(s, e.chr, f, fi, e.hair ?? 30, e.cloth ?? 30) : null;
-  if (dc) ctx.drawImage(dc, Math.round(e.px) + f[5], Math.round(e.py) + f[6]);
-  else if (f[3]) ctx.drawImage(img, f[1], f[2], f[3], f[4], Math.round(e.px) + f[5], Math.round(e.py) + f[6], f[3], f[4]);
+  const cf = charFx(e);
+  if (dc) { if (cf) dfxDraw(cf, dc, 0, 0, dc.width, dc.height, Math.round(e.px) + f[5], Math.round(e.py) + f[6]); else ctx.drawImage(dc, Math.round(e.px) + f[5], Math.round(e.py) + f[6]); }
+  else if (f[3]) { if (cf) dfxDraw(cf, img, f[1], f[2], f[3], f[4], Math.round(e.px) + f[5], Math.round(e.py) + f[6]); else ctx.drawImage(img, f[1], f[2], f[3], f[4], Math.round(e.px) + f[5], Math.round(e.py) + f[6], f[3], f[4]); }
   // 밝게 더해 그리는 겹(빛·기술 효과)
   const g = s.def.adds && s.def.adds[fi], gi = g && chrPage(s, e.chr, g[0]);
   if (gi) { ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(gi, g[1], g[2], g[3], g[4], Math.round(e.px) + g[5], Math.round(e.py) + g[6], g[3], g[4]); ctx.globalCompositeOperation = 'source-over'; }
