@@ -597,6 +597,7 @@ const canStand = g => { const w = map && map.walkC; if (!w || g.x <= 0 || g.y <=
 const fxOn = n => (myFxEnd[n] || 0) > performance.now();
 // 아이템 위를 덮은 몸 (0x10035230: 아이템 자리 10점 위와 55점 위에서 가장 앞(y 가 큰)의 다른 캐릭터. 나는 이 목록에 없다).
 // 10점 위의 것이 사람(깃발 2)이고, 그 둘 중 하나가 내 자리와 똑같은 곳에 서 있으면 줍지 않는다 (0x1001183e, 0x10005a7d).
+// 물체(꽃·나무, 모습 200~211)는 고를 수 없다 (rm3944cl NewPlantsFix 0x10002859: 종류 0xc8~0xd3 이고 +0x22 가 0 이면 Main.dll 0x10035230 의 고르기에서 뺀다)
 function bodyAt(wx, wy) { let best = null; for (const e of ents.values()) if (!e.obj && e.id !== myId && inBody(e, wx, wy) && (!best || e.py > best.py)) best = e; return best; }
 function pickOk(g, me) {
   const [gx, gy] = cellPx(g.x, g.y, g.z), a = bodyAt(gx, gy - 10), b = bodyAt(gx, gy - 55);
@@ -635,11 +636,11 @@ cv.addEventListener('pointerdown', e => {
       const x0 = Math.round(wx / map.tw), y0 = Math.round(wy / map.th), x1 = Math.floor(wx / map.tw), y1 = Math.floor(wy / map.th);
       const d0 = Math.abs(wx - x0 * map.tw) / 2 + Math.abs(wy - y0 * map.th), d1 = Math.abs(wx - (x1 + .5) * map.tw) / 2 + Math.abs(wy - (y1 + .5) * map.th);
       const [x, y, z] = d0 < d1 ? [x0, y0, 0] : [x1, y1, 1];
-      send({ t: 'skill', sk: useSk, x, y, z });
+      if (wpnOk(useSk)) send({ t: 'skill', sk: useSk, x, y, z });
     }
     else if (useSk && UI.isSelfSkill(useSk)) useSelfSkill(useSk);
     else if (!m && useSk && UI.isAreaSkill(useSk)) useSelfSkill(useSk);     // 범위 기술을 빈 곳에: 내 자리가 중심
-    else if (m && useSk) { targetId = m.id; send({ t: 'skill', sk: useSk, id: m.id, run: runToggle }); }
+    else if (m && useSk && wpnOk(useSk)) { targetId = m.id; send({ t: 'skill', sk: useSk, id: m.id, run: runToggle }); }
     return;
   }
   if (m) { targetId = m.id; send({ t: 'attack', id: m.id, run: runToggle !== shift }); return; }
@@ -754,7 +755,19 @@ function selectSkill(id) {
   const special = stat && stat.special === id;
   skillSel = id; send({ t: 'regskill', kind: special ? 2 : 1, id }); drawSkills();
 }
-function useSelfSkill(id) { send({ t: 'skill', sk: id }); }
+// 기술을 쓰기 전 무기 검사 (Main.dll 0x1001204a~0x10012139, 0x10012539~0x1001264d): 무기 갈래(+0xe8, 0x10032a70)가 맞지 않으면 0/0/글을 알림 줄에 찍고 쓰지 않는다.
+//   모습 9 는 검사하지 않는다. 대상 기술(+0x2c ≠ 0)과 아닌 기술의 표가 다르다. rm3944cl NewWeapReqText 0x1000263f 가 3944 기술을 덧붙인다
+//   [기술들, 맞는 갈래들, 글]
+const WREQ_T = [[[0x2d, 0x2e, 0x2c, 0x31, 0x156], [4], 0x5a], [[0x19, 0x1a, 0x1b, 0x1d, 0x143, 0x145, 0x16a, 0x16d], [1], 0xc0],
+  [[0x58, 0x59, 0x17e, 0x17f, 0x180, 0x181], [3], 0xc4], [[0x160], [2], 0xd2], [[0x15f, 0x161], [7], 0x320]];
+const WREQ_S = [[[0x2a], [4], 0x5a], [[0x33, 0x36], [2, 6, 7], 0xd1], [[0x34, 0x35, 0x38], [2], 0xd2]];
+function wpnOk(id) {
+  const me = ents.get(myId); if (!me || me.chr === 9) return true;
+  const r = (UI.skM(id) ? WREQ_T : WREQ_S).find(([ks]) => ks.includes(id));
+  if (!r || r[1].includes(me.wc || 0)) return true;
+  log(esc(UI.M0(r[2])), 'sys'); return false;
+}
+function useSelfSkill(id) { if (wpnOk(id)) send({ t: 'skill', sk: id }); }
 function drawSkills() {
   const list = (stat && stat.skills) || [];
   if (skillSel && !list.includes(skillSel)) skillSel = 0;
@@ -778,6 +791,10 @@ function setupCommand(text) {
   return false;
 }
 const CHAT_TTL = 100 * 50;   // 100 장 × 50ms (언어 설정 2·3·8 이면 200 장)
+function usedOnMe(m) {
+  const a = ents.get(m.id); if (m.tid !== myId || !a || a.id === myId || a.mob || a.npc || !m.sk) return;
+  log(esc(UI.msg(0, 2, 0x89).replace('%s', a.name).replace('%s', UI.skName(m.sk))), 'sys');
+}
 function log(html, cls, force) {
   if (typeof UI !== 'undefined' && UI.hist) UI.hist(html, cls);   // 대화 기록 창에도 남긴다
   if (!force && chatView[(cls || 'say').split(' ')[0]] === 0) return;
@@ -838,7 +855,7 @@ const handlers = {
     inocState.forEach((g, t) => { const i = inocOrder.indexOf(t); if (g && i < 0) inocOrder.push(t); else if (!g && i >= 0) inocOrder.splice(i, 1); });
     drawInoc();
   },
-  add(m) { addEnt(m.p); log(`${esc(m.p.name)} 님이 들어왔습니다.`, 'sys'); },
+  add(m) { addEnt(m.p); },
   madd(m) { addEnt(m.m); },
   del(m) { const p = ents.get(m.id); if (p) log(`${esc(p.name)} 님이 나갔습니다.`, 'sys'); ents.delete(m.id); },
   step(m) {
@@ -850,6 +867,7 @@ const handlers = {
   },
   atk(m) {
     const now = performance.now(), a = ents.get(m.id), d = ents.get(m.tid);
+    if (m.sk) usedOnMe(m);
     if (a) { a.dir = m.dir; const g = m.sk && !a.mob ? UI.skAct(m.sk) : (m.k ? 'attack2' : 'attack'); if (g) { a.act = g; a.actAt = now; a.moving = false; a.shownAt = now; } }   // 기술이면 시전 동작은 기술 칸 g (0 이면 그대로, 0x10023c85)
     if (!d) return;
     // 기술 결과 패킷 (Main.dll 0x10023bd0): 대상마다 시전자에서 그 대상으로 발사체가 난다. 범위 기술도 맞힌·빗나간 대상마다 (서버 SendRectUseSkill, 빗나감 = 0xfe)
@@ -907,8 +925,13 @@ const handlers = {
   askrecall(m) { if (refuse.recall) { send({ t: 'recall', yes: 0 }); return; } UI.msgBox(UI.M0(187).replace('%s', m.name), ['yes', 'no'], y => send({ t: 'recall', yes: y ? 1 : 0 })); },   // 0/0/187
   gate() {},
   askrevive(m) { if (refuse.revive) { send({ t: 'revive', yes: 0 }); log(esc(UI.M0(0x1e3).replace('%s', m.name)), 'sys'); return; } UI.msgBox(UI.M0(482).replace('%s', m.name), ['yes', 'no'], y => send({ t: 'revive', yes: y ? 1 : 0 })); },   // 0/0/482 (0x109/0x11)
-  ask(m) { UI.ask(m.options, k => send({ t: 'evsel', ev: m.ev, k })); },
+  // 고른 보기는 내 말풍선과 대화 줄("%-14s : %s")에 내가 한 말처럼 찍힌다. 이벤트 0x2b·0x3e·0x45~0x4d (3944 는 0x4e 도) 는 찍지 않는다
+  //   (Main.dll 0x10079f20 → 0x1001ef80, rm3944cl NewMapFix2 0x100023b2)
+  ask(m) { UI.ask(m.options, k => { send({ t: 'evsel', ev: m.ev, k }); if (![0x2b, 0x3e, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4a, 0x4b, 0x4c, 0x4d, 0x4e].includes(m.ev) && m.options[k - 1]) handlers.chat({ id: myId, name: myName(), text: m.options[k - 1] }); }); },
+  // 다른 사람이 나에게 기술을 쓰면 2/0x89 "%s 님이 당신에게 %s 기술을 사용하였습니다." 를 알림(종류 6) 줄에 찍는다. 시전자가 사람(종류 플래그 0x20)일 때만이고,
+  //   3944 몬스터 모습 150·151·152·154·155·156 (종류 −106·−105·−104·−102·−101·−100) 은 뺀다 (Main.dll 0x10023fd4~0x10024022, rm3944cl NewMopFix3 0x10002495)
   cast(m) {
+    usedOnMe(m);
     // 시전자의 동작은 기술 칸 g (+0xc) 의 동작 번호다 (Main.dll 0x10023ce3 → SetAction 0x10032250). 몬스터는 기술 칸이 아니라 공격 동작
     const a = ents.get(m.id), g = !a || a.mob ? 'attack2' : UI.skAct(m.sk); if (a && g) { a.act = g; a.actAt = performance.now(); a.moving = false; a.shownAt = a.actAt; }   // g = 0 이면 동작을 바꾸지 않는다 (0x10023c85: g ≠ 0 일 때만)
     const no = m.bul !== undefined ? m.bul : UI.skillBul(m.sk);       // bul: 기술이 아닌 맞는 그림 (이노큘레이터 쓰기 0x55~0x5e)

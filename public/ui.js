@@ -571,11 +571,11 @@ const UI = (() => {
     const t = msgs && msgs[0] && msgs[0][4] && msgs[0][4][code]; if (!t) return '';
     let k = 0; return t.replace(/\\n/g, '\n').replace(/%[uds]/g, () => String(args && args[k] !== undefined ? args[k++] : ''));
   }
-  // 선택지 창 (Main.dll 0x100797c0): 보기 단추 다섯 개, 왼쪽 17, 위 18·45·71·99·125, 크기 436×25
+  // 선택지 창 (Main.dll 0x100797c0): 보기 단추 다섯 개, 글은 "1. "~"5. " 를 앞에 붙인다 (0x10079bf0, 0x100c6364~0x100c6354), 왼쪽 17, 위 18·45·71·99·125, 크기 436×25
   const ASK_TOP = [18, 45, 71, 99, 125], ASK_H = [25, 24, 26, 24, 26];
   function askChoice(options, cb) {
     const box = el('winAsk');
-    box.innerHTML = options.slice(0, 5).map((t, k) => `<div class="askopt" data-k="${k + 1}" style="top:${ASK_TOP[k]}px;height:${ASK_H[k]}px">${esc(t)}</div>`).join('');
+    box.innerHTML = options.slice(0, 5).map((t, k) => `<div class="askopt" data-k="${k + 1}" style="top:${ASK_TOP[k]}px;height:${ASK_H[k]}px">${k + 1}. ${esc(t)}</div>`).join('');
     box.style.display = 'block';
     box.onclick = e => { const o = e.target.closest('.askopt'); if (!o) return; box.style.display = 'none'; cb(Number(o.dataset.k)); };
   }
@@ -603,5 +603,5 @@ const UI = (() => {
       paint();
     }).catch(() => {});
   }
-  return { cell, dragStart, askNum: ask, growth: growthMsg, web: openWeb, help: openHelp, msg: (g, sec, c) => (msgs && msgs[g] && msgs[g][sec] && msgs[g][sec][c] || '').replace(/\\n/g, '\n'), trade: setTrade, M0, hist, group: setGroup, groupInvite, msgBox, sysText, quest: setQuest, post, boardText, sysLine: t => { if (t) log(esc(t), 'sys'); }, ask: askChoice, open: openWin, close: closeWin, skillBul: id => (skInfo && skInfo[id] && skInfo[id].e) || 0, skN: id => (skInfo && skInfo[id] ? skInfo[id].n : -1), skAct: id => (skInfo && skInfo[id] && skInfo[id].g) || 0, isAreaSkill, isSelfSkill, fx: drawFx, menu, exch: openExch, closeExch, exchList, exchItem, exchAsk, bank: openBank, closeBank, toggle, show, inv() { drawInvWin(); drawQuick(); drawEq(); drawChr(); if (shop) drawShop(); if (exch) drawExch(); }, stat() { drawChr(); drawSk(); drawQuickSkill(); }, skills() { drawSk(); drawQuickSkill(); }, skText, shop: openShop, closeShop };
+  return { cell, dragStart, askNum: ask, growth: growthMsg, web: openWeb, help: openHelp, msg: (g, sec, c) => (msgs && msgs[g] && msgs[g][sec] && msgs[g][sec][c] || '').replace(/\\n/g, '\n'), trade: setTrade, M0, hist, group: setGroup, groupInvite, msgBox, sysText, quest: setQuest, post, boardText, sysLine: t => { if (t) log(esc(t), 'sys'); }, ask: askChoice, open: openWin, close: closeWin, skillBul: id => (skInfo && skInfo[id] && skInfo[id].e) || 0, skN: id => (skInfo && skInfo[id] ? skInfo[id].n : -1), skM: id => (skInfo && skInfo[id] ? skInfo[id].m : 0), skAct: id => (skInfo && skInfo[id] && skInfo[id].g) || 0, isAreaSkill, isSelfSkill, fx: drawFx, menu, exch: openExch, closeExch, exchList, exchItem, exchAsk, bank: openBank, closeBank, toggle, show, inv() { drawInvWin(); drawQuick(); drawEq(); drawChr(); if (shop) drawShop(); if (exch) drawExch(); }, stat() { drawChr(); drawSk(); drawQuickSkill(); }, skills() { drawSk(); drawQuickSkill(); }, skText, skName: id => skText(id).name.replace(skInfo && skInfo[id] && skInfo[id].m ? M0(0x58) : '\u0000', ''), shop: openShop, closeShop };
 })();

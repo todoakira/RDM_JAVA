@@ -146,6 +146,11 @@ class Events {
         if (codes.length === 3 && codes[0] === 0x119 && codes[1] === 0x11a && codes[2] === 0x11b) {
           if (!((p.story || 0) & 8)) codes = codes.slice(0, 1); else if (!((p.story || 0) & 0x400)) codes = codes.slice(0, 2);
         }
+        // 보기가 하나이고 그것이 665(지구행 우주선)·682~687(귀환·천공도시 이동) 이면, 맵에 종류 0x54 몬스터가 살아 있을 때
+        //   보기를 띄우지 않고 0xcf 를 보낸 뒤 이 줄의 나머지 동작을 그만둔다 (0x4267ff~0x42682f, 0x428103~0x42814c, 0x476e20)
+        if (codes.length === 1 && (codes[0] === 0x299 || (codes[0] >= 0x2aa && codes[0] <= 0x2af)) && [...this.w.mobs.values()].some(m => m.s && m.s.kind === 0x54)) {
+          this.w.game.story.msg(p, 0xcf); return 1;
+        }
         p.send({ t: 'ask', ev: i, options: codes.map(c => line(c)) });
       } else if (cmd === 'Move' && p) {
         const dst = this.w.game.world(Number(w[1]));
