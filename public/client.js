@@ -155,7 +155,7 @@ function updateEnt(e, now) {
   if (!e.moving) return;
   const k = e.dur ? Math.min(1, (now - e.t0) / e.dur) : 1;
   e.px = e.fx + (e.tx - e.fx) * k; e.py = e.fy + (e.ty - e.fy) * k;
-  if (k >= 1 && (e.last || now - e.t0 > e.dur + 200)) e.moving = false;
+  if (k >= 1 && (e.last || now - e.t0 > e.dur + 200)) { e.moving = false; if (e.id === myId) arrivePick(e); }
 }
 const onScreen = e => e.px > camX - 50 && e.px < camX + cv.width / zoom + 50 && e.py > camY - 50 && e.py < camY + cv.height / zoom + 150;
 function drawEnt(e, now) {
@@ -415,6 +415,25 @@ const send = m => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
 function rectAt(wx, wy) { return ((map && map.rects) || []).find(r => wx >= r[1] && wx < r[3] && wy >= r[2] && wy < r[4]) || null; }
 let moveLocked = false;
 const refuse = { trade: 0, recall: 0, revive: 0 };
+// `줍기모드 (+0x75dd4, 처음 0): 이동모드에서 아이템 자리를 눌러 걸어가 닿으면 저절로 줍는다 (0x10005780)
+let pickMode = 0, pendPick = null, myFxEnd = {};
+const canStand = g => { const w = map && map.walkC; if (!w || g.x <= 0 || g.y <= 0) return false; const v = typeof w === 'string' ? +w[g.y * map.w + g.x] : w[g.y * map.w + g.x]; return !!(v & (g.z ? 2 : 1)); };   // 0x10036a80 (walkC)
+const fxOn = n => (myFxEnd[n] || 0) > performance.now();
+// 아이템 위를 덮은 몸 (0x10035230: 아이템 자리 10점 위와 55점 위에서 가장 앞(y 가 큰)의 다른 캐릭터. 나는 이 목록에 없다).
+// 10점 위의 것이 사람(깃발 2)이고, 그 둘 중 하나가 내 자리와 똑같은 곳에 서 있으면 줍지 않는다 (0x1001183e, 0x10005a7d).
+// 몸 네모는 원작이 그림 크기(+0xac,+0xb0)로 잡는데 여기서는 mobAt 과 같은 네모를 쓴다
+function bodyAt(wx, wy) { let best = null; for (const e of ents.values()) if (!e.obj && e.id !== myId && Math.abs(wx - e.px) <= 20 && wy >= e.py - 80 && wy <= e.py + 10 && (!best || e.py > best.py)) best = e; return best; }
+function pickOk(g, me) {
+  const [gx, gy] = cellPx(g.x, g.y, g.z), a = bodyAt(gx, gy - 10), b = bodyAt(gx, gy - 55);
+  if (!a || a.mob || a.npc) return true;
+  return !(me && ((a.px === me.px && a.py === me.py) || (b && b.px === me.px && b.py === me.py)));
+}
+function arrivePick(me) {
+  const p = pendPick; pendPick = null;                                       // 닿으면 표시는 늘 끈다 (0x10005afc)
+  if (!p || !pickMode || !clickMove || me.x !== p.x || me.y !== p.y || me.z !== p.z) return;
+  const g = [...ground.values()].find(g => g.x === p.x && g.y === p.y && g.z === p.z);
+  if (g && pickOk(g, me)) send({ t: 'pickup', id: g.id });
+}
 let clickMove = 0, shortKey = 0;   // `이동모드 (+0x75dc0: 1 이면 누를 때만 간다, 0 이면 누르고 있는 동안 간다), `단축키모드 (+0x75dd8: 켜면 1~8 로 빠른 창)   // 교환요청·리콜·부활 거부 (10005f10 의 1·2·0x400)   // 0x46f: 운영자가 맵 전체를 멈춤 (SetMoveMode)
 function sendMove() {
   if (!lastPtr || moveLocked) return;
@@ -452,10 +471,21 @@ cv.addEventListener('pointerdown', e => {
   const nc = mobAt(e.clientX / zoom + camX, e.clientY / zoom + camY, true);
   if (nc) { targetId = 0; send({ t: 'talk', id: nc.id, run: runToggle !== shift }); return; }
   const gi = groundAt(e.clientX / zoom + camX, e.clientY / zoom + camY);
-  if (gi) { targetId = 0; send({ t: 'pickup', id: gi.id, run: runToggle !== shift }); return; }
+  if (gi) {                                                                    // 땅의 아이템 누르기 (WM_LBUTTONDOWN 0x100115c4~0x10011956)
+    targetId = 0; pendPick = null;
+    const me = ents.get(myId);
+    if (fxOn(9)) { const [gx, gy] = cellPx(gi.x, gi.y, gi.z), a = bodyAt(gx, gy - 10); if (a && !a.mob && !a.npc && !canStand(gi)) { log(esc(UI.M0(0xd3)), 'sys'); return; } send({ t: 'pickup', id: gi.id }); return; }   // 효과 9 (싸이코키네시스): 떨어진 곳도 줍는다. 그 자리가 설 수 없는 칸이고 사람 몸이 덮고 있으면 0/0/0xd3 (0x10011637)
+    if ((me && !me.moving && gi.x === me.x && gi.y === me.y && gi.z === me.z)) { if (pickOk(gi, me)) send({ t: 'pickup', id: gi.id }); return; }   // 효과 9 면 떨어진 곳도, 아니면 내 자리의 것만 바로 줍는다
+    // 다른 자리면 그리로 걸어간다. 이동모드(+0x75dc0)면 표시(+0x75dc8)를 켜 두고, 닿았을 때 줍기모드면 줍는다 (0x100058d5)
+    if (clickMove) pendPick = { x: gi.x, y: gi.y, z: gi.z };
+    send({ t: 'move', x: gi.x, y: gi.y, z: gi.z, run: runToggle !== shift }); send({ t: 'evc', name: runToggle !== shift ? 'Run' : 'Walk' });
+    marker = { x: gi.x, y: gi.y, z: gi.z, until: performance.now() + 600 };
+    if (!clickMove) { lastPtr = { x: e.clientX, y: e.clientY }; holdTimer = setInterval(sendMove, 300); }
+    return;
+  }
   const ra = rectAt(e.clientX / zoom + camX, e.clientY / zoom + camY);
   if (ra) { send({ t: 'inform', ev: ra[0] }); return; }
-  lastPtr = { x: e.clientX, y: e.clientY }; sendMove(); if (clickMove) lastPtr = null; else holdTimer = setInterval(sendMove, 300);
+  pendPick = null; lastPtr = { x: e.clientX, y: e.clientY }; sendMove(); if (clickMove) lastPtr = null; else holdTimer = setInterval(sendMove, 300);
 });
 cv.addEventListener('pointermove', e => { mouse = { x: e.clientX, y: e.clientY }; if (lastPtr) lastPtr = mouse; });
 addEventListener('pointerup', () => { clearInterval(holdTimer); lastPtr = null; });
@@ -484,6 +514,7 @@ addEventListener('keydown', e => {
         const done = () => { $('say').value = ''; $('say').blur(); $('chatbar').style.display = 'none'; e.preventDefault(); };
         if (['xy', 'XY', '좌표', '위치'].includes(c0) && me) { log(esc(UI.M0(0xa3).replace('%s', UI.msg(0, 6, map.id) || '').replace('%d', me.x).replace('%d', me.y)), 'sys'); done(); return; }   // 0/0/0xa3 (맵 이름은 6/1)
         if (['gudsh', '형노'].includes(c0) && me) { log(esc(UI.M0(0x59).replace('%d', map.id).replace('%d', me.x).replace('%d', me.y)), 'sys'); done(); return; }       // 0/0/0x59 (맵 번호)
+        if (['줍기모드', 'pickupmode'].includes(c0) && !a1) { pickMode = pickMode ? 0 : 1; done(); return; }   // 10005ea0: 바꾸기 (인자가 없을 때만)
         if (['이동모드', 'movemode'].includes(c0)) { clickMove = clickMove ? 0 : 1; done(); return; }   // 10005e80: 바꾸기
         if (['단축키모드', 'shortkeymode'].includes(c0)) { if (['켜기', 'on'].includes(a1)) shortKey = 1; else if (['끄기', 'off'].includes(a1)) shortKey = 0; done(); return; }
         const key = { '교환요청': 'trade', asktrade: 'trade', '리콜': 'recall', recall: 'recall', '부활': 'revive', revive: 'revive' }[c0];
@@ -702,7 +733,7 @@ const handlers = {
     else if (m.tid) { const d = ents.get(m.tid); if (d) addBullet(no, a, d); }                       // 약화 등 대상 기술
     else if (a) addBullet(no, null, a);                                                              // 자기 기술
   },
-  fx(m) { UI.fx(m.fx); },
+  fx(m) { UI.fx(m.fx); myFxEnd = {}; for (const [n, s] of m.fx || []) myFxEnd[n] = performance.now() + s * 1000; },
   look(m) { const e = ents.get(m.id); if (e) { e.hair = m.hair; e.cloth = m.cloth; } },
   // 물체 (CObjectServer): 꽃·나무 따위. 맞히거나 고를 수 없다
   oadd(m) { addEnt(m.o); },
