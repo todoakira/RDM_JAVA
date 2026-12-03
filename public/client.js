@@ -757,9 +757,10 @@ function drawSlots() {
     d.ondblclick = () => { selSlot = Number(d.dataset.i); startGame(); };
   });
 }
-// 고른 캐릭터의 움직임: if-co 의 1~4 장을 돈다 (CxDXCAniSurface, 장 간격은 원작 값을 못 찾아 150ms)
+// 고른 캐릭터의 움직임: if-co 의 1~4 장을 돈다. CxDXCAniSurface(그림, (0,387)~(220,774), 세로, 4장, 5번 그릴 때마다 한 장) (Main.dll 0x10015xxx·0x10018d20,
+//   ExStage GetAniRect 0x1000fe90). 화면은 50ms 마다 한 번 그리므로 한 장은 250ms
 setInterval(() => {
-  const f = 1 + Math.floor(Date.now() / 150) % 4;
+  const f = 1 + Math.floor(Date.now() / 250) % 4;
   document.querySelectorAll('#ls .body[data-anim="1"]').forEach(e => { e.style.backgroundPosition = `0 ${-387 * f}px`; });
 }, 50);
 // 머리·옷 색 (원작 0x10098f10 색 칸, 0x1001e940 미리보기, 0x10014dd3 만들기 검사): 처음은 고르지 않음(−1), 둘 다 골라야 만들 수 있다 (0/0/0x56)

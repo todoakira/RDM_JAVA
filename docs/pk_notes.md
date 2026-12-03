@@ -130,4 +130,4 @@ CIS +0x26 명성 단계(서버 UpdateCIS 0x463c3d: 명성 > 0 → ⌊(명성−1
 - **명중:** 양쪽 fightDex 로 본다 (0x451e64~0x452017). 대상이 효과 44 면 대상 값에 /5 를 더한다.
 - 효과 24 되돌림과 빗나감 되돌림은 한 대상 공격과 같다.
 - **값:** 몬스터 판 MOVING 식(찍은 대상 값) + T+0x30 이다. 그 뒤 DoSkillAttackUser 를 거친다.
-- **확인 못 함:** 찍은 사람만 친다. 가는 길에 선 다른 사람도 맞는지는 확인하지 못했다.
+- **확인함:** 가는 길에 선 다른 사람도 맞는다 (UseSkillMovingAttack 0x451410: FirstInDistanceEntry + NewCheckForMovingAttack2). world.js movingAttack 이 그렇게 한다.
