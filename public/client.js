@@ -727,7 +727,7 @@ const handlers = {
   ask(m) { UI.ask(m.options, k => send({ t: 'evsel', ev: m.ev, k })); },
   cast(m) {
     // 시전자의 동작은 기술 칸 g (+0xc) 의 동작 번호다 (Main.dll 0x10023ce3 → SetAction 0x10032250). 몬스터는 기술 칸이 아니라 공격 동작
-    const a = ents.get(m.id), g = !a || a.mob ? 0 : UI.skAct(m.sk); if (a) { a.act = g || 'attack2'; a.actAt = performance.now(); a.moving = false; a.shownAt = a.actAt; }
+    const a = ents.get(m.id), g = !a || a.mob ? 'attack2' : UI.skAct(m.sk); if (a && g) { a.act = g; a.actAt = performance.now(); a.moving = false; a.shownAt = a.actAt; }   // g = 0 이면 동작을 바꾸지 않는다 (0x10023c85: g ≠ 0 일 때만)
     const no = m.bul !== undefined ? m.bul : UI.skillBul(m.sk);       // bul: 기술이 아닌 맞는 그림 (이노큘레이터 쓰기 0x55~0x5e)
     if (m.r !== undefined) { const [px, py] = cellPx(m.x, m.y, m.z); addBullet(no, null, { px, py }); }   // 범위 기술: 중심 자리
     else if (m.tid) { const d = ents.get(m.tid); if (d) addBullet(no, a, d); }                       // 약화 등 대상 기술
