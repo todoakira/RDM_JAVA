@@ -762,11 +762,47 @@ setInterval(() => {
   const f = 1 + Math.floor(Date.now() / 150) % 4;
   document.querySelectorAll('#ls .body[data-anim="1"]').forEach(e => { e.style.backgroundPosition = `0 ${-387 * f}px`; });
 }, 50);
+// 머리·옷 색 (원작 0x10098f10 색 칸, 0x1001e940 미리보기, 0x10014dd3 만들기 검사): 처음은 고르지 않음(−1), 둘 다 골라야 만들 수 있다 (0/0/0x56)
+//   미리보기는 if-h0-*·if-c0-* 겹 그림의 점마다 파랑 5비트를 번호로 고른 색표 줄에서 색을 고른다 (효과 0xb). 겹 그림의 자리는 index.json 의 x·y
+const HAIR = [211, 204, 212, 206, 210, 205, 207, 209, 208], CLOTH = [202, 195, 203, 197, 201, 196, 198, 200, 199];   // 직업 → if-h0-*·if-c0-*
+let mkHair = -1, mkCloth = -1, INTIDX = null;
+fetch('assets/int/index.json').then(r => r.json()).then(j => { INTIDX = j; }).catch(() => {});
+const imgCache = new Map();
+function intImg(n) { let i = imgCache.get(n); if (!i) { i = new Image(); i.src = `assets/int/${n}.png`; imgCache.set(n, i); } return i; }
+function tint(img, row, w, h) {
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d'); g.drawImage(img, 0, 0);
+  const a = g.getImageData(0, 0, w, h), d = a.data;
+  for (let i = 0; i < d.length; i += 4) { if (!d[i + 3]) continue; const q = row[d[i + 2] >> 3]; d[i] = q[0]; d[i + 1] = q[1]; d[i + 2] = q[2]; }
+  g.putImageData(a, 0, 0); return cv;
+}
+function drawPicker(id, sel) {
+  const cv = $(id), g = cv.getContext('2d'), sw = intImg(214), mk = intImg(213);
+  if (!DYE || !sw.complete || !mk.complete || !sw.naturalWidth) { setTimeout(() => drawPicker(id, sel), 100); return; }
+  g.clearRect(0, 0, cv.width, cv.height);
+  for (let k = 0; k < 30; k++) g.drawImage(tint(sw, DYE[k], 7, 13), 1 + k * 7, 1);
+  if (sel >= 0) g.drawImage(mk, sel * 7, 0);
+}
+function drawOverlay(id, imgNo, sel) {
+  const el = $(id); if (sel < 0 || !DYE || !INTIDX) { el.style.backgroundImage = 'none'; return; }
+  const img = intImg(imgNo), info = INTIDX[imgNo];
+  if (!img.complete || !img.naturalWidth) { img.onload = () => drawOverlay(id, imgNo, sel); return; }
+  const strip = document.createElement('canvas'); strip.width = 220; strip.height = 1935;
+  strip.getContext('2d').drawImage(tint(img, DYE[sel], info[3], info[4]), info[1], info[2]);
+  el.style.backgroundImage = `url(${strip.toDataURL()})`;
+}
+function drawColors() {
+  drawPicker('pkHair', mkHair); drawPicker('pkCloth', mkCloth);
+  drawOverlay('ccHair', HAIR[mkChr], mkHair); drawOverlay('ccCloth', CLOTH[mkChr], mkCloth);
+}
+for (const [id, set] of [['pkHair', v => { mkHair = v; }], ['pkCloth', v => { mkCloth = v; }]])
+  $(id).onclick = e => { const x = e.offsetX - 1, k = Math.floor(x / 7); if (k >= 0 && k < 30) { set(k); drawColors(); } };   // 0x10099060: 칸 = x ÷ 7
 function pickClass(c) {
   mkChr = c;
   $('classes').querySelectorAll('.cf').forEach((e, i) => e.classList.toggle('on', i === c));
   $('ccBody').style.backgroundImage = `url(assets/int/${CO[c]}.png)`; $('ccBody').dataset.anim = 1;
   $('ccDesc').textContent = (UI.msg && UI.msg(0, 0, 52 + c)) || '';
+  for (const k of ['ccHair', 'ccCloth']) $(k).dataset.anim = 1;
+  drawColors();
 }
 function showChars(list) {
   slotList = list; scr('scrSelect'); $('msg').textContent = (UI.msg && UI.msg(0, 1, 4)) || '';
@@ -855,7 +891,7 @@ $('nwOk').onclick = doNew; $('nwCa').onclick = () => showDlg(null);
 for (const id of ['nm', 'pw']) $(id).addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); if (e.key === 'Escape') showDlg(null); });
 for (const id of ['nid', 'npw', 'npw2']) $(id).addEventListener('keydown', e => { if (e.key === 'Enter') doNew(); if (e.key === 'Escape') showDlg(null); });
 $('sbStart').onclick = startGame;
-$('sbAdd').onclick = () => { mkSlot = slotList.findIndex(c => !c); if (mkSlot < 0) { $('msg').textContent = (UI.msg && UI.msg(0, 1, 3)) || ''; return; } $('cn').value = ''; scr('scrCreate'); pickClass(mkChr); $('cn').focus(); };
+$('sbAdd').onclick = () => { mkSlot = slotList.findIndex(c => !c); if (mkSlot < 0) { $('msg').textContent = (UI.msg && UI.msg(0, 1, 3)) || ''; return; } $('cn').value = ''; mkHair = mkCloth = -1; scr('scrCreate'); pickClass(mkChr); $('cn').focus(); };
 $('sbDel').onclick = () => {
   const c = slotList[selSlot]; if (!c) return;
   // 원작은 가입 때 넣은 생년월일을 받는다 (Message 0/0/51). 우리 계정에는 생년월일이 없어 비밀번호를 받는다 (0/0/10)
@@ -870,7 +906,10 @@ $('sbInfo').onclick = () => {
   })));
 };
 $('sbOut').onclick = () => { if (ws) { ws.onclose = null; ws.close(); } scr('scrTitle'); showDlg(null); $('msg').textContent = ''; };
-$('mkok').onclick = () => { const chr = mkChr, beginner = (document.querySelector('input[name=beginner]:checked') || {}).value === '1'; send({ t: 'newchar', slot: mkSlot, name: $('cn').value.trim(), chr, beginner }); };
+$('mkok').onclick = () => {
+  if (mkHair < 0 || mkCloth < 0) { $('msg').textContent = (UI.msg && UI.msg(0, 0, 0x56)) || ''; return; }   // 0/0/0x56 머리 색깔과 옷 색깔을 정해주십시오
+  const chr = mkChr, beginner = (document.querySelector('input[name=beginner]:checked') || {}).value === '1'; send({ t: 'newchar', slot: mkSlot, name: $('cn').value.trim(), chr, beginner, hair: mkHair, cloth: mkCloth });
+};
 $('mkno').onclick = () => scr('scrSelect');
 $('cn').addEventListener('keydown', e => { if (e.key === 'Enter') $('mkok').onclick(); });
 // 800×600 접속 화면을 창에 맞춰 키운다

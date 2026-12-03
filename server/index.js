@@ -13,7 +13,7 @@ const MIME = { '.wav': 'audio/wav', '.mid': 'audio/midi', '.html': 'text/html; c
 const server = http.createServer((req, res) => {
   let u = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   if (u === '/') u = '/index.html';
-  const base = u.startsWith('/assets/') || u === '/data/skills.json' ? ROOT : path.join(ROOT, 'public');   // 기술 정보는 클라이언트도 쓴다 (원작 클라이언트도 skill00.rmi 를 읽는다)
+  const base = u.startsWith('/assets/') || u === '/data/skills.json' || u === '/data/dye.json' ? ROOT : path.join(ROOT, 'public');   // 기술 정보는 클라이언트도 쓴다 (원작 클라이언트도 skill00.rmi 를 읽는다). 염색 색표도 클라이언트 것 (0x1009a6e0)
   const file = path.normalize(path.join(base, u));
   if (!file.startsWith(base + path.sep)) { res.writeHead(403).end(); return; }
   fs.readFile(file, (err, data) => {
@@ -47,7 +47,8 @@ wss.on('connection', ws => {
       if (!acct) return;
       if (m.t === 'newchar') {
         const r = A.newChar(acct, m.slot | 0, m.name); if (r.code !== undefined) { err(r.code); return; }
-        pending[A.db[acct].chars[r.slot]] = { chr: Number.isInteger(m.chr) && m.chr >= 0 && m.chr <= 8 ? m.chr : 1, beginner: !!m.beginner };
+        const col = v => Number.isInteger(v) && v >= 0 && v < 30 ? v : 255;
+        pending[A.db[acct].chars[r.slot]] = { chr: Number.isInteger(m.chr) && m.chr >= 0 && m.chr <= 8 ? m.chr : 1, beginner: !!m.beginner, hair: col(m.hair), cloth: col(m.cloth) };
         send({ t: 'chars', list: A.list(acct) }); return;
       }
       if (m.t === 'chpw') { const r = A.changePw(acct, m.old, m.pw); if (r.code !== undefined) { err(r.code, r.args); return; } send({ t: 'chpwok' }); return; }
@@ -57,7 +58,7 @@ wss.on('connection', ws => {
       if (game.isOnline(name)) { err(8); return; }
       if (game.gm.sanctioned(name)) { err(27); return; }   // 캐릭터 사용 제재 (CUserSanctionList, 0/1/27)
       const fresh = !A.oldSave(name), pd = pending[name] || { chr: 1, beginner: true };
-      player = game.join(name, send, A.db[acct].auth, fresh ? pd.chr : 1, fresh && pd.beginner); game.save(player);
+      player = game.join(name, send, A.db[acct].auth, fresh ? pd.chr : 1, fresh && pd.beginner, fresh && pd.hair !== undefined ? { hair: pd.hair, cloth: pd.cloth } : null); game.save(player);
       game.mail.login(player); game.army.sendBadge(player); game.sendQuickSkill(player); game.story.sendInfo(player, false); game.story.checkAndStart(player);
       console.log(`[입장] ${name} (#${player.id}) 계정 ${acct}, 접속자 ${game.online}명`);
       return;

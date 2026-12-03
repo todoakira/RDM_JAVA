@@ -2197,7 +2197,7 @@ class Game {
   // 새 캐릭터의 처음 상태. 원작 로그인 서버가 DB에 넣는 값 그대로다 (svIP.exe CIPClient::ProcessNewCharacterID 0x404a10, 4.5판도 같음):
   //   레벨 1, 네 능력치 10, 보너스 2, 체력 50, 마력 50, 기력 0, 돈 300, 붕어빵 5개와 주택가 1·2·3 지도, 직업별 기술 둘.
   //   시작 위치는 접속할 때 고른다: 초보존(맵 68의 6, 45) 또는 주택가2 병원(맵 22의 8, 14) (CIPClient::ProcessPacket 0x4016b6)
-  join(name, send, auth, chr = 1, beginner = false) {
+  join(name, send, auth, chr = 1, beginner = false, colors = null) {
     const p = { id: this.nextId++, name, auth, chr, dir: 2, goal: null, run: false, nextAt: 0, atkAt: 0, hitAt: 0, regenAt: 0, target: 0, pick: 0, talk: 0, sp: F.SP_MAX, steps: 0, spSent: 0, dead: false, exp: 0, inv: [], money: 0, send,
       level: CFG.startLevel, bonus: F.bonusTotal(CFG.startLevel), hp: 0, fame: 0, equip: new Array(EQUIP_SLOTS).fill(null), bank: { money: 0, items: [] },
       base: { str: F.BASE_STAT, spi: F.BASE_STAT, dex: F.BASE_STAT, pow: F.BASE_STAT } };
@@ -2212,6 +2212,8 @@ class Game {
       p.quick = Array.isArray(d.quick) ? d.quick : null;
       p.story = d.story >>> 0 || 0; p.qitems = Array.isArray(d.qitems) ? d.qitems : null; p.mails = Array.isArray(d.mails) ? d.mails : [];
     }
+    // 만들 때 고른 머리·옷 색 (tblGameID1 Color1·Color2, 원작 클라이언트 0x10014ede: 색표 0~29)
+    if (!d && colors) { p.hairColor = colors.hair; p.clothColor = colors.cloth; }
     if (!d) { p.money = NEW_CHAR.money; p.inv = NEW_CHAR.items.map(([k, i, n]) => ({ k, i, n })); p.skills = NEW_CHAR.skills[chr]; }
     else if (d.skills) p.skills = d.skills;
     this.recalc(p, true);

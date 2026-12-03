@@ -240,7 +240,9 @@
        고른 직업의 전신 (16,146) 220×387, 설명 (268,189)~(623,522) = Message 0/0/(52+직업), 이름 칸 (395,157)~(560,172), OK (500,540) Cancel (625,540) -->
   <div id="scrCreate" class="scr" style="background-image:url(assets/int/2.png);display:none">
     <input id="cn" class="fld" maxlength="14" autocomplete="off" style="left:395px;top:155px;width:165px;height:18px">
-    <div id="classes"></div><div id="ccBody" class="body" style="left:16px;top:146px"></div><div id="ccDesc"></div>
+    <div id="classes"></div><div id="ccBody" class="body" style="left:16px;top:146px"></div><div id="ccHair" class="body" style="left:16px;top:146px;background-color:transparent"></div><div id="ccCloth" class="body" style="left:16px;top:146px;background-color:transparent"></div><div id="ccDesc"></div>
+    <!-- 머리·옷 색 고르기 (0x10098f10 칸, 0x1000bb92·0x1000bbe3): (32,541)~(242,554), (32,560)~(242,573). 색표 30줄을 if-pa-in 7×13 에 칠해 7 간격, 고른 칸에 if-pa-li -->
+    <canvas id="pkHair" width="212" height="15" style="position:absolute;left:31px;top:540px;width:212px;height:15px;cursor:pointer"></canvas><canvas id="pkCloth" width="212" height="15" style="position:absolute;left:31px;top:559px;width:212px;height:15px;cursor:pointer"></canvas>
     <div id="startpos">시작 위치: <label><input type="radio" name="beginner" value="1" checked> 초보존</label> <label><input type="radio" name="beginner" value="0"> 주택가2 병원</label></div>
     <div class="okb" id="mkok" style="left:500px;top:540px"></div><div class="cab" id="mkno" style="left:625px;top:540px"></div>
   </div>
