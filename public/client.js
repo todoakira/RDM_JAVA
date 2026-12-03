@@ -385,7 +385,8 @@ let holdTimer = null, lastPtr = null;
 const send = m => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); };
 // 맵의 클릭 영역 (.rmm 머리, tools/map_rects.js). 누르면 그 이벤트 번호를 서버에 알린다 (게시판 1, 우체통 2 등)
 function rectAt(wx, wy) { return ((map && map.rects) || []).find(r => wx >= r[1] && wx < r[3] && wy >= r[2] && wy < r[4]) || null; }
-let moveLocked = false;   // 0x46f: 운영자가 맵 전체를 멈춤 (SetMoveMode)
+let moveLocked = false;
+const refuse = { trade: 0, recall: 0, revive: 0 };   // 교환요청·리콜·부활 거부 (10005f10 의 1·2·0x400)   // 0x46f: 운영자가 맵 전체를 멈춤 (SetMoveMode)
 function sendMove() {
   if (!lastPtr || moveLocked) return;
   const wx = lastPtr.x / zoom + camX, wy = lastPtr.y / zoom + camY;
@@ -441,11 +442,24 @@ addEventListener('keydown', e => {
       const ex = /^`ex(?:\s+(\S+))?$/i.exec(text);
       if (ex) {
         const who = ex[1];
-        if (!who) { ignoreAll = !ignoreAll; log(esc(ignoreAll ? UI.M0(161).replace('%s', 'All') : '귓속말 거부를 풀었습니다.'), 'sys'); }
+        if (!who) { ignoreAll = !ignoreAll; log(esc(UI.M0(ignoreAll ? 0xb2 : 0xb3)), 'sys'); }   // 0/0/0xb2·0xb3
         else if (who === myName()) log(esc(UI.M0(160)), 'sys');                                         // 0/0/160 자기 자신은 거부할 수 없다
-        else if (ignored.has(who)) { ignored.delete(who); log(esc(`${who} 의 귓속말 거부를 풀었습니다.`), 'sys'); }
+        else if (ignored.has(who)) { ignored.delete(who); log(esc(UI.M0(0xa2).replace('%s', who)), 'sys'); }   // 0/0/0xa2
         else { ignored.add(who); log(esc(UI.M0(161).replace('%s', who)), 'sys'); }                          // 0/0/161
         $('say').value = ''; $('say').blur(); $('chatbar').style.display = 'none'; e.preventDefault(); return;
+      }
+      // 사용자 '`' 명령 (원작 클라이언트 FUN_10076480 앞부분): 좌표, 교환요청·리콜·부활 거부/허용 (선택 값 +0x75dcc·+0x75dd0·+0x75df4, 처음은 모두 허용)
+      const uc = /^`(\S+)(?:\s+(\S+))?/.exec(text);
+      if (uc) {
+        const [, c0, a1 = ''] = uc, me = ents.get(myId);
+        const done = () => { $('say').value = ''; $('say').blur(); $('chatbar').style.display = 'none'; e.preventDefault(); };
+        if (['xy', 'XY', '좌표', '위치'].includes(c0) && me) { log(esc(UI.M0(0xa3).replace('%s', UI.msg(0, 6, map.id) || '').replace('%d', me.x).replace('%d', me.y)), 'sys'); done(); return; }   // 0/0/0xa3 (맵 이름은 6/1)
+        if (['gudsh', '형노'].includes(c0) && me) { log(esc(UI.M0(0x59).replace('%d', map.id).replace('%d', me.x).replace('%d', me.y)), 'sys'); done(); return; }       // 0/0/0x59 (맵 번호)
+        const key = { '교환요청': 'trade', asktrade: 'trade', '리콜': 'recall', recall: 'recall', '부활': 'revive', revive: 'revive' }[c0];
+        if (key) {
+          if (['거부', 'refused', 'off'].includes(a1)) refuse[key] = 1; else if (['허용', 'accepted', 'on'].includes(a1)) refuse[key] = 0;
+          done(); return;
+        }
       }
       if (/^`(대화|chatview|음악|music|효과음|sound)(\s|$)/i.test(text) && setupCommand(text)) { $('say').value = ''; $('say').blur(); $('chatbar').style.display = 'none'; e.preventDefault(); return; }
       const gm = /^@(.+)$/.exec(text);   // 그룹 대화: 글 앞에 '@' 또는 입력줄의 Group 단추 (원작 도움말 Message.ctf 1/1/41~42)
@@ -645,9 +659,9 @@ const handlers = {
   // 선택지 (GetUserResponseByCode)
   // 이동 기술 입력 창 (서버 0xff / 0x101 / 0x107 → 0/0/185 Gate, 186 Recall, 197 Teleport)
   mvask(m) { const code = { 20: 185, 23: 186, 48: 197 }[m.kind]; UI.msgBox(UI.M0(code), ['ok', 'cancel'], (y, v) => { if (y && v) send({ t: 'mvskill', kind: m.kind, text: v }); }, true); },
-  askrecall(m) { UI.msgBox(UI.M0(187).replace('%s', m.name), ['yes', 'no'], y => send({ t: 'recall', yes: y ? 1 : 0 })); },   // 0/0/187
+  askrecall(m) { if (refuse.recall) { send({ t: 'recall', yes: 0 }); return; } UI.msgBox(UI.M0(187).replace('%s', m.name), ['yes', 'no'], y => send({ t: 'recall', yes: y ? 1 : 0 })); },   // 0/0/187
   gate() {},
-  askrevive(m) { UI.msgBox(UI.M0(482).replace('%s', m.name), ['yes', 'no'], y => send({ t: 'revive', yes: y ? 1 : 0 })); },   // 0/0/482 (0x109/0x11)
+  askrevive(m) { if (refuse.revive) { send({ t: 'revive', yes: 0 }); log(esc(UI.M0(0x1e3).replace('%s', m.name)), 'sys'); return; } UI.msgBox(UI.M0(482).replace('%s', m.name), ['yes', 'no'], y => send({ t: 'revive', yes: y ? 1 : 0 })); },   // 0/0/482 (0x109/0x11)
   ask(m) { UI.ask(m.options, k => send({ t: 'evsel', ev: m.ev, k })); },
   cast(m) {
     // 시전자의 동작은 기술 칸 g (+0xc) 의 동작 번호다 (Main.dll 0x10023ce3 → SetAction 0x10032250). 몬스터는 기술 칸이 아니라 공격 동작
@@ -702,7 +716,7 @@ const handlers = {
   },
   group(m) { UI.group(m, myName()); },
   trade(m) { UI.trade(m); },
-  tradeask(m) { UI.msgBox(UI.M0(207).replace('%s', m.from), ['yes', 'no'], y => send({ t: 'tradeans', from: m.from, ok: y ? 1 : 0 })); },   // 0/0/207
+  tradeask(m) { if (refuse.trade) { send({ t: 'tradeans', from: m.from, ok: 0 }); return; } UI.msgBox(UI.M0(207).replace('%s', m.from), ['yes', 'no'], y => send({ t: 'tradeans', from: m.from, ok: y ? 1 : 0 })); },   // 0/0/207
   tradename() { UI.msgBox('', ['ok', 'cancel'], (y, v) => { if (y && v) send({ t: 'tradeask', name: v }); }, true); },
   ginvite(m) { UI.groupInvite(m.leader, y => send({ t: 'gjoin', leader: m.leader, ok: y ? 1 : 0 })); },
 };
