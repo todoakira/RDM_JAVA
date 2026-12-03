@@ -68,6 +68,48 @@ function dyed(s, no, f, fi, hair, cloth) {
   if (s.dyed.size > 600) s.dyed.clear();
   s.dyed.set(key, cv); return cv;
 }
+// ---------- 겹 그림 (tools/layers.js, ExStage CxFXPaint::Draw_CZV 0x10016b00) ----------
+const layerSets = new Map();
+function layerSet(no) {
+  let s = layerSets.get(no);
+  if (!s) { s = { def: null, pages: [], bad: false }; layerSets.set(no, s); fetch(`assets/chr/${no}L.json`).then(r => r.ok ? r.json() : null).then(d => { if (d) s.def = d; else s.bad = true; }).catch(() => { s.bad = true; }); }
+  return s;
+}
+function layerPage(s, no, pg) {
+  let e = s.pages[pg];
+  if (!e) { e = s.pages[pg] = { img: new Image(), ok: false }; e.img.onload = () => { e.ok = true; }; e.img.src = `assets/chr/${no}_L${pg}.png`; }
+  return e.ok ? e.img : null;
+}
+// 염색 (Dfx 0x80, ExStage 번호 0xb): 점의 파랑 5비트로 색표 32칸에서 고른다. 그림·색표마다 한 번 만들어 둔다
+const dyeCache = new Map();
+function dyeImg(img, r, row) {
+  const k = r.join(',') + '/' + row; let cv = dyeCache.get(k); if (cv) return cv;
+  cv = document.createElement('canvas'); cv.width = r[3]; cv.height = r[4];
+  const g = cv.getContext('2d'); g.drawImage(img, r[1], r[2], r[3], r[4], 0, 0, r[3], r[4]);
+  const a = g.getImageData(0, 0, r[3], r[4]), d = a.data, P = DYE[row];
+  for (let i = 0; i < d.length; i += 4) if (d[i + 3]) { const q = P[d[i + 2] >> 3]; d[i] = q[0]; d[i + 1] = q[1]; d[i + 2] = q[2]; }
+  g.putImageData(a, 0, 0); if (dyeCache.size > 3000) dyeCache.clear(); dyeCache.set(k, cv); return cv;
+}
+// 캐릭터 한 항목(ent)을 겹마다 그린다. 그림 순번 표 [{0x80, 무기 순번}, {모두, 0}], 효과 표 [{0x20·0x620, 효과}, {0x200, 0xb, 머리 색표}, {0x400, 0xb, 옷 색표}, {모두, 0xff}]
+//   (Main.dll 캐릭터 만들기 0x1002fe10: +4·+8 순번 표, +0xc·+0x10 효과 표, 0x10031730: 색표는 정보 +0x24·+0x25, 30 이상이면 0xfe = 그리지 않음)
+function drawLayers(s, e, ent, x0, y0) {
+  const D = s.def, ls = D.ents[ent]; if (!ls) return;
+  const player = !e.mob && !e.npc && !e.obj, cf = charFx(e), m0 = cf && cf !== 2 ? 0x620 : 0x20, f0 = cf || 0xff;
+  const hair = player ? (e.hair ?? 255) : 0, cloth = player ? (e.cloth ?? 255) : 0;
+  for (const [rt, z, dx, dy, ids] of ls) {
+    const id = ids.length > 1 ? ids[(rt & 0x80) ? (e.wi || 0) : 0] : ids[0]; if (id === undefined || id < 0) continue;
+    let fx, par = 0;
+    if (rt & m0) fx = f0; else if (rt & 0x200) { fx = hair < 30 ? 0xb : 0xfe; par = hair; } else if (rt & 0x400) { fx = cloth < 30 ? 0xb : 0xfe; par = cloth; } else fx = 0xff;
+    if (fx === 0xff) fx = z;
+    if (fx === 0xfe) continue;
+    const r = D.imgs[id]; if (!r) continue;
+    const img = layerPage(s, e.chr, r[0]); if (!img) continue;
+    const X = x0 + dx + r[5], Y = y0 + dy + r[6];
+    if (fx === 0xb) { if (DYE) ctx.drawImage(dyeImg(img, r, par), X, Y); continue; }
+    if (fx && DFX[fx]) dfxDraw(fx, img, r[1], r[2], r[3], r[4], X, Y);
+    else ctx.drawImage(img, r[1], r[2], r[3], r[4], X, Y, r[3], r[4]);
+  }
+}
 function chrPage(s, no, pg) {
   let e = s.pages[pg];
   if (!e) { e = s.pages[pg] = { img: new Image(), ok: false }; e.img.onload = () => { e.ok = true; }; e.img.src = `assets/chr/${no}_${pg}.png`; }
@@ -244,21 +286,24 @@ function updateEnt(e, now) {
 const onScreen = e => e.px > camX - 50 && e.px < camX + cv.width / zoom + 50 && e.py > camY - 50 && e.py < camY + cv.height / zoom + 150;
 function drawEnt(e, now) {
   const s = chrSet(e.chr); if (!s) return;
+  const Ls = layerSet(e.chr), S = Ls.def ? Ls : s;          // 겹 그림이 있으면 그 동작표(항목 번호)를 쓴다
   let seq = null, i = 0;
-  if (e.deadAt) { seq = seqOf(s, ACT.die, e.dir); if (seq) { i = Math.min(seq.length - 1, Math.floor((now - e.deadAt) / ANIM_MS)); if (e.deadAt > 0 && onScreen(e)) Sound.frameSound(s.def, ACT.die, i, e, 'snd' + e.deadAt); } }
+  if (e.deadAt) { seq = seqOf(S, ACT.die, e.dir); if (seq) { i = Math.min(seq.length - 1, Math.floor((now - e.deadAt) / ANIM_MS)); if (e.deadAt > 0 && onScreen(e)) Sound.frameSound(s.def, ACT.die, i, e, 'snd' + e.deadAt); } }
   else if (e.act) {
-    let a = typeof e.act === 'number' ? e.act : actNo(e, s, e.act);          // 숫자면 기술의 동작 번호 (기술 칸 g, SetAction 0x10032250)
-    seq = seqOf(s, a, e.dir); if (!seq && (e.act === 'attack2' || typeof e.act === 'number')) { a = actNo(e, s, 'attack2'); seq = seqOf(s, a, e.dir); if (!seq) { a = actNo(e, s, 'attack'); seq = seqOf(s, a, e.dir); } }
+    let a = typeof e.act === 'number' ? e.act : actNo(e, S, e.act);          // 숫자면 기술의 동작 번호 (기술 칸 g, SetAction 0x10032250)
+    seq = seqOf(S, a, e.dir); if (!seq && (e.act === 'attack2' || typeof e.act === 'number')) { a = actNo(e, S, 'attack2'); seq = seqOf(S, a, e.dir); if (!seq) { a = actNo(e, S, 'attack'); seq = seqOf(S, a, e.dir); } }
     i = animIdx(e, Math.floor((now - e.actAt) / ANIM_MS), e.act === 'attack' || e.act === 'attack2');
     if (!seq || i >= seq.length) { e.act = ''; seq = null; }
     else if (onScreen(e)) Sound.frameSound(s.def, a, i, e, 'snd' + e.actAt);   // 동작 소리 (ExStage SOUND_SET)
   }
   if (!seq) {
-    seq = (e.moving ? (e.run && seqOf(s, actNo(e, s, 'run'), e.dir)) || seqOf(s, actNo(e, s, 'walk'), e.dir) : null) || seqOf(s, actNo(e, s, 'stand'), e.dir) || seqOf(s, actNo(e, s, 'walk'), e.dir);
+    seq = (e.moving ? (e.run && seqOf(S, actNo(e, S, 'run'), e.dir)) || seqOf(S, actNo(e, S, 'walk'), e.dir) : null) || seqOf(S, actNo(e, S, 'stand'), e.dir) || seqOf(S, actNo(e, S, 'walk'), e.dir);
     if (!seq) return;
     i = animIdx(e, Math.floor(now / ANIM_MS), false) % seq.length;
   }
-  const fi = seq[Math.max(0, Math.min(i, seq.length - 1))], f = s.def.frames[fi]; if (!f) return;
+  const fi = seq[Math.max(0, Math.min(i, seq.length - 1))];
+  if (Ls.def) { if (e.deadAt && e.mob) ctx.globalAlpha = Math.max(0, Math.min(1, (e.deadAt + 4000 - now) / 800)); drawLayers(Ls, e, fi, Math.round(e.px), Math.round(e.py)); ctx.globalAlpha = 1; return; }
+  const f = s.def.frames[fi]; if (!f) return;
   const img = chrPage(s, e.chr, f[0]); if (!img) return;
   if (e.deadAt && e.mob) ctx.globalAlpha = Math.max(0, Math.min(1, (e.deadAt + 4000 - now) / 800));
   const dc = f[3] && !e.mob && !e.npc && !e.obj ? dyed(s, e.chr, f, fi, e.hair ?? 30, e.cloth ?? 30) : null;
@@ -848,7 +893,7 @@ const handlers = {
     else if (m.tid) { const d = ents.get(m.tid); if (d) addBullet(no, a, d); }                       // 약화 등 대상 기술
     else if (a) addBullet(no, a, a);                                                                 // 자기 기술: 대상이 시전자 자신. 기다린 뒤 바로 맞음 (15점 위 < 20)
   },
-  st(m) { const e = ents.get(m.id); if (e) { if (m.wc !== undefined) e.wc = m.wc; setSt(e, m.fx); } },
+  st(m) { const e = ents.get(m.id); if (e) { if (m.wc !== undefined) e.wc = m.wc; if (m.wi !== undefined) e.wi = m.wi; setSt(e, m.fx); } },
   fx(m) { UI.fx(m.fx); myFxEnd = {}; for (const [n, s] of m.fx || []) myFxEnd[n] = performance.now() + s * 1000; },
   look(m) { const e = ents.get(m.id); if (e) { e.hair = m.hair; e.cloth = m.cloth; } },
   // 물체 (CObjectServer): 꽃·나무 따위. 맞히거나 고를 수 없다

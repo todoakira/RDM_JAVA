@@ -1946,7 +1946,7 @@ class World {
     for (const g of [...this.gates.values()]) if (now >= g.until) { this.gates.delete(g.id); this.broadcast({ t: 'gate', id: g.id, on: 0 }); }
     // 상태 비트 (CIS +0x1a~, 효과 e = 비트 e)가 바뀌면 둘레에 알린다 (SendRectSetCIS 0x463f50). 클라이언트는 머리 위 상태 그림을 고친다 (Main.dll 0x1003b520)
     for (const o of [...this.players.values(), ...this.mobs.values()]) {
-      const s = stBits(o, now), wc = wcOf(o), key = s + '|' + wc; if (key !== (o.stKey || '')) { o.stKey = key; this.near(o, { t: 'st', id: o.id, fx: s ? s.split(',').map(Number) : [], wc }); }
+      const s = stBits(o, now), [wc, wi] = wpOf(o), key = s + '|' + wc + '|' + wi; if (key !== (o.stKey || '')) { o.stKey = key; this.near(o, { t: 'st', id: o.id, fx: s ? s.split(',').map(Number) : [], wc, wi }); }
     }
     this.game.ship.tick(this, now);                                     // 우주선 퀘스트 주기 (맵 87~92)
     if (now >= this.objCheckAt) {                                       // 물체: 60초마다 30분 지난 것을 없앤다 (CObjectServer::OnTimer 0x4839f0, IsValidObject 0x483a30)
@@ -2068,21 +2068,26 @@ const fameTier = f => f > 0 ? Math.min(5, Math.trunc((f - 1) / 200) + 1) : f < 0
 //   이노큘레이터 이동 속도는 +0x4028 & 0x10 = 효과 36 비트
 const stBits = (o, now = Date.now()) => { const a = []; for (const k in o.fx || {}) if (o.fx[k] > now && +k < 80) a.push(+k); if (o.pkState === 2 && !a.includes(37)) a.push(37); if (INOC.on(o, 0) && !a.includes(36)) a.push(36); return a.sort((x, y) => x - y).join(','); };
 // 무기 갈래 (Main.dll 0x10031730 → 0x10032a80, 정보 +0x14 = 무기 번호): 1 칼, 2 총, 3 활, 4 창, 5 지팡이, 6 수류탄, 7 런처
-function weaponClass(i) {
-  const r = (a, b) => i > a && i < b;
-  if (!(i > 0)) return 0;
-  if (r(0, 0x21) || r(0x60, 100) || r(0x74, 0x7c) || r(199, 0xca) || r(0x95, 0x9b)) return 1;
-  if (r(0x20, 0x33) || r(0x7c, 0x88) || r(0xe5, 0xe8) || r(0xb3, 0xb9)) return 3;
-  if (r(0x33, 0x40) || r(0x88, 0x8b) || r(0xef, 0xf2) || r(0xbd, 0xc3)) return 2;
-  if (i > 0x3f && i <= 0x44) return 6;
-  if (i > 0x44 && i < 0x49) return 7;
-  if (r(0x48, 0x51) || r(0x67, 0x74) || r(0xd1, 0xd4) || r(0x9f, 0xa5)) return 5;
-  if (r(0x50, 0x60) || r(0x8b, 0x90) || r(0xdb, 0xde) || r(0xa9, 0xaf)) return 4;
-  if (r(0x90, 0x93)) return 7;
-  return 0;
+// 반환 [갈래, 갈래 안 순번]. 순번은 무기 겹(속성 0x80)에서 고를 그림이다 (그림 순번 표의 첫 줄, +0x10c)
+const WPN = [[0, 0x21, 1, 1], [0x60, 100, 1, 0x41], [0x74, 0x7c, 1, 0x52], [0x20, 0x33, 3, 0x21], [0x7c, 0x88, 3, 0x6b], [0x33, 0x40, 2, 0x34], [0x88, 0x8b, 2, 0x7d],
+  [0x3f, 0x45, 6, 0x40], [0x44, 0x49, 7, 0x40], [0x48, 0x51, 5, 0x49], [0x67, 0x74, 5, 0x60], [0x50, 0x60, 4, 0x51], [0x8b, 0x90, 4, 0x7d], [199, 0xca, 1, 0x9d],
+  [0xd1, 0xd4, 5, 0xbc], [0xdb, 0xde, 4, 199], [0xe5, 0xe8, 3, 200], [0xef, 0xf2, 2, 0xe1], [0x95, 0x9b, 1, 100], [0x9f, 0xa5, 5, 0x84], [0xa9, 0xaf, 4, 0x8f],
+  [0xb3, 0xb9, 3, 0x8f], [0xbd, 0xc3, 2, 0xa8], [0x90, 0x93, 7, 0x88]];
+// 음수(분류 6 아이템, 정보 +0x14 = −번호, MakeCIS 0x428fc0): −v 가 0x50~0x54 · 0x6e~0x72 · 0x82~0x86 · 0x96~0x9a · 0xaa~0xae · 0xbe~0xc2 이면
+//   묶음 안 자리(0~4)가 갈래 1·5·4·3·2, 순번 = 자리마다 정한 값 − v (0x10031b20~0x10031c96)
+const NEG = { 0x50: [-0x26, -0x3d, -0x3f, -0x36, -0x46], 0x6e: [-0x41, -0x5a, -0x5c, -0x51, -0x61] };
+function weaponOf(v) {
+  if (v > 0) { for (const [a, b, c, base] of WPN) if (v > a && v < b) return [c, v - base]; return [0, 0]; }
+  if (!(v < 0)) return [0, 0];
+  const n = -v, CLS = [1, 5, 4, 3, 2];
+  for (const g of [0x50, 0x6e]) if (n >= g && n <= g + 4) return [CLS[n - g], NEG[g][n - g] - v];
+  const G = [0x82, 0x96, 0xaa, 0xbe], OFF = [-0x41, -0x58, -0x5a, -0x51, -0x61];
+  for (let k = 0; k < 4; k++) if (n >= G[k] && n <= G[k] + 4) return [CLS[n - G[k]], (k + 1) * -0x13 + OFF[n - G[k]] - v];
+  return [0, 0];
 }
-const wcOf = o => o.mob ? 0 : weaponClass(o.equip && o.equip[7] && o.equip[7].i);
-const pubP = p => ({ st: stBits(p), wc: wcOf(p),  id: p.id, name: p.name, chr: p.chr, x: p.x, y: p.y, z: p.z, dir: p.dir, hp: p.hp, maxHp: p.maxHp, level: p.level, dead: p.dead ? 1 : 0, ft: fameTier(p.fame || 0), hair: p.hairColor ?? 255, cloth: p.clothColor ?? 255 });
+const weaponClass = i => weaponOf(i)[0];
+const wpOf = o => o.mob ? [0, 0] : weaponOf(o.equip && o.equip[7] ? (o.equip[7].k === 6 ? -o.equip[7].i : o.equip[7].i) : 0), wcOf = o => wpOf(o)[0];
+const pubP = p => ({ st: stBits(p), wc: wpOf(p)[0], wi: wpOf(p)[1],  id: p.id, name: p.name, chr: p.chr, x: p.x, y: p.y, z: p.z, dir: p.dir, hp: p.hp, maxHp: p.maxHp, level: p.level, dead: p.dead ? 1 : 0, ft: fameTier(p.fame || 0), hair: p.hairColor ?? 255, cloth: p.clothColor ?? 255 });
 const pubM = m => ({ st: stBits(m), id: m.id, mob: 1, name: m.name, chr: m.chr, x: m.x, y: m.y, z: m.z, dir: m.dir, hp: m.hp, maxHp: m.maxHp });
 
 // 시그너스 맵 (93~108, 137~176): 상점·은행은 돈 대신 Tau(시그너스 돈, 아이템 5/2, DB 칸 SigMoney)를 쓰고 은행도 따로다
