@@ -52,7 +52,7 @@ const UI = (() => {
       const slot = (invTop + r) * 4 + c, it = inv.items[slot], e = cell(it, 18 + c * 40, 18 + r * 40, slot === invSel);
       if (it) { e.onclick = () => { invSel = slot; drawInvWin(); if (shop && shopMode === 'sell') { shopSel = slot; drawShop(); } }; e.ondblclick = ev => { if (post.writing()) post.attach(slot, it); else if (trade) send({ t: 'tradeadd', where: 'inv', slot, n: it.n }); else if (bank) send({ t: 'bankput', slot, n: ev.shiftKey ? it.n : 1 }); else if (shop) send({ t: 'sell', slot, n: 1 }); else send({ t: 'use', slot }); };
         e.oncontextmenu = ev => { ev.preventDefault(); if (!bank && !shop) send({ t: 'qput', slot }); };
-        e.onpointerdown = ev => { if (ev.button === 0 && !trade && !bank && !shop && !exch) dragStart(ev, slot, it); }; }   // 오른쪽 클릭: 빠른 창으로 (1/1/119~122)
+        e.onpointerdown = ev => { if (ev.button === 0 && !trade && !bank && !shop) dragStart(ev, slot, it); }; }   // 오른쪽 클릭: 빠른 창으로 (1/1/119~122)
       box.appendChild(e);
     }
     arrow(box, 175, 12, () => { invTop--; drawInvWin(); }); arrow(box, 175, 118, () => { invTop++; drawInvWin(); });
@@ -138,14 +138,13 @@ const UI = (() => {
       : `${shopMode === 'buy' ? '살 물건을 고르세요.' : list.length ? '팔 물건을 고르세요.' : '이 상점이 사 주는 물건이 없습니다.'}\n가진 돈 ${inv.money.toLocaleString()} `;
   }
   const deal = (key, n) => send(shopMode === 'buy' ? { t: 'buy', idx: key, n } : { t: 'sell', slot: key, n });
-  el('sbBuy').onclick = () => { if (exch) return exchTab('buy'); if (shopMode === 'buy' && shopSel >= 0) deal(shopSel, 1); else { shopMode = 'buy'; shopSel = -1; shopTop = 0; drawShop(); } };
-  el('sbSell').onclick = () => { if (exch) return exchTab('sell'); if (shopMode === 'sell' && shopSel >= 0) deal(shopSel, 1); else { shopMode = 'sell'; shopSel = -1; shopTop = 0; drawShop(); } };
+  el('sbBuy').onclick = () => { if (exch) { const it = exch.items.find(q => q.id === exSel); if (it) exchBuyAsk(it); return; } if (shopMode === 'buy' && shopSel >= 0) deal(shopSel, 1); else { shopMode = 'buy'; shopSel = -1; shopTop = 0; drawShop(); } };
+  el('sbSell').onclick = () => { if (exch) return openXs(); if (shopMode === 'sell' && shopSel >= 0) deal(shopSel, 1); else { shopMode = 'sell'; shopSel = -1; shopTop = 0; drawShop(); } };
   el('sbCancel').onclick = () => { if (exch) closeExch(true); else closeShop(true); };
 
   // 거래소: 상점과 같은 창(여섯 칸 × 네 줄)을 쓴다. Buy = 올라온 물건, Sell = 내 소지품에서 골라 올리기
   //  목록은 서버가 최근 것부터 스물네 건씩 준다 (0x3b9). 끝까지 내려 더 내리면 마지막 건보다 앞선 것을 더 받는다 (FUN_1007c012, 1200 건까지)
   let exch = null, exMode = 'buy', exTop = 0, exSel = -1, exAsked = 0;
-  function exchTab(m) { exMode = m; exSel = -1; exTop = 0; if (m === 'buy') exchReload(); else drawExch(); }
   function exchReload() { exch.items = []; exAsked = 0; send({ t: 'exchlist', from: 0 }); drawExch(); }
   function exchMore() {
     const last = exch.items[exch.items.length - 1]; if (!last || exch.items.length >= 1200 || exAsked === last.id) return;
@@ -170,7 +169,7 @@ const UI = (() => {
       const it = list[(exTop + r) * 6 + c]; if (!it) continue;
       const e = cell(it, 23 + c * 40, 40 + r * 40, it.key === exSel); if (it.key === exSel) cur = it;
       e.onclick = () => { exSel = it.key; drawExch(); };
-      e.ondblclick = () => { if (exMode === 'buy') exchBuyAsk(it); else openXs(it); };
+      e.ondblclick = () => exchBuyAsk(it);
       box.appendChild(e);
     }
     arrow(box, 270, 38, () => { exTop--; drawExch(); });
@@ -195,22 +194,40 @@ const UI = (() => {
     topMenu(305, 76, [[3, 21, 'buy'], [21, 38, 'sell'], [38, 56, 'repay'], [56, 73, 'cancel']], k => {
       if (k === 'cancel') { closeExch(true); return; }
       if (k === 'repay') { send({ t: 'exchrepay' }); return; }      // 정산은 창을 열지 않는다 (0x1007ee30)
-      exMode = k; exSel = -1; exTop = 0; if (k === 'buy') exchReload(); showExch();
+      if (k === 'sell') { openXs(); return; }
+      exMode = 'buy'; exSel = -1; exTop = 0; exchReload(); showExch();
     });
   }
-  // 교환소에 올리기 (ExchangeSell 창): 물건 이름·그림, Buyer, Price, OK·Cancel. Buyer 칸은 살 사람 이름 지정: 비어 있지 않으면 그 이름(대소문자 무시)만 살 수 있고 아니면 0x61 (svMapServer ProcessExchangeBuyItem 0x40f6a0, 이름은 꾸러미 0xc 뒤 최대 16바이트 0x40f320)
+  // 교환소에 올리기 (iw-bu-ba 창 0xbccd4, FUN_1007d5b0): 위 글줄은 도움말 (0xad, 마우스가 칸 위면 0xae·0xaf·0xb0), 아이템 칸, 살 사람, 낱개 가격, OK·Cancel
+  //  Sell 을 누르면 이 창이 바로 열린다 (0x1007ee00 → 0x1007dc00). 소지품에서 아이템을 끌어 칸에 놓으면 몇 개 팔지 묻는다 (0/0/39, 입력 창 0x30, 1 ~ 가진 수가 아니면 0/0/42)
+  //  OK (FUN_1007dda0): 아이템이 없으면 0xa6, 가격이 비면 0xa7, 살 사람이 자기면 0xbf, 가격이 1 ~ 40억이 아니면 0xa8. 살 사람이 비면 누구나 살 수 있다 (0x61)
   let xsItem = null;
-  function openXs(it) {
-    xsItem = it; el('xsname').textContent = it.name + (it.n > 1 ? ' × ' + it.n : '');
-    el('xsicon').innerHTML = ''; const c = cell(it, 0, 0); el('xsicon').appendChild(c);
-    el('xsbuyer').value = ''; el('xsprice').value = ''; el('winXs').style.display = 'block'; el('xsprice').focus();
+  const xsHelp = k => { el('xsname').innerHTML = esc(M0(k)).replace(/\\n|\n/g, '<br>'); };
+  function openXs() {
+    xsItem = null; el('xsicon').innerHTML = ''; xsHelp(0xad);
+    el('xsbuyer').value = ''; el('xsprice').value = ''; el('winXs').style.display = 'block'; el('xsbuyer').focus();
+    if (el('winInv').style.display !== 'block') toggle('winInv');
   }
-  el('xscancel').onclick = () => { el('winXs').style.display = 'none'; xsItem = null; };
+  function closeXs() { el('winXs').style.display = 'none'; xsItem = null; el('xsicon').innerHTML = ''; }
+  function xsPut(slot, it) {
+    if (typeof slot !== 'number' || !it) return;
+    msgBox(M0(0x27).replace('%s', it.name || ''), ['ok', 'cancel'], (y, v) => {
+      if (!y) return; const n = Math.floor(Number(v));
+      if (!(n >= 1 && n <= (it.n || 1))) { msgBox(M0(0x2a), ['ok']); return; }
+      xsItem = { key: slot, it, n }; el('xsicon').innerHTML = ''; el('xsicon').appendChild(cell({ ...it, n }, 0, 0));
+    }, true); el('msgin').value = String(it.n || 1); el('msgin').select();
+  }
+  window.xsDrop = (under, d) => { if (el('winXs').style.display !== 'block' || !el('winXs').contains(under)) return false; xsPut(d.slot, d.it); return true; };
+  el('xsicon').onmouseenter = () => xsHelp(0xae); el('xsbuyer').onmouseenter = () => xsHelp(0xaf); el('xsprice').onmouseenter = () => xsHelp(0xb0);
+  for (const k of ['xsicon', 'xsbuyer', 'xsprice']) el(k).onmouseleave = () => xsHelp(0xad);
+  el('xscancel').onclick = closeXs;
   el('xsok').onclick = () => {
-    const it = xsItem; if (!it) return; const price = Math.floor(Number(el('xsprice').value));
-    if (!(price >= 1)) { msgBox(M0(168), ['ok']); return; }
-    const buyer = el('xsbuyer').value.trim().slice(0, 16), go = n => { send({ t: 'exchsell', slot: it.key, n, price, buyer }); el('winXs').style.display = 'none'; xsItem = null; };
-    if (it.n > 1) ask(M0(170), it.n, go); else go(1);
+    const err = k => msgBox(M0(k), ['ok']);
+    if (!xsItem) return err(0xa6);
+    const ps = el('xsprice').value.trim(); if (!ps) return err(0xa7);
+    const buyer = el('xsbuyer').value.trim().slice(0, 16); if (buyer && buyer === myName()) return err(0xbf);
+    const price = Math.floor(Number(ps)); if (!(price > 0 && price <= 4000000000)) return err(0xa8);
+    send({ t: 'exchsell', slot: xsItem.key, n: xsItem.n, price, buyer }); closeXs();
   };
   function exchList(m) {
     if (!exch || m.id !== exch.id) return;
@@ -254,6 +271,7 @@ const UI = (() => {
       if (!drag) return; const d = drag; drag = null; d.g.remove();
       const under = document.elementFromPoint(e.clientX, e.clientY);
       if (under && window.safeDrop && window.safeDrop(under, d)) return;
+      if (under && window.xsDrop && window.xsDrop(under, d)) return;
       if (under && growth && el('grslot').contains(under) && typeof d.slot === 'number') { growth.slot = d.slot; growth.it = d.it; drawGrowth(); send({ t: 'growthput', slot: d.slot }); return; }   // 성장 창 칸에 놓기 → 0x4be
       if (!under || under.id !== 'cv' || !window.dropTarget) return;
       const at = window.dropTarget(e.clientX, e.clientY); if (!at) return;
