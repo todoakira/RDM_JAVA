@@ -2194,6 +2194,10 @@ class Game {
     if (p.fx) {
       const w = p.equip[7], drop = [];
       if (!SK.isSpin(w)) drop.push(49);
+      // 3944: 효과 73 은 무기 갈래(+0x57) 1 (권총), 효과 74 는 0x45 (런처) 일 때만 남는다. 무기가 없어도 풀린다 (rm3944 NewSkillWeapReqFix 0x10003940, 0x4379c6)
+      const wi = w && this.itemInfo(w.k, w.i), wt = wi ? wi.wt : -1;
+      if (wt !== 1) drop.push(73);
+      if (wt !== 0x45) drop.push(74);
       if (!SK.isGun(w)) drop.push(2, 22);
       if (!SK.isGunOnly(w)) drop.push(10, 11, 34, 50);
       let ch = false; for (const e of drop) if (p.fx[e]) { delete p.fx[e]; ch = true; }

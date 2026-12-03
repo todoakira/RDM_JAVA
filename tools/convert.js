@@ -301,10 +301,10 @@ function convertServer(mapInfo) {
         // 수치 순서 (CMapServerClient::CheckEquipment 0x43439b, InitializeEquipmentEffect 0x436b8c, InitializeRemainWeight 0x435135 에서 확인):
         //   0 체력 회복, 1 마력 회복, 2 공격, 3 방어, 4~7 근력·정신력·민첩성·기골 증가,
         //   8 요구 레벨, 9~12 요구 근력·정신력·민첩성·기골, 13 요구 명성
-        //   56 착용 가능 직업(비트), 58 무게, 62 착용 부위, 66 특수 계산 종류, 67 무기 사거리, 70 가격
+        //   56 착용 가능 직업(비트), 58 무게, 62 착용 부위, 66 특수 계산 종류, 67 무기 사거리, 69 무기 갈래(+0x57: 1 권총, 0x45 런처 …), 70 가격
         // 착용 부위: 0 모자, 1 목걸이, 2 상의, 3 하의, 4 신발, 5 방패, 6 장갑, 7 무기, 8 벨트, 300 반지, 14 착용 불가
-        const cls = b.readUInt16LE(p + 56), weight = b.readInt16LE(p + 58), type = b.readInt32LE(p + 62), grade = b[p + 66], range = b[p + 67], price = b.readInt32LE(p + 70); p += 74;
-        list.push(kind ? { name, desc, icon, hp: v[0], mp: v[1], atk: v[2], def: v[3], v: v.slice(4, 8), req: v[8], reqStat: v.slice(9, 13), fame: v[13], cls, weight, type, grade, range, price } : null);
+        const cls = b.readUInt16LE(p + 56), weight = b.readInt16LE(p + 58), type = b.readInt32LE(p + 62), grade = b[p + 66], range = b[p + 67], wt = b[p + 69], price = b.readInt32LE(p + 70); p += 74;
+        list.push(kind ? { name, desc, icon, hp: v[0], mp: v[1], atk: v[2], def: v[3], v: v.slice(4, 8), req: v[8], reqStat: v.slice(9, 13), fame: v[13], cls, weight, type, grade, range, wt, price } : null);
         if (kind) nItem++;
       }
     } catch (e) { console.warn(`아이템 정보 ${k}: 끝까지 읽지 못함`); }
