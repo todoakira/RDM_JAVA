@@ -16,7 +16,7 @@ const ground = new Map();      // 바닥에 떨어진 아이템
 const icoSets = new Map();     // 아이템 아이콘 묶음 (분류 -> {def, img})
 let myPk = 0;
 const ignored = new Set(); let ignoreAll = false;   // 귓속말 거부 목록 (클라이언트가 가진다)
-let objBuckets = null, marker = null, redrawTiles = false, hoverId = 0, hoverItem = 0, targetId = 0, mouse = null, inv = { money: 0, items: [] };
+let objBuckets = null, marker = null, redrawTiles = false, hoverId = 0, nameId = 0, hoverItem = 0, targetId = 0, mouse = null, inv = { money: 0, items: [] };
 
 // ---------- 자료 불러오기 ----------
 function image(kind, id) {
@@ -248,19 +248,32 @@ function drawBalloon(lines, color, ax, ay) {
   ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
 }
 function outlined(text, x, y, color) { ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText(text, x, y); ctx.fillStyle = color; ctx.fillText(text, x, y); }
+// 머리 위 이름표 (Main.dll 0x1002e780 만들기, 0x1002eaf0 글 쓰기, 0x1002e970·0x1002ea40 그리기, 0x10030990 머리 점)
+//  - 머리 점 = 발 − (그림 높이 + 10). 이름표는 그 점 + (−바이트 수×7÷2, −5), 글꼴 굴림체 12 (0/0/0x1b8~0x1bb), 줄 높이 16.
+//  - 이름은 마우스를 올린 캐릭터만 (rm3944cl NewMindseyeEffect: 내가 효과 61 이면 모두). 색은 CIS +0x26 (명성 단계), 그 밖은 흰색.
+//  - 글 모드 3 (ExStage CxDDSurface::TextOutA): 글을 (1,1) 에 쓰고, 같은 글을 Dfx 효과 0xe 로 (0,0) 에 덧그린다.
+//  - 체력 막대: 맞은 뒤 30 번 그릴 동안 (+0xe0, 0x10030a37) 이름표의 16 줄 아래에 redbar·blackbar(30×4) 를 (바이트 수×7÷2 − 14, 0 미만이면 0) 에. 붉은 폭 = 30×체력% ÷ 100 (0x1002eb70).
+const byteLen = s => [...String(s || '')].reduce((n, ch) => n + (ch.charCodeAt(0) > 0x7f ? 2 : 1), 0);
+const hpPct = (hp, mx) => hp >= mx ? 100 : hp <= 20000000 ? Math.min(100, Math.floor(hp * 100 / mx)) : Math.min(100, Math.floor(hp / Math.floor(mx / 100)));   // 서버 0x45b6xx
 function drawLabels(e, now) {
-  if (e.deadAt && e.mob) return;
-  const x = Math.round(e.px), y = Math.round(e.py) - 92; ctx.textAlign = 'center';
-  const focus = e.id === hoverId || e.id === targetId;
-  if (!e.mob || focus) {
-    ctx.font = `bold 12px ${FONT}`;
-    outlined(e.name, x, y, e.mob ? '#ff9a8a' : e.npc ? '#9fe89f' : FAME_COLOR[e.ft] || '#fff');
+  const s = chrSet(e.chr), sz = s && s.def.size; if (!sz) return;
+  const hx = Math.round(e.px), hy = Math.round(e.py) - Math.abs(sz[1]) - 10;
+  const half = Math.trunc(byteLen(e.name) * 7 / 2), lx = hx - half, ly = hy - 5;
+  const me = ents.get(myId), mind = me && me.stSet && me.stSet.has(61);
+  if (e.id === nameId || mind) {
+    ctx.font = `12px GulimChe, 굴림체, monospace`; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    const col = e.mob || e.npc ? '#fff' : FAME_COLOR[e.ft] || '#fff';
+    ctx.fillStyle = col; ctx.fillText(e.name, lx + 1, ly + 1);
+    ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillText(e.name, lx, ly);       // Dfx 효과 0xe 의 색 셈은 Dfx_p5s.dll 을 더 풀어야 한다 (지금은 반투명 검정)
+    ctx.textBaseline = 'alphabetic';
   }
-  if (!e.npc && !e.obj && e.hp < e.maxHp && !e.deadAt && (e.mob ? now - e.shownAt < 6000 || focus : e.id !== myId)) {
-    ctx.fillStyle = '#000'; ctx.fillRect(x - 21, y + 5, 42, 5);
-    ctx.fillStyle = e.mob ? '#d33' : '#3c3'; ctx.fillRect(x - 20, y + 6, 40 * e.hp / e.maxHp, 3);
+  if (e.hitAt && now - e.hitAt < 30 * 50 && e.maxHp) {
+    const pct = hpPct(e.hp, e.maxHp), w = Math.trunc(30 * pct / 100), bx = lx + Math.max(0, half - 14), by = ly + 16;
+    const r = intImg(INTIDX_BY_NAME.redbar), b = intImg(INTIDX_BY_NAME.blackbar);
+    if (r.complete && r.naturalWidth && w > 0) ctx.drawImage(r, 0, 0, w, 4, bx, by, w, 4);
+    if (b.complete && b.naturalWidth && w < 30) ctx.drawImage(b, w, 0, 30 - w, 4, bx + w, by, 30 - w, 4);
   }
-  if (e.say && now < e.sayUntil) drawBalloon(e.sayLines || (e.sayLines = wrapSay(e.say)), e.sayColor || '#fff', x, y - 12);
+  if (e.say && now < e.sayUntil) drawBalloon(e.sayLines || (e.sayLines = wrapSay(e.say)), e.sayColor || '#fff', hx, hy);   // 말풍선 기준점 = 머리 점 (0x10001d40)
 }
 // 화면 좌표에 있는 몬스터 찾기
 // 끌어 놓은 자리 (ui.js dragStart). 원작 0x10019fd0: 화면 y 568 이상(아래 막대)은 무시, 그 자리에 사람이 있으면 건네기, 없으면 그 칸에 버리기
@@ -307,7 +320,9 @@ function frame() {
     camX = Math.round(Math.max(0, Math.min(map.pw - vw, me.px - vw / 2)));
     camY = Math.round(Math.max(0, Math.min(map.ph - vh, me.py - vh / 2 - 30)));
   }
-  if (mouse) { const h = mobAt(mouse.x / zoom + camX, mouse.y / zoom + camY); const hn = h ? null : mobAt(mouse.x / zoom + camX, mouse.y / zoom + camY, true); hoverId = h ? h.id : 0; const gi = h || hn ? null : groundAt(mouse.x / zoom + camX, mouse.y / zoom + camY); hoverItem = gi ? gi.id : 0; cv.style.cursor = h || gi || hn || rectAt(mouse.x / zoom + camX, mouse.y / zoom + camY) ? 'pointer' : 'crosshair'; }
+  if (mouse) { const h = mobAt(mouse.x / zoom + camX, mouse.y / zoom + camY); const hn = h ? null : mobAt(mouse.x / zoom + camX, mouse.y / zoom + camY, true); hoverId = h ? h.id : 0; const gi = h || hn ? null : groundAt(mouse.x / zoom + camX, mouse.y / zoom + camY); hoverItem = gi ? gi.id : 0;
+    // 이름을 보일 캐릭터 (WM_MOUSEMOVE 0x1001e700~0x1001e801): 마우스 아래 가장 앞의 다른 캐릭터, 없고 아이템도 없으면 내 몸 위일 때 나
+    { const wx = mouse.x / zoom + camX, wy = mouse.y / zoom + camY, o = bodyAt(wx, wy), me = ents.get(myId); nameId = o ? o.id : gi ? 0 : me && inBody(me, wx, wy) ? myId : 0; } cv.style.cursor = h || gi || hn || rectAt(mouse.x / zoom + camX, mouse.y / zoom + camY) ? 'pointer' : 'crosshair'; }
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height);
   ctx.setTransform(zoom, 0, 0, zoom, -camX * zoom, -camY * zoom); ctx.imageSmoothingEnabled = false;
 
@@ -718,7 +733,7 @@ const handlers = {
     // 기술 결과 패킷 (Main.dll 0x10023bd0): 대상마다 시전자에서 그 대상으로 발사체가 난다. 범위 기술도 맞힌·빗나간 대상마다 (서버 SendRectUseSkill, 빗나감 = 0xfe)
     if (m.sk) addBullet(UI.skillBul(m.sk), a, d, m.miss);
     else if (m.bul) addBullet(m.bul, a, d);                     // 원거리 무기·몬스터 원거리 공격의 총알
-    d.hp = m.hp; d.shownAt = now;
+    d.hp = m.hp; d.shownAt = now; if (!m.miss) d.hitAt = now;   // 맞으면 체력 막대 (0x10032920, 빗나감 −2 은 아님)
     if (!m.miss && !d.act && !d.moving) { d.act = 'hit'; d.actAt = now; }
     // 원작은 피해 숫자를 머리 위에 띄우지 않는다 (맞음 패킷 0xd3·0xfd 처리 0x10022350·0x10023bd0). 내 체력은 `hp 를 켜면 대화 줄에 (rm3944cl NewDmgShow)
     if (d.id === myId) myHp(m.hp);
