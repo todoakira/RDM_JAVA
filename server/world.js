@@ -289,7 +289,7 @@ class World {
     p.world = this; p.shop = null; p.bankNpc = 0; p.exchAt = null; p.x = t.x; p.y = t.y; p.z = t.z; p.goal = null; p.target = 0; p.cast = null; p.nextAt = 0;
     this.players.set(p.id, p); this.take(p);
     p.send({ t: 'welcome', id: p.id, map: this.mapId, safe: this.safeStr,
-      players: [...this.players.values()].map(pubP), mobs: [...this.mobs.values()].map(pubM), npcs: this.npcs, objs: [...this.objs.values()], ground: [...this.ground.values()] });
+      players: [...this.players.values()].map(pubP), mobs: [...this.mobs.values()].map(pubM), npcs: this.npcs, objs: [...this.objs.values()], gates: [...this.gates.values()].map(g => ({ id: g.id, name: g.owner, x: g.x, y: g.y, z: 1 })), ground: [...this.ground.values()] });
     this.game.sendStat(p); this.game.sendInv(p);
     if (Array.isArray(p.inoc) && p.inoc.some(v => v > 0)) p.send({ t: 'inoc', s: INOC.states(p) });   // 이노큘레이터 상태 (패킷 0xf9)
     this.broadcast({ t: 'add', p: pubP(p) }, p.id);
@@ -379,7 +379,9 @@ class World {
       const gid = 'g' + (++this.gateSeq);
       this.gates.set(gid, { id: gid, owner: p.name, x: at.x, y: at.y, z: 1, to, tx: x, ty: y, until: now + s.p });
       this.near(p, { t: 'cast', id: p.id, sk: sid, x: at.x, y: at.y, z: 1 });
-      this.near(p, { t: 'gate', id: gid, x: at.x, y: at.y, on: 1 });
+      // 문은 이름이 시전자 이름, 종류 0x65 인 몸으로 맵 사람 목록에 들어가 둘레에 알려진다 (AddGate: CIS 첫 바이트 3, +0x12 = 0x65, SendRectPositionInfo).
+      //   클라이언트는 종류 0x65 를 캐릭터 그림 0x2b 로 그린다 (Main.dll 0x10033880)
+      this.near(p, { t: 'gate', id: gid, name: p.name, x: at.x, y: at.y, z: 1, on: 1 });
       return;
     }
     const u = this.game.findOnline(text); if (!u || u === p) return;

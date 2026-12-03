@@ -923,7 +923,7 @@ const handlers = {
   // 이동 기술 입력 창 (서버 0xff / 0x101 / 0x107 → 0/0/185 Gate, 186 Recall, 197 Teleport)
   mvask(m) { const code = { 20: 185, 23: 186, 48: 197 }[m.kind]; UI.msgBox(UI.M0(code), ['ok', 'cancel'], (y, v) => { if (y && v) send({ t: 'mvskill', kind: m.kind, text: v }); }, true); },
   askrecall(m) { if (refuse.recall) { send({ t: 'recall', yes: 0 }); return; } UI.msgBox(UI.M0(187).replace('%s', m.name), ['yes', 'no'], y => send({ t: 'recall', yes: y ? 1 : 0 })); },   // 0/0/187
-  gate() {},
+  gate(m) { if (m.on) addEnt({ id: m.id, obj: 1, gate: 1, name: m.name, chr: 0x2b, x: m.x, y: m.y, z: m.z, dir: 2 }); else ents.delete(m.id); },   // 차원의 문: 그림 0x2b (종류 0x65, Main.dll 0x10033880)
   askrevive(m) { if (refuse.revive) { send({ t: 'revive', yes: 0 }); log(esc(UI.M0(0x1e3).replace('%s', m.name)), 'sys'); return; } UI.msgBox(UI.M0(482).replace('%s', m.name), ['yes', 'no'], y => send({ t: 'revive', yes: y ? 1 : 0 })); },   // 0/0/482 (0x109/0x11)
   // 고른 보기는 내 말풍선과 대화 줄("%-14s : %s")에 내가 한 말처럼 찍힌다. 이벤트 0x2b·0x3e·0x45~0x4d (3944 는 0x4e 도) 는 찍지 않는다
   //   (Main.dll 0x10079f20 → 0x1001ef80, rm3944cl NewMapFix2 0x100023b2)
@@ -1102,6 +1102,7 @@ function connect(id, pw, create) {
       for (const q of m.mobs) addEnt(q);
       for (const q of m.npcs || []) addEnt(q);
       for (const q of m.objs || []) addEnt(q);
+      for (const g of m.gates || []) handlers.gate({ ...g, on: 1 });
       $('dead').style.display = 'none'; iAmDead = false;
       myId = m.id; $('login').style.display = 'none'; UI.show(first);
       log(first ? `${esc(map.name)}에 접속했습니다.` : `${esc(map.name)}(으)로 이동했습니다.`, 'sys');
