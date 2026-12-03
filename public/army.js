@@ -120,15 +120,26 @@ const ArmyUI = (() => {
     drawGrid(); show(d);
   }
   // 문장 (Main.dll 0x100012f0): 모양 = (번호-1)/10 → is-i0~19-bu (진영 2 는 10~19), 색 = 나머지 10 가지 → 색 표 0x100c777c 로 물들인다.
-  // 그 색 표는 실행 중에 채워져 아직 값을 읽지 못해 모양 그림만 원래 색(회색)으로 그린다. 이미 쓰는 문장은 원작처럼 그리지 않는다. 고른 것에는 is-f2-bu 틀
+  // 색 k (1~100 은 (번호−1)%10, 101~200 은 (번호−101)%10) → 염색 표 줄 [0,1,4,5,9,18,19,25,28,29][k] (점프 표 0x100015e8), 효과 0xb 로 그린다.
+  //   그 표(0x100c777c)는 0x1009cf56 에서 머리·옷 염색과 같은 30 줄로 채워진다 (data/dye.json). 이미 쓰는 문장은 원작처럼 그리지 않는다. 고른 것에는 is-f2-bu 틀
   const SHAPE = [294, 295, 296, 297, 298, 299, 300, 301, 302, 303, 535, 536, 537, 538, 539, 540, 541, 542, 543, 544];
+  const CREST_PAL = [0, 1, 4, 5, 9, 18, 19, 25, 28, 29];
   const crestImg = mk => SHAPE[Math.floor((mk - 1) / 10)];
+  const crestPal = mk => CREST_PAL[(mk >= 101 ? mk - 101 : mk - 1) % 10];
+  const crestCache = new Map();
+  function crestURL(mk) {
+    const key = mk; if (crestCache.has(key)) return crestCache.get(key);
+    const img = new Image(); img.src = `assets/int/${crestImg(mk)}.png`;
+    crestCache.set(key, `assets/int/${crestImg(mk)}.png`);
+    img.onload = () => { if (typeof DYE === 'undefined' || !DYE) return; crestCache.set(key, tint(img, DYE[crestPal(mk)], img.naturalWidth, img.naturalHeight).toDataURL()); if (el('arCrGrid')) drawGrid(); };
+    return crestCache.get(key);
+  }
   function drawGrid() {
     const g = el('arCrGrid'); g.innerHTML = '';
     for (let k = 0; k < 100; k++) {
       const mk = (camp === 2 ? 101 : 1) + k; if (used.includes(mk)) continue;
       const c = document.createElement('div');
-      c.style.cssText = `position:absolute;left:${(k % 10) * 16}px;top:${Math.floor(k / 10) * 16}px;width:15px;height:15px;cursor:pointer;background:url(assets/int/${crestImg(mk)}.png)`;
+      c.style.cssText = `position:absolute;left:${(k % 10) * 16}px;top:${Math.floor(k / 10) * 16}px;width:15px;height:15px;cursor:pointer;background:url(${crestURL(mk)})`;
       c.title = mk;
       if (mk === crest) { const f = document.createElement('div'); f.style.cssText = 'position:absolute;inset:0;background:url(assets/int/293.png)'; c.appendChild(f); }
       c.onclick = () => { crest = mk; drawGrid(); };
