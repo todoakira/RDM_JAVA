@@ -30,6 +30,12 @@ function image(kind, id) {
   return e.ok ? e.img : null;
 }
 const ACT = { walk: 0, run: 1, attack: 2, attack2: 3, hit: 4, stand: 6, die: 57 };   // 동작 번호 (원본 정의 파일 기준)
+// 무기 갈래마다 동작 번호가 바뀐다 (Main.dll 0x10032a80 무기 없음, 0x10030788 갈래 1~7): [걷기, 달리기, 공격, 공격2, 맞음, (+0x100), 서기]
+const ACT_SET = { 0: [0, 1, 2, 3, 4, 5, 6], 1: [7, 8, 9, 10, 11, 12, 13], 2: [14, 15, 16, 16, 18, 19, 20], 3: [21, 22, 23, 23, 25, 26, 27], 4: [28, 29, 30, 31, 32, 33, 34],
+  5: [35, 36, 37, 38, 39, 40, 41], 6: [0, 1, 44, 44, 4, 5, 6], 7: [0xac, 0xaa, 0xa7, 0xa7, 0xa9, 0xa8, 0xab] };
+const ACT_IDX = { walk: 0, run: 1, attack: 2, attack2: 3, hit: 4, stand: 6 };
+// 그 그림에 동작이 없으면 무기 없는 동작을 쓴다 (원작 그림에는 그 캐릭터가 드는 무기의 동작만 있다)
+function actNo(e, s, name) { const k = ACT_IDX[name]; if (k === undefined) return ACT[name]; const set = !e.mob && !e.npc && !e.obj && ACT_SET[e.wc || 0]; const n = set ? set[k] : ACT[name]; return s.def.anims[n] ? n : ACT[name]; }
 function chrSet(no) {
   let s = chrSets.get(no);
   if (!s) {
@@ -241,14 +247,14 @@ function drawEnt(e, now) {
   let seq = null, i = 0;
   if (e.deadAt) { seq = seqOf(s, ACT.die, e.dir); if (seq) { i = Math.min(seq.length - 1, Math.floor((now - e.deadAt) / ANIM_MS)); if (e.deadAt > 0 && onScreen(e)) Sound.frameSound(s.def, ACT.die, i, e, 'snd' + e.deadAt); } }
   else if (e.act) {
-    let a = typeof e.act === 'number' ? e.act : ACT[e.act];          // 숫자면 기술의 동작 번호 (기술 칸 g, SetAction 0x10032250)
-    seq = seqOf(s, a, e.dir); if (!seq && (e.act === 'attack2' || typeof e.act === 'number')) { a = ACT.attack2; seq = seqOf(s, a, e.dir); if (!seq) { a = ACT.attack; seq = seqOf(s, a, e.dir); } }
+    let a = typeof e.act === 'number' ? e.act : actNo(e, s, e.act);          // 숫자면 기술의 동작 번호 (기술 칸 g, SetAction 0x10032250)
+    seq = seqOf(s, a, e.dir); if (!seq && (e.act === 'attack2' || typeof e.act === 'number')) { a = actNo(e, s, 'attack2'); seq = seqOf(s, a, e.dir); if (!seq) { a = actNo(e, s, 'attack'); seq = seqOf(s, a, e.dir); } }
     i = animIdx(e, Math.floor((now - e.actAt) / ANIM_MS), e.act === 'attack' || e.act === 'attack2');
     if (!seq || i >= seq.length) { e.act = ''; seq = null; }
     else if (onScreen(e)) Sound.frameSound(s.def, a, i, e, 'snd' + e.actAt);   // 동작 소리 (ExStage SOUND_SET)
   }
   if (!seq) {
-    seq = (e.moving ? (e.run && seqOf(s, ACT.run, e.dir)) || seqOf(s, ACT.walk, e.dir) : null) || seqOf(s, ACT.stand, e.dir) || seqOf(s, ACT.walk, e.dir);
+    seq = (e.moving ? (e.run && seqOf(s, actNo(e, s, 'run'), e.dir)) || seqOf(s, actNo(e, s, 'walk'), e.dir) : null) || seqOf(s, actNo(e, s, 'stand'), e.dir) || seqOf(s, actNo(e, s, 'walk'), e.dir);
     if (!seq) return;
     i = animIdx(e, Math.floor(now / ANIM_MS), false) % seq.length;
   }

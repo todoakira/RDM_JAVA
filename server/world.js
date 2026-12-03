@@ -2385,8 +2385,10 @@ class Game {
   // 공격 간격: 공격 동작(동작 번호 2) 한 번이 끝나는 시간. 동작표 한 칸이 화면 한 장(50ms)이다 (Main.dll 0x10039480, Staff.dll CtPump::Get)
   attackMs(p) {
     this.atkLen ||= {};
-    if (!(p.chr in this.atkLen)) { const j = readJson('assets', 'chr', p.chr + '.json'); this.atkLen[p.chr] = (j && j.anims[2]) || {}; }
-    const seq = this.atkLen[p.chr][p.dir] || this.atkLen[p.chr][2], L = seq ? seq.length : 16;
+    if (!(p.chr in this.atkLen)) { const j = readJson('assets', 'chr', p.chr + '.json'); this.atkLen[p.chr] = (j && j.anims) || {}; }
+    // 공격 동작 번호는 무기 갈래에 따른다 (+0xf4, Main.dll 0x10030788). 그 그림에 없으면 무기 없는 2
+    const ATK = [2, 9, 16, 23, 30, 37, 44, 0xa7], A = this.atkLen[p.chr], an = A[ATK[wcOf(p)]] ? A[ATK[wcOf(p)]] : (A[2] || {});
+    const seq = an[p.dir] || an[2], L = seq ? seq.length : 16;
     // 공격 동작의 빠르기 (Main.dll 0x100310a0: 공격 동작 +0xf4·+0xf8 은 +0x28 빠름이면 한 장에 두 칸, +0x2c 느림이면 두 장에 한 칸)
     const { fast, slow } = atkSpeed(p);
     return (fast && !slow ? Math.ceil(L / 2) : slow && !fast ? L * 2 : L) * FRAME_MS;
