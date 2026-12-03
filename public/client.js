@@ -286,7 +286,7 @@ function outlined(text, x, y, color) { ctx.lineWidth = 3; ctx.strokeStyle = '#00
 // 머리 위 이름표 (Main.dll 0x1002e780 만들기, 0x1002eaf0 글 쓰기, 0x1002e970·0x1002ea40 그리기, 0x10030990 머리 점)
 //  - 머리 점 = 발 − (그림 높이 + 10). 이름표는 그 점 + (−바이트 수×7÷2, −5), 글꼴 굴림체 12 (0/0/0x1b8~0x1bb), 줄 높이 16.
 //  - 이름은 마우스를 올린 캐릭터만 (rm3944cl NewMindseyeEffect: 내가 효과 61 이면 모두). 색은 CIS +0x26 (명성 단계), 그 밖은 흰색.
-//  - 글 모드 3 (ExStage CxDDSurface::TextOutA): 글을 (1,1) 에 쓰고, 같은 글을 Dfx 효과 0xe 로 (0,0) 에 덧그린다.
+//  - 글 모드 3 (ExStage CxDDSurface::TextOutA): 글을 (1,1) 에 쓰고 같은 글을 효과 0xe(Dfx 0x2002)로 (0,0) 에 덧그리는데, Dfx_p5s·p6s 는 0x2002 를 지원하지 않아 그려지지 않는다.
 //  - 체력 막대: 맞은 뒤 30 번 그릴 동안 (+0xe0, 0x10030a37) 이름표의 16 줄 아래에 redbar·blackbar(30×4) 를 (바이트 수×7÷2 − 14, 0 미만이면 0) 에. 붉은 폭 = 30×체력% ÷ 100 (0x1002eb70).
 const byteLen = s => [...String(s || '')].reduce((n, ch) => n + (ch.charCodeAt(0) > 0x7f ? 2 : 1), 0);
 const hpPct = (hp, mx) => hp >= mx ? 100 : hp <= 20000000 ? Math.min(100, Math.floor(hp * 100 / mx)) : Math.min(100, Math.floor(hp / Math.floor(mx / 100)));   // 서버 0x45b6xx
@@ -299,7 +299,6 @@ function drawLabels(e, now) {
     ctx.font = `12px GulimChe, 굴림체, monospace`; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
     const col = e.mob || e.npc ? '#fff' : FAME_COLOR[e.ft] || '#fff';
     ctx.fillStyle = col; ctx.fillText(e.name, lx + 1, ly + 1);
-    ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillText(e.name, lx, ly);       // Dfx 효과 0xe 의 색 셈은 Dfx_p5s.dll 을 더 풀어야 한다 (지금은 반투명 검정)
     ctx.textBaseline = 'alphabetic';
   }
   if (e.hitAt && now - e.hitAt < 30 * 50 && e.maxHp) {
