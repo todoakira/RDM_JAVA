@@ -202,7 +202,7 @@ n=24 Dispel: 명중하면 몬스터의 좋은·나쁜 효과를 모두 지움 (O
 - **사람:** 전쟁 여부(IsWar)와 PK 조건(pk.attack)을 본다.
 - **피해:** 대상마다 보통 공격과 같다 (DoAttackUser / DoAttackMop).
 
-## 중화기 범위 공격 (ProcessUserAttackRange 0x43a980 → DoAttackRange 0x46ccc0): 조사만, 아직 구현 안 함
+## 중화기 범위 공격 (ProcessUserAttackRange 0x43a980 → DoAttackRange 0x46ccc0): 구현함 (world.js rangeAttack, 그쪽 주석이 최신)
 - 51 Chain Reaction(연쇄폭발)과 74 Quick Reload 는 설명에 "고성능화기 필요" 가 붙어 있다. 그래서 이 경로와 이어진 것으로 보인다.
   - 서버에서 효과 51 (+0x402a & 8) 은 걸고 푸는 곳(0x42d339, 0x42e251)밖에 없다.
   - 그래서 연쇄폭발의 실제 효과는 클라이언트가 범위 공격 패킷을 보내는 쪽일 가능성이 크다 (확인 못 함).

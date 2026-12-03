@@ -12,9 +12,8 @@
 
 ## 합계
 
-- 구현: 151
+- 구현: 152
 - 해당 없음/옮기지 않음: 3
-- 확인 필요: 1
 - 운영자 명령은 원작 클라이언트처럼 대화창에 '`' 로 시작하는 줄로 쓴다. 권한은 save/gm.json 의 ops { 이름: 비트 }. 0x454 (`종료) 와 0x464 (`자유군 해체) 는 맵 서버가 처리하지 않는다 (ProcessPacket 기본 갈래).
 
 ## 표
@@ -28,7 +27,7 @@
 | 0xca | ProcessUserMoving | 구현 | O |
 | 0xcc | ProcessSetUserPosition | 해당 없음 — 클라이언트가 자리를 알려 맞추는 것. 우리 판은 서버가 자리를 정한다 (0x43dc50) |  |
 | 0xd2 | ProcessUserAttack | 구현 | O |
-| 0xd4 | ProcessUserAttackRange | 확인 필요 | O |
+| 0xd4 | ProcessUserAttackRange | 구현 — DoAttackRange 0x46ccc0 를 어셈블리로 읽어 옮김 (world.js rangeAttack) | O |
 | 0xdc | ProcessGetItem | 구현 | O |
 | 0xde | ProcessDropItem | 구현 — 땅에 아이템·돈(4)·시그(0x13) 버리기. 거래 중이면 0xa0, +0x4394 면 0x182, 이벤트 0x12 칸이면 안 됨 (0x42f210). 놓은 칸에 떨어뜨리고 거리는 보지 않으며 사람이 설 수 있는 칸이어야 한다 (AddItem 0x462380). 분류 6 은 땅에 놓이지 않는다. 화면: 끌어 빈 곳에 놓으면 (화면 y 568 이상은 무시) 수를 묻고 (0/0/17·19·436) 패킷 0xde (0x10088667) | O |
 | 0xe0 | ProcessGiveItem | 구현 — 같은 맵 사람에게 아이템·돈·시그 건네기 (GiveItemTo 0x462a90: 거래 중 0xa0, 이벤트 10 칸 한쪽만 0x18, 돈 넘침 5, Tau 넘침 0x16f, 같은 아이템 40억 4, 다 못 받으면 2). 화면 조작은 원작 클라이언트와 같다: 아이템 창에서 끌어 사람 위에 놓으면 (창이 메시지 0x1710 을 보냄 0x100988ce → 0x10019fd0) 수를 묻고 (0/0/18 아이템·20 돈·437 시그, 잘못된 수 0/0/42) 패킷 0xe0 을 보낸다 (0x1008877f) | O |

@@ -24,7 +24,8 @@ class GM {
   flags(p) { return (this.db.ops[p.name] | 0) >>> 0; }
   log(p, target, kind, a = -1, b = -1, c = -1) { this.db.log.push([Date.now(), p.name, target, kind, a, b, c]); if (this.db.log.length > 5000) this.db.log.splice(0, 1000); this.save(); }
   msg(p, code, ...args) { this.game.story.msg(p, code, ...args); }
-  when(t) { const d = new Date(t), z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`; }
+  // 원작 클라이언트가 0x66·0x6a·0xd0 의 시각을 CTime::Format("%Y/%m/%d %H:%M") 으로 적는다 (0x10025525)
+  when(t) { const d = new Date(t), z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}/${z(d.getMonth() + 1)}/${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`; }
   exists(name) { return !!this.game.findOnline(name) || fs.existsSync(this.game.saveFile(name)); }
   // 접속하지 않은 사람은 저장 파일을 고친다 (CUserDB)
   editSaved(name, fn) {
