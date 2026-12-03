@@ -1937,6 +1937,10 @@ class World {
   tick(now) {
     for (let i = this.timers.length - 1; i >= 0; i--) if (now >= this.timers[i].at) { const t = this.timers.splice(i, 1)[0]; t.fn(); }
     for (const g of [...this.gates.values()]) if (now >= g.until) { this.gates.delete(g.id); this.broadcast({ t: 'gate', id: g.id, on: 0 }); }
+    // 상태 비트 (CIS +0x1a~, 효과 e = 비트 e)가 바뀌면 둘레에 알린다 (SendRectSetCIS 0x463f50). 클라이언트는 머리 위 상태 그림을 고친다 (Main.dll 0x1003b520)
+    for (const o of [...this.players.values(), ...this.mobs.values()]) {
+      const s = stBits(o, now); if (s !== (o.stKey || '')) { o.stKey = s; this.near(o, { t: 'st', id: o.id, fx: s ? s.split(',').map(Number) : [] }); }
+    }
     this.game.ship.tick(this, now);                                     // 우주선 퀘스트 주기 (맵 87~92)
     if (now >= this.objCheckAt) {                                       // 물체: 60초마다 30분 지난 것을 없앤다 (CObjectServer::OnTimer 0x4839f0, IsValidObject 0x483a30)
       this.objCheckAt = now + 60000;
@@ -2053,8 +2057,10 @@ class World {
 }
 // 명성 단계 (UpdateCIS 0x463c3d, CIS +0x26): 명성 > 0 이면 ⌊(명성−1)/200⌋+1 (최대 5), < 0 이면 −(⌊(−명성−1)/200⌋+1) (최소 −5)
 const fameTier = f => f > 0 ? Math.min(5, Math.trunc((f - 1) / 200) + 1) : f < 0 ? Math.max(-5, Math.trunc((f + 1) / 200) - 1) : 0;
-const pubP = p => ({ id: p.id, name: p.name, chr: p.chr, x: p.x, y: p.y, z: p.z, dir: p.dir, hp: p.hp, maxHp: p.maxHp, level: p.level, dead: p.dead ? 1 : 0, ft: fameTier(p.fame || 0), hair: p.hairColor ?? 255, cloth: p.clothColor ?? 255 });
-const pubM = m => ({ id: m.id, mob: 1, name: m.name, chr: m.chr, x: m.x, y: m.y, z: m.z, dir: m.dir, hp: m.hp, maxHp: m.maxHp });
+// 켜진 상태 비트: 걸린 효과 번호 + PK 켜짐(효과 37 = +0x4028 & 0x20, SendChangePKMode 0x43a74a)
+const stBits = (o, now = Date.now()) => { const a = []; for (const k in o.fx || {}) if (o.fx[k] > now && +k < 80) a.push(+k); if (o.pkState === 2 && !a.includes(37)) a.push(37); return a.sort((x, y) => x - y).join(','); };
+const pubP = p => ({ st: stBits(p),  id: p.id, name: p.name, chr: p.chr, x: p.x, y: p.y, z: p.z, dir: p.dir, hp: p.hp, maxHp: p.maxHp, level: p.level, dead: p.dead ? 1 : 0, ft: fameTier(p.fame || 0), hair: p.hairColor ?? 255, cloth: p.clothColor ?? 255 });
+const pubM = m => ({ st: stBits(m), id: m.id, mob: 1, name: m.name, chr: m.chr, x: m.x, y: m.y, z: m.z, dir: m.dir, hp: m.hp, maxHp: m.maxHp });
 
 // 시그너스 맵 (93~108, 137~176): 상점·은행은 돈 대신 Tau(시그너스 돈, 아이템 5/2, DB 칸 SigMoney)를 쓰고 은행도 따로다
 // (ProcessUserBuyItem 0x4294f0, ProcessUserSellItem 0x42a540, ProcessAddBankMoney 0x41dc10, SendBankInfo 0x41ec10: 맵 0x5d~0x6c, 0x89~0xb0)

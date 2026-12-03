@@ -146,9 +146,40 @@ function blit(fx, draw) {
   if (fx === 5) { ctx.globalAlpha = .5; draw(); ctx.globalAlpha = 1; } else if (fx === 6) draw();
   ctx.globalCompositeOperation = 'source-over';
 }
+// 머리 위 상태 그림 (Main.dll 0x1003b520, rm3944cl NewSetIcons 0x1000191e). [효과 번호, 그림 이름] 을 이 차례로 보며 켜지면 뒤에 붙이고 꺼지면 뺀다 (CPtrList)
+const ST_ICONS = [[0, 'pu'], [1, 'wj'], [13, 'hr'], [2, 'pb'], [10, 'sa'], [11, 'ys'], [3, 'su'], [7, 'gj'], [14, 'sl'], [4, 'uh'], [12, 'jd'], [9, 'ps'], [15, 'p2'], [17, 'a2'],
+  [20, 'd1'], [21, 'k1'], [22, 'c1'], [23, 'c2'], [25, 'h2'], [16, 'p1'], [27, 'jd-00'], [30, 'd4'], [31, 'd3'], [32, 'a4'], [33, 'a3'], [34, 'c3'], [42, 'p4'], [43, 'p3'],
+  [44, 'a5'], [45, 'a6'], [46, 's2'], [47, 'd5'], [48, 'k3'], [49, 'k2'], [50, 'c5'], [51, 'c6'], [52, 'l1'], [53, 'h3'], [54, 'r4'], [55, 'r5'],
+  [60, 's3'], [61, 'd6'], [62, 'c7'], [63, 'l2'], [67, 'p5'], [68, 'p6'], [69, 'a7'], [70, 's4'], [71, 'd7'], [73, 'c8'], [74, 'c9'], [75, 'h4'], [76, 'l3'], [77, 'r4']];
+const ST_IMG = name => INTIDX_BY_NAME[name.includes('-') ? 'ic-' + name : `ic-${name}-st`];
+// 그림 자리 (0x100c73b8): 5칸 × 3줄, 11점 간격. 판 전체의 어긋남은 그림 수로 정한다 (0x1003b940)
+const ST_POS = [[0, 0], [11, 0], [22, 0], [33, 0], [44, 0], [0, 11], [11, 11], [22, 11], [33, 11], [44, 11], [0, 22], [11, 22], [22, 22], [33, 22], [44, 22], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]];
+const stOff = n => n === 0 ? [0, 0] : n === 1 ? [-5, -11] : n === 2 ? [-11, -11] : n === 3 ? [-16, -11] : n === 4 ? [-22, -11] : n === 5 ? [-27, -11] : n <= 10 ? [-27, -22] : [-27, -33];
+// PK 그림(ic-pk-st, 26번): 그 캐릭터의 효과 37 과 (나면 늘, 남이면) 내 효과 38 이 둘 다 있을 때 (0x10032bd0, 0x100236e2)
+function setSt(e, list) {
+  e.stSet = new Set(list || []); const L = e.stIcons || (e.stIcons = []);
+  const on = (key, yes) => { const i = L.indexOf(key); if (yes && i < 0) L.push(key); else if (!yes && i >= 0) L.splice(i, 1); };
+  for (const [n, nm] of ST_ICONS) on(n + ':' + nm, e.stSet.has(n));
+  const me = ents.get(myId), mine = e.id === myId;
+  on('pk', e.stSet.has(37) && (mine || !!(me && me.stSet && me.stSet.has(38))));
+  if (mine) for (const o of ents.values()) if (o !== e && o.stSet) setStPk(o, e);
+}
+function setStPk(o, me) { const L = o.stIcons, i = L.indexOf('pk'), yes = o.stSet.has(37) && me.stSet.has(38); if (yes && i < 0) L.push('pk'); else if (!yes && i >= 0) L.splice(i, 1); }
+// 그리기 (0x10030990·0x1003b2d0): 머리 점 = 발 − (그림 높이 + 10). 판은 그 점 + 어긋남에, 그림은 판 안의 자리에 11×11 로
+function drawSt(e) {
+  const L = e.stIcons; if (!L || !L.length) return;
+  const s = chrSet(e.chr), sz = s && s.def.size; if (!sz) return;
+  const [ox, oy] = stOff(L.length), hx = Math.round(e.px) + ox, hy = Math.round(e.py) - Math.abs(sz[1]) - 10 + oy;
+  L.forEach((k, i) => {
+    if (i >= ST_POS.length) return;
+    const no = k === 'pk' ? INTIDX_BY_NAME['ic-pk-st'] : ST_IMG(k.split(':')[1]), img = no !== undefined && intImg(no);
+    if (img && img.complete && img.naturalWidth) ctx.drawImage(img, 0, 0, 11, 11, hx + ST_POS[i][0], hy + ST_POS[i][1], 11, 11);
+  });
+}
 function addEnt(p) {
   const [px, py] = cellPx(p.x, p.y, p.z);
   ents.set(p.id, { ...p, px, py, fx: px, fy: py, tx: px, ty: py, t0: 0, dur: 0, moving: false, run: 0, say: '', sayUntil: 0, act: '', actAt: 0, deadAt: p.dead ? -1e9 : 0, shownAt: 0 });
+  setSt(ents.get(p.id), p.st ? String(p.st).split(',').filter(Boolean).map(Number) : []);
 }
 function updateEnt(e, now) {
   if (!e.moving) return;
@@ -319,7 +350,7 @@ function frame() {
     else { const im = image('obj', o.d[0]); if (im) blit(o.d[9], () => ctx.drawImage(im, o.d[1], o.d[2], o.d[3], o.d[4], o.x, o.y, o.d[3], o.d[4])); }
   }
   drawBullets(now);
-  for (const e of visible) drawLabels(e, now);
+  for (const e of visible) { drawSt(e); drawLabels(e, now); }
   if (me) {
     $('hud').innerHTML = `<b>${map.name}</b> (맵 ${map.id})${isSafe(me.x, me.y) ? ' · <span style="color:#8f8">안전지대</span>' : ''}<br>위치 ${me.x}, ${me.y}${me.z ? "" : "\u00b7"} · ${runToggle ? '달리기' : '걷기'}`;
   }
@@ -748,6 +779,7 @@ const handlers = {
     else if (m.tid) { const d = ents.get(m.tid); if (d) addBullet(no, a, d); }                       // 약화 등 대상 기술
     else if (a) addBullet(no, a, a);                                                                 // 자기 기술: 대상이 시전자 자신. 기다린 뒤 바로 맞음 (15점 위 < 20)
   },
+  st(m) { const e = ents.get(m.id); if (e) setSt(e, m.fx); },
   fx(m) { UI.fx(m.fx); myFxEnd = {}; for (const [n, s] of m.fx || []) myFxEnd[n] = performance.now() + s * 1000; },
   look(m) { const e = ents.get(m.id); if (e) { e.hair = m.hair; e.cloth = m.cloth; } },
   // 물체 (CObjectServer): 꽃·나무 따위. 맞히거나 고를 수 없다
@@ -848,7 +880,8 @@ setInterval(() => {
 //   미리보기는 if-h0-*·if-c0-* 겹 그림의 점마다 파랑 5비트를 번호로 고른 색표 줄에서 색을 고른다 (효과 0xb). 겹 그림의 자리는 index.json 의 x·y
 const HAIR = [211, 204, 212, 206, 210, 205, 207, 209, 208], CLOTH = [202, 195, 203, 197, 201, 196, 198, 200, 199];   // 직업 → if-h0-*·if-c0-*
 let mkHair = -1, mkCloth = -1, INTIDX = null;
-fetch('assets/int/index.json').then(r => r.json()).then(j => { INTIDX = j; }).catch(() => {});
+const INTIDX_BY_NAME = {};
+fetch('assets/int/index.json').then(r => r.json()).then(j => { INTIDX = j; for (const [k, v] of Object.entries(j)) INTIDX_BY_NAME[v[0]] = +k; }).catch(() => {});
 const imgCache = new Map();
 function intImg(n) { let i = imgCache.get(n); if (!i) { i = new Image(); i.src = `assets/int/${n}.png`; imgCache.set(n, i); } return i; }
 function tint(img, row, w, h) {

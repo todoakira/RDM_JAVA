@@ -367,17 +367,12 @@ const UI = (() => {
   el('winSk').addEventListener('contextmenu', e => { e.preventDefault(); pickSk(e); });
   el('winSk').addEventListener('mouseover', e => { const c = e.target.closest('.skc'); const v = c ? Number(c.dataset.sk) : 0; if (v !== skHover) { skHover = v; drawSk(); } });
   el('winSk').addEventListener('mouseleave', () => { skHover = 0; drawSk(); });
-  setInterval(() => { if (fxList.length) drawFx(); }, 1000);
   // 대상을 고르지 않는 기술: 기술 칸 m (+0x2c) 이 0 (Main.dll 0x1001ac2f·0x1001213e·0x1001b029). m 이 0 이 아니면 이름 뒤에 0/0/0x58 '(대상 지정)' (0x100955a1)
   const isSelfSkill = id => !!(skInfo && skInfo[id] && skInfo[id].m === 0 && skInfo[id].l < 10000);
   const isAreaSkill = id => !!(skInfo && skInfo[id] && skInfo[id].m === 0 && skInfo[id].l >= 10000);
-  // 걸려 있는 효과: [효과 번호, 남은 초, 건 기술]. 서버는 끝날 때만 다시 알려 주므로 초는 여기서 센다.
-  let fxList = [], fxAt = 0;
-  function drawFx(list) {
-    if (list) { fxList = list; fxAt = performance.now(); }
-    const gone = (performance.now() - fxAt) / 1000;
-    el('fxlist').innerHTML = fxList.map(([e, sec, id]) => `<div>${esc(id ? skText(id).name : '효과 ' + e)} ${Math.max(0, Math.ceil(sec - gone))}초</div>`).join('');
-  }
+  // 원작에는 걸린 효과를 글로 늘어놓는 목록이 없다. 효과는 캐릭터 머리 위 상태 그림으로 보인다 (client.js drawSt, Main.dll 0x1003b520)
+  function drawFx() {}
+
   function drawQuickSkill() {
     for (let k = 0; k < 2; k++) {
       const id = typeof qsk !== 'undefined' ? qsk[k] : 0, c = el('qksk' + k); if (!c) continue;
