@@ -661,13 +661,35 @@ class Army {
     for (const w of this.game.worlds.values()) for (const q of w.players.values()) this.msg(q, 0x2b, a.name);   // BroadcastBreakUpArmy
     for (const q of on) this.sendBadge(q);
   }
-  // 군단 대화 (ProcessArmyChat 0x4417a0): 5초에 세 번, "이름 : 글", 대화 종류 5 를 같은 군단 모두에게
+  // 군단 대화 (ProcessArmyChat 0x4417a0): 5초에 세 번 (+0x44b8), 대화 종류 5 를 같은 군단 모두에게.
+  //   군단이 없거나 맵 74 면 자기에게만 돌려준다 (SendArmyMessage 0x441a80, 0x44186d·0x441875)
+  chatText(text) { return String(text || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 120); }
   chat(p, text) {
-    text = String(text || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 120);
-    const id = this.idOf(p.name, true); if (!text) return;
-    if (!id) { this.msg(p, 0xdb); return; }
+    text = this.chatText(text); if (!text) return;
     if (!p.world.rateOk(p, 'armyChatAt', 5000)) return;
-    for (const q of this.online(id)) q.send({ t: 'chat', id: p.id, name: p.name, text, kind: 'army' });
+    const id = this.idOf(p.name, true), m = { t: 'chat', id: p.id, name: p.name, text, kind: 'army' };
+    if (!id || p.world.mapId === 74) { p.send(m); return; }
+    for (const q of this.online(id)) q.send(m);
+  }
+  // rm3944 동맹 대화 (대화 종류 9, '##글'): 군단 대화와 같은 검사 뒤, 동맹 기록의 군단 다섯 칸마다 군단 대화로 보낸다.
+  //   받는 쪽은 글의 0x0d 표시로 동맹 대화로 본다 (rm3944 NewMapServerChat 0x10003e05, 중앙 서버 0x10003f47).
+  //   원작은 동맹이 없는 군단이면 동맹 기록(CExMapStringToPtr::Find)이 비어 그 자리를 읽다 멈춘다. 여기서는 아무에게도 보내지 않는다
+  achat(p, text) {
+    text = this.chatText(text); if (!text) return;
+    if (!p.world.rateOk(p, 'armyChatAt', 5000)) return;
+    const id = this.idOf(p.name, true);
+    if (!id || p.world.mapId === 74) { p.send({ t: 'chat', id: p.id, name: p.name, text, kind: 'army' }); return; }
+    if (!this.allyOf(id)) return;
+    for (const k of this.allyMembers(id)) for (const q of this.online(k)) q.send({ t: 'chat', id: p.id, name: p.name, text, kind: 'ally' });
+  }
+  // rm3944 온 서버 외치기 (대화 종류 8, '!!글'): 군단 대화의 5초 세 번 검사 뒤 레벨 10 미만이면 0/2/0x17 (10). 맵 74 면 자기에게만 군단 대화로.
+  //   아니면 중앙 서버가 외치기 허용 검사 없이 모든 맵의 모두에게 보낸다 (rm3944 0x10003da2, 중앙 0x10003edc·0x10003f06)
+  wchat(p, text) {
+    text = this.chatText(text); if (!text) return;
+    if (!p.world.rateOk(p, 'armyChatAt', 5000)) return;
+    if (p.level < 10) { this.game.story.msg(p, 0x17, 10); return; }
+    if (p.world.mapId === 74) { p.send({ t: 'chat', id: p.id, name: p.name, text, kind: 'army' }); return; }
+    for (const w of this.game.worlds.values()) for (const q of w.players.values()) q.send({ t: 'chat', id: p.id, name: p.name, text, kind: 'world' });
   }
   // 내 군단 이름 (머리 위·정보용)
   sendBadge(p) { const id = this.idOf(p.name, true), a = this.db.armies[id]; p.send({ t: 'army', w: 'badge', name: a ? a.name : '', mark: a ? a.mark : 0 }); }

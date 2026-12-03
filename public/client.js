@@ -412,7 +412,7 @@ const refuse = { trade: 0, recall: 0, revive: 0 };
 let pickMode = 0, pendPick = null, myFxEnd = {};
 // `hp (rm3944cl NewDmgShowSwitch, 처음 꺼짐): 내 체력 알림을 켜고 끈다. 알림은 "Damaged for %u%%. Hitpoints: %u" (대화 갈래 6),
 //   %u 는 100 − 반올림(체력 ÷ 최대 × 100), 0~100 일 때만 (NewDmgShow 0x100024df, 체력 패킷 0x1001c19c)
-let dmgShow = false;
+let dmgShow = false, showWorld = true, showAlly = true;   // `gchat·`achat (NewDmgShowSwitch, 처음 켜짐)
 function myHp(hp, max, fromStat) {
   if (stat) { if (!fromStat) stat.hp = hp; if (max) stat.maxHp = max; }
   const mx = max || (stat && stat.maxHp); if (!dmgShow || !mx) return;
@@ -517,6 +517,8 @@ addEventListener('keydown', e => {
         if (['xy', 'XY', '좌표', '위치'].includes(c0) && me) { log(esc(UI.M0(0xa3).replace('%s', UI.msg(0, 6, map.id) || '').replace('%d', me.x).replace('%d', me.y)), 'sys'); done(); return; }   // 0/0/0xa3 (맵 이름은 6/1)
         if (['gudsh', '형노'].includes(c0) && me) { log(esc(UI.M0(0x59).replace('%d', map.id).replace('%d', me.x).replace('%d', me.y)), 'sys'); done(); return; }       // 0/0/0x59 (맵 번호)
         if (c0 === 'hp') { dmgShow = !dmgShow; done(); return; }                                 // rm3944cl NewDmgShowSwitch: `hp
+        if (c0 === 'gchat') { showWorld = !showWorld; done(); return; }
+        if (c0 === 'achat') { showAlly = !showAlly; done(); return; }
         if (['줍기모드', 'pickupmode'].includes(c0) && !a1) { pickMode = pickMode ? 0 : 1; done(); return; }   // 10005ea0: 바꾸기 (인자가 없을 때만)
         if (['이동모드', 'movemode'].includes(c0)) { clickMove = clickMove ? 0 : 1; done(); return; }   // 10005e80: 바꾸기
         if (['단축키모드', 'shortkeymode'].includes(c0)) { if (['켜기', 'on'].includes(a1)) shortKey = 1; else if (['끄기', 'off'].includes(a1)) shortKey = 0; done(); return; }
@@ -529,9 +531,12 @@ addEventListener('keydown', e => {
       if (/^`(대화|chatview|음악|music|효과음|sound)(\s|$)/i.test(text) && setupCommand(text)) { $('say').value = ''; $('say').blur(); $('chatbar').style.display = 'none'; e.preventDefault(); return; }
       const gm = /^@(.+)$/.exec(text);   // 그룹 대화: 글 앞에 '@' 또는 입력줄의 Group 단추 (원작 도움말 Message.ctf 1/1/41~42)
       const sm = /^!(.+)$/.exec(text);   // 외치기: '!' 또는 Shout 단추 (1/1/32~33)
+      const am = /^#(.+)$/.exec(text);   // 군단 대화: '#' 또는 Army 단추 (Main.dll 0x100792f1)
+      // rm3944cl NewChat 0x100026dc: 외치기 글이 다시 '!' 로 시작하면 온 서버 외치기(8), 군단 대화 글이 다시 '#' 로 시작하면 동맹 대화(9). 그 글자는 뺀다
+      const st = sm ? sm[1] : text, at = am ? am[1] : text;
       if (gm || (chatMode === 'grp' && text)) send({ t: 'gchat', text: gm ? gm[1] : text });
-      else if (sm || (chatMode === 'shout' && text)) send({ t: 'shout', text: sm ? sm[1] : text });
-      else if (chatMode === 'army' && text) send({ t: 'army', a: 'chat', text });   // 군단 대화 (Army 단추)
+      else if (sm || (chatMode === 'shout' && text)) { if (st[0] === '!' && st.length > 1) send({ t: 'wchat', text: st.slice(1) }); else send({ t: 'shout', text: st }); }
+      else if (am || (chatMode === 'army' && text)) { if (at[0] === '#' && at.length > 1) send({ t: 'army', a: 'achat', text: at.slice(1) }); else send({ t: 'army', a: 'chat', text: at }); }
       else if (chatMode === 'whisper' && chatTo && text && text[0] !== '/') send({ t: 'whisper', to: chatTo, text });
       else if (text) { send({ t: 'chat', text }); send({ t: 'evc', name: 'Chat' }); }   // 이벤트 조건 Chat
       $('say').value = ''; $('say').blur(); $('chatbar').style.display = 'none';
@@ -602,7 +607,7 @@ function setupCommand(text) {
 const CHAT_TTL = 100 * 50;   // 100 장 × 50ms (언어 설정 2·3·8 이면 200 장)
 function log(html, cls, force) {
   if (typeof UI !== 'undefined' && UI.hist) UI.hist(html, cls);   // 대화 기록 창에도 남긴다
-  if (!force && chatView[cls || 'say'] === 0) return;
+  if (!force && chatView[(cls || 'say').split(' ')[0]] === 0) return;
   const d = document.createElement('div'); if (cls) d.className = cls; d.innerHTML = html;
   $('log').appendChild(d); while ($('log').children.length > 20) $('log').firstChild.remove();
   setTimeout(() => d.remove(), CHAT_TTL);
@@ -776,9 +781,17 @@ const handlers = {
   chat(m) {
     // 거부한 사람의 귓속말은 보이지 않고, 서버에 알려 보낸 사람에게 0/0/159 가 간다 (원작 서버 ProcessWhisperFailed 0x474030)
     if (m.kind === 'whisper' && m.name !== myName() && (ignoreAll || ignored.has(m.name))) { send({ t: 'whisperfail', from: m.name }); return; }
-    const p = m.kind !== 'whisper' && ents.get(m.id); if (p) { p.say = m.text; p.sayLines = null; p.sayColor = m.kind === 'shout' ? '#ffff00' : m.group ? '#00ff00' : m.kind === 'army' ? '#f09900' : '#fff'; p.sayUntil = performance.now() + SAY_MS * (p.mob ? 2 : 1); }
-    const tag = m.group ? '[그룹] ' : m.kind === 'army' ? '[군단] ' : m.kind === 'shout' ? '[외침] ' : m.kind === 'whisper' ? (m.name === myName() ? `[→${m.to}] ` : '[귓속말] ') : '';
-    log(`<span class="who">${esc(tag)}${esc(m.name)}</span>: ${esc(m.text)}`, m.group ? 'grp' : m.kind || undefined);
+    // rm3944 판 온 서버 외치기(8)·동맹 대화(9): 받은 글의 0x0c·0x0d 표시로 갈래를 정하고 색을 바꾼다. `gchat·`achat 가 꺼져 있으면 대화 줄에 넣지 않는다
+    //   (rm3944cl NewChat5 0x10002805, NewChat2 0x10002735, NewChat4 0x100027d8). 8 은 외치기(2), 9 는 군단 대화(5)로 받는다
+    const ex = m.kind === 'world' ? 8 : m.kind === 'ally' ? 9 : 0;
+    const p = m.kind !== 'whisper' && ents.get(m.id);
+    if (p) { p.say = m.text; p.sayLines = null; p.sayColor = ex === 8 ? '#5cd3e9' : ex === 9 ? '#f906ff' : m.kind === 'shout' ? '#ffff00' : m.group ? '#00ff00' : m.kind === 'army' ? '#f09900' : '#fff'; p.sayUntil = performance.now() + SAY_MS * (p.mob ? 2 : 1); }   // 말풍선 색 0x10030240
+    if ((ex === 8 && !showWorld) || (ex === 9 && !showAlly)) return;
+    // 대화 줄은 "%-14s : %s" (0x100c4d74, 0x1002478b). 이름은 14 바이트(한글 2 바이트)까지 빈칸으로 채운다
+    const nb = [...String(m.name)].reduce((n, ch) => n + (ch.charCodeAt(0) > 0x7f ? 2 : 1), 0);
+    const line = `${esc(m.name)}${'&nbsp;'.repeat(Math.max(0, 14 - nb))} : ${esc(m.text)}`;
+    const cls = m.group ? 'grp' : ex === 8 ? 'shout world' : ex === 9 ? 'army ally' : m.kind || undefined;
+    log(line, cls);
   },
   group(m) { UI.group(m, myName()); },
   trade(m) { UI.trade(m); },

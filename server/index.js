@@ -83,12 +83,13 @@ wss.on('connection', ws => {
     else if (m.t === 'ginvite') game.groups.invite(player, m.name);
     else if (m.t === 'gjoin') game.groups.join(player, String(m.leader || ''), !!m.ok);
     else if (m.t === 'gleave') game.groups.leave(player, m.name ? String(m.name) : null);
-    else if ((m.t === 'gchat' || m.t === 'whisper' || (m.t === 'chat' && !String(m.text || '').trim().startsWith('`')) || (m.t === 'army' && m.a === 'chat')) && !game.gm.canChat(player)) return;   // 벙어리·모두 벙어리 (ProcessChat 0x441070)
+    else if ((m.t === 'gchat' || m.t === 'whisper' || (m.t === 'chat' && !String(m.text || '').trim().startsWith('`')) || m.t === 'wchat' || (m.t === 'army' && (m.a === 'chat' || m.a === 'achat'))) && !game.gm.canChat(player)) return;   // 벙어리·모두 벙어리 (ProcessChat 0x441070)
     else if (m.t === 'gchat') game.groups.chat(player, m.text);
     else if (m.t === 'qput') game.quickPut(player, m.slot | 0);
     else if (m.t === 'qget') game.quickGet(player, m.q | 0);
     else if (m.t === 'quse') game.quickUse(player, m.q | 0);
     else if (m.t === 'shout') world.shout(player, m.text);
+    else if (m.t === 'wchat') game.army.wchat(player, m.text);
     else if (m.t === 'whisper') world.whisper(player, m.to, m.text);
     else if (m.t === 'whisperfail') { const q = game.findOnline(String(m.from || '')); if (q && q !== player) q.send({ t: 'whisperfail', name: player.name }); }   // 받는 쪽이 거부함 (ProcessWhisperFailed)
     else if (m.t === 'tradeask') game.trades.ask(player, m.name);
@@ -128,7 +129,7 @@ wss.on('connection', ws => {
       else if (a === 'allyclick') A.allyClick(player); else if (a === 'ally') A.allyRequest(player, m.name, m.amount);
       else if (a === 'allyans') A.allyAnswer(player, m.commander, !!m.ok); else if (a === 'allybreakclick') A.allyBreakClick(player);
       else if (a === 'allybreak') A.allyBreak(player, m.name);
-      else if (a === 'withdraw') A.withdraw(player); else if (a === 'breakup') A.breakUp(player); else if (a === 'chat') A.chat(player, m.text);
+      else if (a === 'withdraw') A.withdraw(player); else if (a === 'breakup') A.breakUp(player); else if (a === 'chat') A.chat(player, m.text); else if (a === 'achat') A.achat(player, m.text);
     }
     else if (m.t === 'inform') game.mail.inform(player, m.ev | 0);                      // 맵 클릭 영역의 이벤트 번호 (ProcessInformEvent)
     else if (m.t === 'maillist') game.mail.sendList(player, m.from | 0);
