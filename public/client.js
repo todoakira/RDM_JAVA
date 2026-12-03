@@ -499,8 +499,8 @@ addEventListener('keydown', e => {
   if (e.key === 'Enter' && myId) {
     if (document.activeElement === $('say')) {
       const text = $('say').value.trim();
-      // 귓속말 거부 (원작 도움말 1/1/38~39): `ex 는 모두, `ex 이름 은 그 사람. 같은 명령을 다시 하면 푼다
-      const ex = /^`ex(?:\s+(\S+))?$/i.exec(text);
+      // 귓속말 거부 (Main.dll 0x10076cbe~0x10076ec6): `ex·`EX·`ㄷㅌ·`거부. 이름이 없으면 모두 거부(+0xb8)를 바꾸고, 이름이 있으면 목록(+0xa78)에 있으면 빼고 없으면 넣는다
+      const ex = /^`(?:ex|EX|ㄷㅌ|거부)(?:\s+(\S+))?$/.exec(text);
       if (ex) {
         const who = ex[1];
         if (!who) { ignoreAll = !ignoreAll; log(esc(UI.M0(ignoreAll ? 0xb2 : 0xb3)), 'sys'); }   // 0/0/0xb2·0xb3
