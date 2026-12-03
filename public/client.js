@@ -262,6 +262,29 @@ function setSt(e, list) {
 }
 function setStPk(o, me) { const L = o.stIcons, i = L.indexOf('pk'), yes = o.stSet.has(37) && me.stSet.has(38); if (yes && i < 0) L.push('pk'); else if (!yes && i >= 0) L.splice(i, 1); }
 // 그리기 (0x10030990·0x1003b2d0): 머리 점 = 발 − (그림 높이 + 10). 판은 그 점 + 어긋남에, 그림은 판 안의 자리에 11×11 로
+// 발밑 빛 효과 (Main.dll 0x1003b2d0, 그림 0x1003a270, 깃발 0x1003b8a6~0x1003b8f0, rm3944cl NewLoadEffects·NewSetEffects 0x10001f6c):
+//   [효과, 이름 앞, 장 수, 장 순번, 한 장 ms, 어긋남 x, y]. 발 점 + 어긋남 + 그림 자신의 자리에 효과 4 (더하기)로 그린다.
+//   원작 것은 한 장(50ms)마다 CtPump 로 넘기고, 3944 것은 GetTickCount 로 100·120ms 마다 넘긴다. 효과 64 가 있으면 효과 8 은 그리지 않는다.
+const AURAS = [[8, '0_ssalbac1_', 16, 0, 100, -95, -144], [64, '2_ujikn1_', 7, 16, 100, -158, -144], [72, 'park_guard_', 10, 0, 120, -95, -124],
+  [6, '0_uaae00na1_', 7, 9, 150, -73, -105], [24, '0_srucpac1_', 8, 0, 100, -92, -140], [58, '2_nbgwk1_', 5, 0, 100, -60, -126]];
+function drawAuras(e, now) {
+  const S = e.stSet; if (!S || !S.size) return;
+  const s = chrSet(e.chr), sz = s && s.def.size; if (!sz) return;
+  const fx = Math.round(e.px), fy = Math.round(e.py), hy = fy - Math.abs(sz[1]) - 10;
+  for (const [n, pre, cnt, base, ms, ox, oy] of AURAS) {
+    if (!S.has(n) || (n === 8 && S.has(64))) continue;
+    const k = Math.floor(now / ms) % cnt, no = INTIDX_BY_NAME[pre + String(base + k).padStart(4, '0')], r = INTIDX && INTIDX[no];
+    const img = no !== undefined && intImg(no); if (!r || !img || !img.complete || !img.naturalWidth) continue;
+    dfxDraw(4, img, 0, 0, r[3], r[4], fx + ox + r[1], fy + oy + r[2]);
+  }
+  // 효과 28 rm-fc-mk (효과 4)·효과 29 ic-ex-hd (효과 6): 상태 그림 판 위 15점, x − 7, 15×15 까지
+  const L = e.stIcons ? e.stIcons.length : 0, top = hy + stOff(L)[1] - 15;
+  for (const [n, nm, f] of [[28, 'rm-fc-mk', 4], [29, 'ic-ex-hd', 6]]) {
+    if (!S.has(n)) continue;
+    const no = INTIDX_BY_NAME[nm], r = INTIDX && INTIDX[no], img = no !== undefined && intImg(no);
+    if (r && img && img.complete && img.naturalWidth) dfxDraw(f, img, 0, 0, Math.min(15, r[3]), Math.min(15, r[4]), fx - 7 + r[1], top + r[2]);
+  }
+}
 function drawSt(e) {
   const L = e.stIcons; if (!L || !L.length) return;
   const s = chrSet(e.chr), sz = s && s.def.size; if (!sz) return;
@@ -464,7 +487,7 @@ function frame() {
     else { const im = image('obj', o.d[0]); if (im) { if (o.d[9]) dfxDraw(o.d[9], im, o.d[1], o.d[2], o.d[3], o.d[4], o.x, o.y); else ctx.drawImage(im, o.d[1], o.d[2], o.d[3], o.d[4], o.x, o.y, o.d[3], o.d[4]); } }
   }
   drawBullets(now);
-  for (const e of visible) { drawSt(e); drawLabels(e, now); }
+  for (const e of visible) { drawAuras(e, now); drawSt(e); drawLabels(e, now); }
   if (me) {
     $('hud').innerHTML = `<b>${map.name}</b> (맵 ${map.id})${isSafe(me.x, me.y) ? ' · <span style="color:#8f8">안전지대</span>' : ''}<br>위치 ${me.x}, ${me.y}${me.z ? "" : "\u00b7"} · ${runToggle ? '달리기' : '걷기'}`;
   }
