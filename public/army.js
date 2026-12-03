@@ -213,15 +213,18 @@ const ArmyUI = (() => {
   // ---- 관리 (0x727 → ia-z20-ba 136×325, 0x100534f0): 단추 아홉 ia-z20-bu (19, 49+약 25.4k), 글 0/0/0xf3~0xfb, 닫기 (35,281)
   //   부관 관리(0x72c)·동맹·전쟁(0x748)·공지·멤버(0x754)·군단장 관리·홀(0x75c)·본부(0x79c)·해산(0/0/0x65)
   const Z20_TOP = [49, 75, 101, 127, 152, 176, 202, 227, 252];
-  function manage() {
+  // 받은 0x727 의 바이트가 2 (부관) 이면 동맹·전쟁·군단장 관리·본부·해산 단추를 끈다: 셋째 칸 그림(EnableButton 0 → 상태 2), 글은 0xa0a0a0 (Main.dll 0x10054900, ExStage ShowTextAfterDisabled 0x10010bd0)
+  const MNG_OFF = [1, 2, 5, 7, 8];
+  function manage(kind) {
     const d = win('arMng', 492, 136, 325);
     if (!d.dataset.ok) {
       d.dataset.ok = 1;
       const act = [() => ltMenu(), () => allyMenu(), () => A({ a: 'warmanage' }), () => bulletin(), () => A({ a: 'members' }), () => cmdMenu(), () => A({ a: 'agitmanage' }), () => A({ a: 'basemanage' }),
         () => UI.msgBox(M0(0x65), ['yes', 'no'], y => { if (y) { A({ a: 'breakup' }); hide(d); } })];
-      act.forEach((fn, k) => btn(d, 493, 19, Z20_TOP[k], 97, 23, fn, M0(0xf3 + k).trim()));
+      d._btns = act.map((fn, k) => { const b = btn(d, 493, 19, Z20_TOP[k], 97, 23, () => { if (!b._off) fn(); }, M0(0xf3 + k).trim()); return b; });
       btn(d, 553, 35, 281, 60, 20, () => hide(d));
     }
+    d._btns.forEach((b, k) => { const off = kind === 2 && MNG_OFF.includes(k); b._off = off; b.style.backgroundPosition = off ? '0 -46px' : '0 0'; b.style.color = off ? '#a0a0a0' : '#fff'; b.style.cursor = off ? 'default' : ''; });
     show(d);
   }
   // 공지 고르기 (ia-z21-ba 190×108, 0x100579c0): 단추 둘 ia-z21-bu (22,19) (22,44), 닫기 (64,76)
@@ -705,7 +708,7 @@ const ArmyUI = (() => {
       case 'askjoin': UI.msgBox(fmt(M0(0x158), m.army, m.commander), ['yes', 'no'], y => A({ a: 'hireans', commander: m.commander, ok: y ? 1 : 0 })); break;
       case 'info': info(m); break;
       case 'members': members(m); break;
-      case 'manage': manage(); break;
+      case 'manage': manage(m.kind); break;
       case 'notice': noticeWin(m.text, m.kind); break;
       case 'noticed': UI.sysLine(M0(0x19e)); break;
       case 'badge': UI.armyName = m.name; break;
