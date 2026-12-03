@@ -329,8 +329,12 @@ function frame() {
 // ---------- 기술 효과 그림 (총알) ----------
 // 기술 정보의 e(+8) 가 총알 그림 번호다: DATAs/Bul/bul<e>.rmd (Main.dll 0x10023f33 에서 기술의 +8 바이트를 총알 만들기 0x1002f820 에 넘긴다).
 // 총알 그림의 동작 0 은 날아가는 모양(방향별), 동작 1 은 맞은 자리의 모양. 동작 0 이 없으면 맞은 자리 모양만 나온다.
-// 날아가는 속도(한 칸 50ms 에 몇 점)는 총알 번호마다 정해져 있다 (Main.dll 0x1002f87f 의 분기표, 나머지는 23).
-const BUL_SPEED = { 1: 15, 2: 15, 3: 15, 6: 25, 13: 20, 16: 15, 18: 13, 19: 18, 23: 10, 24: 10, 25: 10, 40: 18, 43: 23, 52: 10, 53: 10, 54: 14, 64: 15, 65: 15, 67: 15, 71: 8, 81: 1, 82: 1, 83: 10, 84: 10, 85: 1, 86: 1, 87: 1, 88: 1, 90: 12 };
+// 총알 만들기 0x1002f820 의 분기표: 총알 번호마다 [기다리는 장 수, 빠르기]. 나머지는 [23, 4].
+//   기다리는 장 수(+0x40): 그동안 총알은 보이지 않는다 (그리기 0x1002ef90). 시전 동작을 기다리는 몫이다.
+//   빠르기(+0x5c): 한 장(50ms)에 긴 축으로 빠르기×8 점, 짧은 축은 그 비율만큼 (0x1002eff0).
+const BUL_TAB = { 1: [15, 6], 2: [15, 4], 3: [15, 4], 16: [15, 4], 64: [15, 4], 65: [15, 4], 67: [15, 4], 6: [25, 4], 13: [20, 4], 18: [13, 6], 19: [18, 3],
+  23: [10, 4], 52: [10, 4], 53: [10, 4], 83: [10, 4], 24: [10, 6], 25: [10, 6], 40: [18, 6], 43: [23, 6], 54: [14, 4], 71: [8, 4], 81: [1, 8], 82: [1, 8], 84: [10, 8],
+  85: [1, 10], 86: [1, 10], 87: [1, 10], 88: [1, 10], 90: [12, 4] };
 const bulSets = new Map(), bullets = [];
 function bulSet(no) {
   let s = bulSets.get(no);
@@ -351,27 +355,51 @@ function pxDir(ax, ay, bx, by) {                                   // grid.direc
   return dy > 0 ? (2 * adx < ady ? 2 : 1) : (2 * adx < ady ? 8 : 7);
 }
 // from: 시작 엔티티(없으면 to 자리에서 바로 터짐), to: 엔티티 또는 {px, py}
+// 원작 (0x10023d97, 0x1002f1b0): 시작점과 겨누는 점은 캐릭터 자리(+0x80,+0x84)에서 15점 위. 맞은 모양도 대상 자리 15점 위에 그린다.
 function addBullet(no, from, to) {
   if (!no) return;
   bulSet(no);
-  bullets.push({ no, x: from ? from.px : to.px, y: from ? from.py - 40 : to.py, to, t0: performance.now(), phase: from ? 0 : 1, dir: from ? pxDir(from.px, from.py, to.px, to.py) : 2 });
+  const [wait, spd] = BUL_TAB[no] || [23, 4];
+  bullets.push({ no, x: from ? from.px : to.px, y: from ? from.py - 15 : to.py - (to.id !== undefined ? 15 : 0), to, phase: from ? 0 : 1, wait: from ? wait : 0, spd, dir: 2, k: 0, vx: 0, vy: 0, acc: 0, last: performance.now() });
+}
+// 한 장(50ms) 처리: 0x1002f1b0
+function bulTick(b, s) {
+  if (b.wait > 0) { b.wait--; return true; }
+  b.vis = true;
+  const tx = b.to.px, ty = b.to.py - (b.to.id !== undefined || b.phase === 0 ? 15 : 0);
+  if (b.phase === 0) {
+    // 대상 자리 ±20 점 네모 안에 들어오면 맞음 (0x10032970)
+    if (b.x >= b.to.px - 20 && b.x < b.to.px + 20 && b.y >= b.to.py - 20 && b.y < b.to.py + 20) { b.phase = 1; b.k = 0; }
+    else {                                                        // 겨누기 0x1002eff0
+      b.dir = pxDir(b.x, b.y, tx, ty);
+      const ux = tx - b.x, uy = ty - b.y, v = b.spd * 8;
+      if (Math.abs(uy) <= Math.abs(ux)) { b.vx = Math.sign(ux) * v; b.vy = ux ? Math.trunc(v * uy / Math.abs(ux)) : 0; }
+      else { b.vy = Math.sign(uy) * v; b.vx = Math.trunc(v * ux / Math.abs(uy)); }
+    }
+  }
+  if (b.phase === 1) { b.x = tx; b.y = ty; b.vx = b.vy = 0; }
+  if (b.to.id !== undefined && ents.get(b.to.id) !== b.to) return false;   // 대상이 없어지면 총알도 없앤다 (0x100353e0 실패)
+  let fr = s.def.anims[b.phase] && (s.def.anims[b.phase][b.dir] || s.def.anims[b.phase][2]);
+  if (b.phase === 0 && !fr) { b.phase = 1; b.k = 0; fr = s.def.anims[1] && (s.def.anims[1][b.dir] || s.def.anims[1][2]); b.x = tx; b.y = b.to.py - 15; }
+  if (b.phase === 1) { if (!fr || b.k >= fr.length) return false; b.fi = fr[b.k]; }   // 맞은 모양을 다 돌면 끝 (+0x4c)
+  else b.fi = fr[b.k % fr.length];
+  b.k++;
+  // 옮기기: 남은 거리가 한 걸음보다 짧은 축은 목표에 붙인다
+  const dx = Math.abs(tx - b.x), dy = Math.abs(ty - b.y), sx = Math.abs(b.vx), sy = Math.abs(b.vy);
+  if (dx <= sx && dy <= sy) { b.x = tx; b.y = ty; }
+  else if (dx < sx && sy <= dy) { b.x = tx; b.y += b.vy; }
+  else if (!(dx < sx) && dy < sy) { b.y = ty; b.x += b.vx; }
+  else { b.x += b.vx; b.y += b.vy; }
+  return true;
 }
 function drawBullets(now) {
   for (let i = bullets.length - 1; i >= 0; i--) {
     const b = bullets[i], s = bulSet(b.no);
-    if (!s) { if (now - b.t0 > 3000) bullets.splice(i, 1); continue; }
-    const tx = b.to.px, ty = b.to.py - 40;
-    if (b.phase === 0) {
-      const fly = s.def.anims[0] && (s.def.anims[0][b.dir] || s.def.anims[0][2]);
-      const step = (BUL_SPEED[b.no] || 23) * (now - (b.last || b.t0)) / ANIM_MS; b.last = now;
-      const dx = tx - b.x, dy = ty - b.y, d = Math.hypot(dx, dy);
-      if (!fly || d <= step) { b.phase = 1; b.t0 = now; b.x = tx; b.y = ty; }
-      else { b.x += dx / d * step; b.y += dy / d * step; const k0 = Math.floor((now - b.t0) / ANIM_MS); Sound.frameSound(s.def, 0, k0, b, 's0'); drawBulFrame(s, b, fly[k0 % fly.length]); continue; }
-    }
-    const hit = s.def.anims[1] && (s.def.anims[1][b.dir] || s.def.anims[1][2]);
-    const k = Math.floor((now - b.t0) / ANIM_MS);
-    if (!hit || k >= hit.length) { bullets.splice(i, 1); continue; }
-    b.x = tx; b.y = b.to.py; Sound.frameSound(s.def, 1, k, b, 's1'); drawBulFrame(s, b, hit[k]);
+    if (!s) { if (now - b.last > 3000) bullets.splice(i, 1); continue; }
+    let alive = true;
+    while (alive && now - b.last >= ANIM_MS) { b.last += ANIM_MS; alive = bulTick(b, s); if (alive && b.vis && b.fi !== undefined) Sound.frameSound(s.def, b.phase, b.k - 1, b, 's' + b.phase); }
+    if (!alive) { bullets.splice(i, 1); continue; }
+    if (b.vis && b.fi !== undefined) drawBulFrame(s, b, b.fi);
   }
 }
 function drawBulFrame(s, b, fi) {
