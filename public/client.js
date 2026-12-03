@@ -386,7 +386,8 @@ const send = m => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
 // 맵의 클릭 영역 (.rmm 머리, tools/map_rects.js). 누르면 그 이벤트 번호를 서버에 알린다 (게시판 1, 우체통 2 등)
 function rectAt(wx, wy) { return ((map && map.rects) || []).find(r => wx >= r[1] && wx < r[3] && wy >= r[2] && wy < r[4]) || null; }
 let moveLocked = false;
-const refuse = { trade: 0, recall: 0, revive: 0 };   // 교환요청·리콜·부활 거부 (10005f10 의 1·2·0x400)   // 0x46f: 운영자가 맵 전체를 멈춤 (SetMoveMode)
+const refuse = { trade: 0, recall: 0, revive: 0 };
+let clickMove = 0, shortKey = 0;   // `이동모드 (+0x75dc0: 1 이면 누를 때만 간다, 0 이면 누르고 있는 동안 간다), `단축키모드 (+0x75dd8: 켜면 1~8 로 빠른 창)   // 교환요청·리콜·부활 거부 (10005f10 의 1·2·0x400)   // 0x46f: 운영자가 맵 전체를 멈춤 (SetMoveMode)
 function sendMove() {
   if (!lastPtr || moveLocked) return;
   const wx = lastPtr.x / zoom + camX, wy = lastPtr.y / zoom + camY;
@@ -426,7 +427,7 @@ cv.addEventListener('pointerdown', e => {
   if (gi) { targetId = 0; send({ t: 'pickup', id: gi.id, run: runToggle !== shift }); return; }
   const ra = rectAt(e.clientX / zoom + camX, e.clientY / zoom + camY);
   if (ra) { send({ t: 'inform', ev: ra[0] }); return; }
-  lastPtr = { x: e.clientX, y: e.clientY }; sendMove(); holdTimer = setInterval(sendMove, 300);
+  lastPtr = { x: e.clientX, y: e.clientY }; sendMove(); if (clickMove) lastPtr = null; else holdTimer = setInterval(sendMove, 300);
 });
 cv.addEventListener('pointermove', e => { mouse = { x: e.clientX, y: e.clientY }; if (lastPtr) lastPtr = mouse; });
 addEventListener('pointerup', () => { clearInterval(holdTimer); lastPtr = null; });
@@ -455,6 +456,8 @@ addEventListener('keydown', e => {
         const done = () => { $('say').value = ''; $('say').blur(); $('chatbar').style.display = 'none'; e.preventDefault(); };
         if (['xy', 'XY', '좌표', '위치'].includes(c0) && me) { log(esc(UI.M0(0xa3).replace('%s', UI.msg(0, 6, map.id) || '').replace('%d', me.x).replace('%d', me.y)), 'sys'); done(); return; }   // 0/0/0xa3 (맵 이름은 6/1)
         if (['gudsh', '형노'].includes(c0) && me) { log(esc(UI.M0(0x59).replace('%d', map.id).replace('%d', me.x).replace('%d', me.y)), 'sys'); done(); return; }       // 0/0/0x59 (맵 번호)
+        if (['이동모드', 'movemode'].includes(c0)) { clickMove = clickMove ? 0 : 1; done(); return; }   // 10005e80: 바꾸기
+        if (['단축키모드', 'shortkeymode'].includes(c0)) { if (['켜기', 'on'].includes(a1)) shortKey = 1; else if (['끄기', 'off'].includes(a1)) shortKey = 0; done(); return; }
         const key = { '교환요청': 'trade', asktrade: 'trade', '리콜': 'recall', recall: 'recall', '부활': 'revive', revive: 'revive' }[c0];
         if (key) {
           if (['거부', 'refused', 'off'].includes(a1)) refuse[key] = 1; else if (['허용', 'accepted', 'on'].includes(a1)) refuse[key] = 0;
@@ -480,7 +483,7 @@ addEventListener('keydown', e => {
   } else if (!typing && myId && /^F[1-8]$/.test(e.key)) {
     // 원작 도움말: [F1] 상태 창, [F2] 캐릭터 창, [F3] 아이템 창, [F4] 장비 창, [F5] 기술 창 (Message.ctf 1/1/52~65)
     e.preventDefault(); UI.menu(['gauge', 'winChr', 'winInv', 'winEq', 'skill', 'group', 'winHist', 'quick'][Number(e.key.slice(1)) - 1]);   // [F6] 그룹, [F7] 대화 기록, [F8] 빠른 창 (1/1/52~75)
-  } else if (!typing && myId && e.ctrlKey && /^Digit[1-8]$/.test(e.code)) {
+  } else if (!typing && myId && (e.ctrlKey || shortKey) && /^Digit[1-8]$/.test(e.code)) {   // 단축키모드면 CTRL 없이도 (0x10013295)
     e.preventDefault(); send({ t: 'quse', q: Number(e.code[5]) - 1 });   // 빠른 창 아이템 CTRL+1~8 (1/1/123)
   } else if (!typing && myId && e.ctrlKey && /^Key[A-Z]$/.test(e.code) && SKILL_KEYS.includes(e.code[3].toLowerCase())) {
     // 브라우저가 가로채는 조합(CTRL+W, CTRL+T 등)은 막을 수 없다
