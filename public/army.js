@@ -9,7 +9,7 @@ const ArmyUI = (() => {
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const A = o => send(Object.assign({ t: 'army' }, o));
   // 창 하나: 원작 배경 그림. 자리는 원작 창 만들기의 CRect (화면 가운데로 계산된 값, 0x1000eb20~)
-  const WIN_POS = {"arComp":[327,235],"arRes":[275,207],"arResNew":[293,217],"arResInfo":[293,124],"arCreate":[286,126],"arCore":[293,160],"arEmp":[282,243],"arMng":[332,137],"arBul":[305,246],"arCmd":[305,246],"arNot":[272,217],"arMem":[293,6],"arLt":[295,218],"arPerm":[295,158],"arPw":[286,230],"arLtNew":[290,202],"arAlly":[336,248],"arAllyAsk":[286,230],"arAllyBrk":[285,246],"arAgit":[274,162],"arAgRent":[286,230],"arSafe":[331,248],"arSafeM":[307,207],"arSafeM10":[307,50],"arSafeI":[179,69],"arAgMng":[320,235],"arShopTax":[280,220],"arTax":[299,237],"arBase":[305,215],"arGuardK":[331,235],"arGuardAdd":[288,220],"arRepair":[239,163],"arBaseSafe":[334,204],"arWar":[331,235],"arWarList":[293,208],"arWarPlace":[293,208],"arWarDecl2":[292,199],"arCode":[332,223]};
+  const WIN_POS = {"arComp":[327,235],"arRes":[275,207],"arResNew":[293,217],"arResInfo":[293,124],"arCreate":[286,126],"arCore":[293,160],"arEmp":[282,243],"arMng":[332,137],"arBul":[305,246],"arCmd":[305,246],"arNot":[272,217],"arMem":[293,6],"arLt":[295,218],"arPerm":[295,158],"arPw":[286,230],"arLtNew":[290,202],"arAlly":[336,248],"arAllyAsk":[286,230],"arAllyBrk":[285,246],"arAgit":[274,162],"arAgRent":[286,230],"arSafe":[331,248],"arSafeM":[307,207],"arSafeM10":[307,50],"arSafeI":[179,69],"arAgMng":[320,235],"arShopTax":[280,220],"arTax":[299,237],"arBase":[305,215],"arGuardK":[331,235],"arGuardAdd":[288,220],"arRepair":[239,163],"arBaseSafe":[334,204],"arWar":[331,235],"arWarList":[293,208],"arWarPlace":[293,208],"arWarDecl2":[292,199],"arCode":[332,223],"arLtChg":[270,243]};
   function win(id, img, w, h) {
     let d = el(id); if (d) return d;
     d = document.createElement('div'); d.id = id; d.className = 'win armyw';
@@ -286,12 +286,25 @@ const ArmyUI = (() => {
     if (!d.dataset.ok) {
       d.dataset.ok = 1;
       btn(d, 484, 23, 20, 160, 23, () => employ('lt'), M0(0xfc).trim());
-      btn(d, 484, 23, 46, 160, 23, () => UI.msgBox(M0(0x104), ['ok', 'cancel'], (y, from) => { if (y && from) UI.msgBox(M0(0x155), ['ok', 'cancel'], (y2, to) => { if (y2 && to) A({ a: 'changelt', from, to }); }, true); }, true), M0(0xfd).trim());
+      btn(d, 484, 23, 46, 160, 23, () => ltChange(), M0(0xfd).trim());
       btn(d, 484, 23, 73, 160, 23, () => permWin(), M0(0xfe).trim());
       btn(d, 484, 23, 99, 160, 23, () => pwWin('ltpw'), M0(0xff).trim());
       btn(d, 457, 74, 131, 60, 20, () => hide(d));
     }
     show(d);
+  }
+  // ---- 부관 바꾸기 (ia-z19-ba 260×114, Main.dll 0x1004a8a0): 글 0/0/0x102 (25,20)~(110,36), 0x103 (25,50)~(110,66), 이름칸 (124,20)~(240,36)·(124,50)~(240,66),
+  //   OK n-ia-ok-bu (85,80), CANCEL n-ia-aa-bu (140,80). 두 이름(17 바이트씩)을 보낸다 (ProcessChangeSubCommander 0x414140: 지금 부관, 새 부관)
+  function ltChange() {
+    const d = win('arLtChg', 491, 260, 114);
+    if (!d.dataset.ok) {
+      d.dataset.ok = 1;
+      text(d, 25, 20, 85, 16, M0(0x102)); text(d, 25, 50, 85, 16, M0(0x103));
+      input(d, 124, 20, 116, 16, 16).id = 'arLcFrom'; input(d, 124, 50, 116, 16, 16).id = 'arLcTo';
+      btn(d, 560, 85, 80, 47, 20, () => { hide(d); A({ a: 'changelt', from: el('arLcFrom').value.trim(), to: el('arLcTo').value.trim() }); });
+      btn(d, 457, 140, 80, 60, 20, () => hide(d));
+    }
+    el('arLcFrom').value = el('arLcTo').value = ''; show(d);
   }
   // ---- 권한 (0x737 → ia-z16-ba 210×284, 0x1005c750): 부관 이름칸 (80,25), 찾기 ia-z6-bu (181,22), 권한 여섯 0/0/0x105~0x10a (20, 74+약 28.6k),
   //   칸마다 두 단추 ia-z6s-bu (126,y)(160,y) = 줌·뺌, OK (53,253), CANCEL (103,253). 비트 1 모집, 2 용병, 4 아이템, 8 돈, 16 구매, 32 홀 (RMS_ARMY_CHANGEPERMISSION)
