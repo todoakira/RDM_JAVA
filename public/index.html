@@ -39,6 +39,15 @@
   #ls .okb, #ls .cab { position: absolute; width: 125px; height: 30px; cursor: pointer; background-position: 0 0; }
   #ls .okb { background-image: url(assets/int/32.png); } #ls .cab { background-image: url(assets/int/1.png); }
   #ls .okb:hover, #ls .cab:hover { background-position: 0 -30px; }
+  /* 로그인·새 ID 창 단추 (0x10086390, 0x1008b2c0): iw-lo-bu·iw-ok-bu·iw-ca-bu 125×105 세 장 (보통 y 0, 마우스 위 y 35, 누름 y 70 — CxDXCButton 그림 0·1·3 = (0,35)·(0,70)·(0,0)).
+     변환한 그림은 빈 둘레를 잘라 낸 것이라 index.json 의 x·y 만큼 밀어 놓는다 */
+  #ls .dbu { position: absolute; width: 125px; height: 35px; cursor: pointer; background-repeat: no-repeat; }
+  #ls .dbu.lo { background-image: url(assets/int/72.png); --ox: 30px; --oy: 10px; }
+  #ls .dbu.ok { background-image: url(assets/int/74.png); --ox: 4px; --oy: 10px; }
+  #ls .dbu.ca { background-image: url(assets/int/49.png); --ox: 3px; --oy: 10px; }
+  #ls .dbu { background-position: var(--ox) var(--oy); }
+  #ls .dbu:hover { background-position: var(--ox) calc(var(--oy) - 35px); }
+  #ls .dbu:active { background-position: var(--ox) calc(var(--oy) - 70px); }
   #ls .body { position: absolute; width: 220px; height: 387px; background-repeat: no-repeat; background-position: 0 0; }
   #slots .slot { position: absolute; top: 31px; width: 220px; height: 387px; cursor: pointer; }
   #slots .nm { position: absolute; left: 0; top: 339px; width: 218px; height: 46px; text-align: center; color: #c8c800; font: bold 13px var(--uf); line-height: 18px; padding-top: 5px; box-sizing: border-box; }
@@ -221,11 +230,11 @@
     <!-- 로그인 창 iw-lo-ba (Main.dll 0x10009687: (225,225)~(575,375)). 칸·단추는 0x10086390: ID (163,40)~(332,57), 비밀번호 (163,65)~(332,82), OK (50,100), Cancel (185,100) -->
     <div id="dlgLogin" class="dlg" style="left:225px;top:225px;width:350px;height:151px;background-image:url(assets/int/71.png)">
       <input id="nm" class="fld" maxlength="14" autocomplete="off" style="left:163px;top:40px;width:169px"><input id="pw" class="fld" type="password" maxlength="64" autocomplete="off" style="left:163px;top:65px;width:169px">
-      <div class="okb" id="lgOk" style="left:50px;top:100px"></div><div class="cab" id="lgCa" style="left:185px;top:100px"></div></div>
+      <div class="dbu lo" id="lgOk" style="left:50px;top:100px"></div><div class="dbu ca" id="lgCa" style="left:185px;top:100px"></div></div>
     <!-- 새 ID 창 iw-id-ba 500×329 (Main.dll 0x10009733: 150,126). 칸·단추는 0x1008b2c0: 입력칸 (207, 31+24k)~(479, 46+24k) 열 개 중 앞 셋을 ID·비밀번호·확인으로 쓴다, OK (125,282), Cancel (250,282) -->
     <div id="dlgNew" class="dlg" style="left:150px;top:126px;width:500px;height:329px;background-image:url(assets/int/64.png)">
       <input id="nid" class="fld" maxlength="14" autocomplete="off" style="left:207px;top:31px;width:272px"><input id="npw" class="fld" type="password" maxlength="64" autocomplete="off" style="left:207px;top:55px;width:272px"><input id="npw2" class="fld" type="password" maxlength="64" autocomplete="off" style="left:207px;top:79px;width:272px">
-      <div class="okb" id="nwOk" style="left:125px;top:282px"></div><div class="cab" id="nwCa" style="left:250px;top:282px"></div></div>
+      <div class="dbu ok" id="nwOk" style="left:125px;top:282px"></div><div class="dbu ca" id="nwCa" style="left:250px;top:282px"></div></div>
   </div>
   <!-- 캐릭터 고르기 (Main.dll 0x10015370): if-co-ba, 칸마다 전신 if-co-* 220×387 을 (49|291|532, 31) 에, 이름 칸 (x, 370)~(x+218, 416).
        단추 (250, 456~576) 300×24, 그림은 세 칸 (0, 24, 48) -->
