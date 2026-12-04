@@ -124,8 +124,7 @@ const UI = (() => {
     if (!shop) return;
     const box = el('shopcells'); box.innerHTML = ''; const list = shopList();
     const rows = Math.max(4, Math.ceil(list.length / 6)); shopTop = Math.max(0, Math.min(shopTop, rows - 4));
-    el('shoptitle').textContent = `${shop.name} · ${shopMode === 'buy' ? '사기' : '팔기'}`;
-    el('sbBuy').classList.toggle('on', shopMode === 'buy'); el('sbSell').classList.toggle('on', shopMode === 'sell');
+    el('sbAct').style.backgroundImage = `url(assets/int/${shopMode === 'buy' ? 158 : 157}.png)`;
     let cur = null;
     for (let r = 0; r < 4; r++) for (let c = 0; c < 6; c++) {
       const it = list[(shopTop + r) * 6 + c]; if (!it) continue;
@@ -134,17 +133,23 @@ const UI = (() => {
       e.onclick = () => { shopSel = key; drawShop(); };
       // 두 번 누르면 1개 확인 (0x28 사기 / 0x29 팔기, 예·아니오 0x31), 오른쪽 단추는 개수 묻기 (0x26 / 0x27, 입력 0x32) (0x10092850, 0x100929f0)
       e.ondblclick = () => { shopSel = key; drawShop(); msgBox(fmtC(M0(shopMode === 'buy' ? 0x28 : 0x29), it.name, it.price), ['yes', 'no'], y => { if (y) deal(key, 1); }); };
-      e.oncontextmenu = ev => { ev.preventDefault(); shopSel = key; drawShop(); msgBox(fmtC(M0(shopMode === 'buy' ? 0x26 : 0x27), it.name), ['ok', 'cancel'], (y, v) => { if (!y) return; const n = Math.floor(Number(v)); if (n >= 1) deal(key, n); else msgBox(M0(0x2a), ['ok']); }, true); };
+      e.oncontextmenu = ev => { ev.preventDefault(); shopSel = key; drawShop(); shopAsk(key); };
       box.appendChild(e);
     }
     arrow(box, 270, 38, () => { shopTop--; drawShop(); }); arrow(box, 270, 176, () => { shopTop++; drawShop(); });
-    // 고른 물건 (0x10092ca0): 이름(+0xc), 취급 가격(0x4e), 사기는 남은 수량(0x4f, 제한 없음 0x50) / 팔기는 소지 수량(0x51), 능력치, 요건(0x53), 설명. 고르지 않으면 비운다
-    el('shoptxt').textContent = cur ? [cur.name, fmtC(M0(0x4e), cur.price) + '   ' + (shopMode === 'buy' ? M0(0x4f) + (cur.stock < 0 ? M0(0x50) : String(cur.stock)) : fmtC(M0(0x51), cur.n)), statText(cur), reqText(cur), cur.desc || ''].join('\n') : '';
+    // 고른 물건 (0x10092ca0): +0x6d0 이름(+8), +0x7ec 취급 가격(0x4e), +0x908 남은 수량(0x4f, 제한 없음 0x50) / 소지 수량(0x51),
+    //   +0xa24 설명(+0xc), +0xb40 요건(0x53), +0xc5c 능력치. 고르지 않으면 비운다
+    shText(cur ? [cur.name, fmtC(M0(0x4e), cur.price), shopMode === 'buy' ? M0(0x4f) + (cur.stock < 0 ? M0(0x50) : String(cur.stock)) : fmtC(M0(0x51), cur.n), cur.desc || '', reqText(cur), statText(cur)] : []);
   }
   const deal = (key, n) => send(shopMode === 'buy' ? { t: 'buy', idx: key, n } : { t: 'sell', slot: key, n });
-  el('sbBuy').onclick = () => { if (exch) { const it = exch.items.find(q => q.id === exSel); if (it) exchBuyAsk(it, true); return; } if (shopMode === 'buy' && shopSel >= 0) deal(shopSel, 1); else { shopMode = 'buy'; shopSel = -1; shopTop = 0; drawShop(); } };
-  el('sbSell').onclick = () => { if (exch) return openXs(); if (shopMode === 'sell' && shopSel >= 0) deal(shopSel, 1); else { shopMode = 'sell'; shopSel = -1; shopTop = 0; drawShop(); } };
-  el('sbCancel').onclick = () => { if (exch) closeExch(true); else closeShop(true); };
+  const shText = a => { for (let k = 0; k < 6; k++) el('shT' + k).textContent = a[k] || ''; };
+  // 고른 물건의 개수 묻기 (상점 0x26 / 0x27, 입력 0x32)
+  function shopAsk(key) {
+    const it = shopList().find(q => (shopMode === 'buy' ? q.idx : q.slot) === key); if (!it) return;
+    msgBox(fmtC(M0(shopMode === 'buy' ? 0x26 : 0x27), it.name), ['ok', 'cancel'], (y, v) => { if (!y) return; const n = Math.floor(Number(v)); if (n >= 1) deal(key, n); else msgBox(M0(0x2a), ['ok']); }, true);
+  }
+  // 창의 단추 (WM_COMMAND 2 → 0x10092470 사기, 3 → 0x10092590 팔기; 교환소 2 → 0x1007bef0): 고른 물건의 개수를 묻는다. 고른 것이 없으면 아무 일도 없다
+  el('sbAct').onclick = () => { if (exch) { const it = exch.items.find(q => q.id === exSel); if (it) exchBuyAsk(it, true); return; } if (shopSel >= 0) shopAsk(shopSel); };
 
   // 거래소: 상점과 같은 창(여섯 칸 × 네 줄)을 쓴다. Buy = 올라온 물건, Sell = 내 소지품에서 골라 올리기
   //  목록은 서버가 최근 것부터 스물네 건씩 준다 (0x3b9). 끝까지 내려 더 내리면 마지막 건보다 앞선 것을 더 받는다 (FUN_1007c012, 1200 건까지)
@@ -167,8 +172,7 @@ const UI = (() => {
     const box = el('shopcells'); box.innerHTML = '';
     const list = exMode === 'buy' ? exch.items.map(q => ({ ...q, key: q.id })) : inv.items.map((it, slot) => ({ ...it, key: slot }));
     const rows = Math.max(4, Math.ceil(list.length / 6)); exTop = Math.max(0, Math.min(exTop, rows - 4));
-    el('shoptitle').textContent = exch.name;
-    el('sbBuy').classList.toggle('on', exMode === 'buy'); el('sbSell').classList.toggle('on', exMode === 'sell');
+    el('sbAct').style.backgroundImage = 'url(assets/int/158.png)';
     let cur = null;
     for (let r = 0; r < 4; r++) for (let c = 0; c < 6; c++) {
       const it = list[(exTop + r) * 6 + c]; if (!it) continue;
@@ -180,14 +184,8 @@ const UI = (() => {
     }
     arrow(box, 270, 38, () => { exTop--; drawExch(); });
     arrow(box, 270, 176, () => { if (exMode === 'buy' && exTop >= rows - 4) exchMore(); exTop++; drawExch(); });
-    const t = el('shoptxt'); t.textContent = '';
-    const line = s => { const d = document.createElement('div'); d.textContent = s; t.appendChild(d); return d; };
-    if (cur && exMode === 'buy') {   // 고른 물건 (FUN_1007c610): 이름, 값(0xa9)·수량(0xaa), 설명, 파는 사람·살 사람(0xab, 비면 0xac)
-      line(cur.name); line(M0(0xa9).replace('%u', cur.price) + '   ' + M0(0xaa) + ' ' + cur.n);
-      for (const s of statText(cur).split('\n')) line(s);
-      if (cur.desc) line(cur.desc);
-      for (const s of M0(0xab).replace('%s', cur.seller).replace('%s', cur.buyer || M0(0xac)).split('\n')) line(s);
-    } else if (cur) line(cur.name + (cur.n > 1 ? ' × ' + cur.n : ''));
+    // 고른 물건 (0x1007c610): +0x4c8 이름, +0x5e4 가격(0xa9), +0x700 수량(0xaa + "%u"), +0x81c 판 사람·살 수 있는 사람(0xab, 비면 0xac), +0x938 요건(0x53), +0xa54 능력치
+    shText(cur && exMode === 'buy' ? [cur.name, fmtC(M0(0xa9), cur.price), M0(0xaa) + cur.n, fmtC(M0(0xab), cur.seller, cur.buyer || M0(0xac)), reqText(cur), statText(cur)] : []);
   }
   // 첫 메뉴: 그림의 줄을 누른다 (줄 높이는 그림에서 잰 값 18·17·18 …). 고른 뒤에 큰 창을 연다
   function topMenu(img, h, rows, pick) {
