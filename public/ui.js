@@ -368,6 +368,23 @@ const UI = (() => {
   // 두 번 클릭: 대상이 필요 없는 기술은 바로 쓰고, 필요한 기술은 골라 둔다
   el('winSk').addEventListener('dblclick', e => { if (!pickSk(e)) return; if (isSelfSkill(skillSel)) useSelfSkill(skillSel); });
   el('winSk').addEventListener('contextmenu', e => { e.preventDefault(); pickSk(e); });
+  // 끌어다 놓기: 기술 그림을 맵 위 대상(또는 자리)에 놓으면 그 기술을 쓴다 (원작 도움말 1/1/132~135)
+  el('winSk').addEventListener('pointerdown', ev => {
+    const c = ev.target.closest('.skc'); if (!c || ev.button !== 0) return;
+    const id = Number(c.dataset.sk), sx = ev.clientX, sy = ev.clientY; let g = null;
+    const move = e => {
+      if (!g && Math.hypot(e.clientX - sx, e.clientY - sy) < 6) return;
+      if (!g) { g = document.createElement('div'); g.style.cssText = `position:fixed;width:35px;height:35px;pointer-events:none;z-index:99;opacity:.85;${skIcon(id, 0)}`; document.body.appendChild(g); }
+      g.style.left = (e.clientX - 17) + 'px'; g.style.top = (e.clientY - 17) + 'px';
+    };
+    const up = e => {
+      removeEventListener('pointermove', move); removeEventListener('pointerup', up);
+      if (!g) return; g.remove();
+      const under = document.elementFromPoint(e.clientX, e.clientY);
+      if (under && under.id === 'cv' && window.skillDrop) window.skillDrop(id, e.clientX, e.clientY);
+    };
+    addEventListener('pointermove', move); addEventListener('pointerup', up);
+  });
   el('winSk').addEventListener('mouseover', e => { const c = e.target.closest('.skc'); const v = c ? Number(c.dataset.sk) : 0; if (v !== skHover) { skHover = v; drawSk(); } });
   el('winSk').addEventListener('mouseleave', () => { skHover = 0; drawSk(); });
   // 대상을 고르지 않는 기술: 기술 칸 m (+0x2c) 이 0 (Main.dll 0x1001ac2f·0x1001213e·0x1001b029). m 이 0 이 아니면 이름 뒤에 0/0/0x58 '(대상 지정)' (0x100955a1)

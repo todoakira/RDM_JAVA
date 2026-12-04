@@ -639,6 +639,22 @@ function sendMove() {
   send({ t: 'evc', name: wantRun() ? 'Run' : 'Walk' });   // 이벤트 조건 Walk / Run
   marker = { x, y, z, until: performance.now() + 600 };
 }
+// 기술을 화면의 한 곳에 쓴다: 오른쪽 단추(빠른 기술), 기술 창에서 끌어다 놓기 (원작 도움말 1/1/132~135)
+function skillAt(useSk, cx, cy, m) {
+  if (m === undefined) m = mobAt(cx / zoom + camX, cy / zoom + camY);
+  const e = { clientX: cx, clientY: cy };
+    if (useSk && UI.skN(useSk) === 35 && !m) {           // Warp: 누른 자리로 (ProcessUseSkill 0x43c47c)
+      const wx = e.clientX / zoom + camX, wy = e.clientY / zoom + camY;
+      const x0 = Math.round(wx / map.tw), y0 = Math.round(wy / map.th), x1 = Math.floor(wx / map.tw), y1 = Math.floor(wy / map.th);
+      const d0 = Math.abs(wx - x0 * map.tw) / 2 + Math.abs(wy - y0 * map.th), d1 = Math.abs(wx - (x1 + .5) * map.tw) / 2 + Math.abs(wy - (y1 + .5) * map.th);
+      const [x, y, z] = d0 < d1 ? [x0, y0, 0] : [x1, y1, 1];
+      if (wpnOk(useSk)) send({ t: 'skill', sk: useSk, x, y, z });
+    }
+    else if (useSk && UI.isSelfSkill(useSk)) useSelfSkill(useSk);
+    else if (!m && useSk && UI.isAreaSkill(useSk)) useSelfSkill(useSk);     // 범위 기술을 빈 곳에: 내 자리가 중심
+    else if (m && useSk && wpnOk(useSk)) { targetId = m.id; send({ t: 'skill', sk: useSk, id: m.id, run: wantRun() }); }
+}
+window.skillDrop = (id, cx, cy) => skillAt(id, cx, cy);
 let iAmDead = false, lastAtkAt = -1e9;
 cv.addEventListener('pointerdown', e => { if (iAmDead) { send({ t: 'restart' }); return; } }, true);
 cv.addEventListener('pointerdown', e => {
@@ -651,20 +667,7 @@ cv.addEventListener('pointerdown', e => {
   }
   const m = mobAt(e.clientX / zoom + camX, e.clientY / zoom + camY);
   // 오른쪽 단추: 고른 기술을 그 몬스터에게 쓴다. 왼쪽 단추: 일반 공격
-  if (e.button === 2) {
-    const useSk = qsk[e.shiftKey ? 1 : 0] || 0;
-    if (useSk && UI.skN(useSk) === 35 && !m) {           // Warp: 누른 자리로 (ProcessUseSkill 0x43c47c)
-      const wx = e.clientX / zoom + camX, wy = e.clientY / zoom + camY;
-      const x0 = Math.round(wx / map.tw), y0 = Math.round(wy / map.th), x1 = Math.floor(wx / map.tw), y1 = Math.floor(wy / map.th);
-      const d0 = Math.abs(wx - x0 * map.tw) / 2 + Math.abs(wy - y0 * map.th), d1 = Math.abs(wx - (x1 + .5) * map.tw) / 2 + Math.abs(wy - (y1 + .5) * map.th);
-      const [x, y, z] = d0 < d1 ? [x0, y0, 0] : [x1, y1, 1];
-      if (wpnOk(useSk)) send({ t: 'skill', sk: useSk, x, y, z });
-    }
-    else if (useSk && UI.isSelfSkill(useSk)) useSelfSkill(useSk);
-    else if (!m && useSk && UI.isAreaSkill(useSk)) useSelfSkill(useSk);     // 범위 기술을 빈 곳에: 내 자리가 중심
-    else if (m && useSk && wpnOk(useSk)) { targetId = m.id; send({ t: 'skill', sk: useSk, id: m.id, run: wantRun() }); }
-    return;
-  }
+  if (e.button === 2) { skillAt(qsk[e.shiftKey ? 1 : 0] || 0, e.clientX, e.clientY, m); return; }
   // 일반 공격: 누를 때마다 한 번 (WM_LBUTTONDOWN 0x10010f00). 앞 공격과 250ms 이상 떨어져야 보낸다 (0x1002ad00, 0xf9 비교)
   if (m) { targetId = m.id; const t = performance.now(); if (t - lastAtkAt > 0xf9) { lastAtkAt = t; send({ t: 'attack', id: m.id, run: wantRun(), stay: e.ctrlKey ? 1 : 0 }); } return; }
   const nc = mobAt(e.clientX / zoom + camX, e.clientY / zoom + camY, true);
