@@ -154,7 +154,7 @@ class Events {
         p.send({ t: 'ask', ev: i, options: codes.map(c => line(c)) });
       } else if (cmd === 'Move' && p) {
         const dst = this.w.game.world(Number(w[1]));
-        if (dst) { const from = p.world; from.leave(p); dst.enter(p, Number(w[2]), Number(w[3])); }
+        if (dst && require('./world').mapQuestOk(this.w.game, p, p.world.mapId, dst.mapId)) { const from = p.world; from.leave(p); dst.enter(p, Number(w[2]), Number(w[3])); }   // SendChangeMapPacket 의 이야기 조건 (0x425800)
       }
       else if (cmd === 'BeginRandEvent' && p) {                      // 번호 중 하나를 골라, 그 이벤트의 지금 조건이 EventTriggered 면 진행 (DoEventIfProper)
         const ids = w.slice(1).map(Number).filter(x => x >= 0); if (!ids.length) continue;

@@ -72,6 +72,18 @@ const MAP_MULTI = new Set([74]);
 // 출입 레벨: rmServer.ini [MapLevel] 맵=최소,최대 (GetPrivateProfileString("MapLevel", 맵, "NoLevel") 0x43ee5d)
 const MAP_LEVEL = { 0: [1, 200], 2: [1, 150], 35: [100, 500], 69: [1, 200], 70: [300, 1000] };
 const instKeyOf = (id, p) => id + '#' + p.name;
+// 맵 이동 이야기 조건 (CanChangeToThisMapQuestState 0x425800, SendChangeMapPacket 0x43f03d 에서 알림과 함께 부른다):
+//   맵마다 구역 값이 있고, 구역 값이 더 큰 맵으로 갈 때 rmServer.ini [MapQuest] 에 그 맵이 있으면 진행 표시(+0x4170)에 그 비트가 있어야 한다 (없으면 0/2/0x75).
+//   맵 74 는 퀘스트 아이템 5/1 을 가지고 있으면 못 간다 (0/2/0x76). 300~316 (0x130 제외)은 보지 않는다 (rm3944 NewMapFix2 0x10003454)
+const MAP_REGION = [1,1,1,3,1,1,3,3,3,1,1,1,3,3,3,3,3,3,3,3,3,1,1,1,1,1,1,1,1,1,1,1,1,1,1,3,4,3,3,3,3,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,3,4,5,4,2,4,6,6,1,7,7,7,7,8,8,8,8,3,9,9,9,9,9,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,3,3,3,1,1,1,1,1,1,1,1];
+const MAP_QUEST = { 74: 1, 3: 2, 36: 8, 72: 16, 76: 256, 79: 1024, 83: 4096, 88: 32768, 93: 65536 };
+function mapQuestOk(game, p, from, to) {
+  if (to >= 0x12c && to <= 0x13c && to !== 0x130) return true;
+  if (to >= 0xbd) return true;   // 원작은 0xbd 이상을 막지만(0/2/0) 우리 판은 그 맵들도 열어 두었다 (docs/unsourced.md)
+  if (from < 0xbd && MAP_REGION[from] < MAP_REGION[to] && MAP_QUEST[to] && !((p.story || 0) & MAP_QUEST[to])) { game.story.msg(p, 0x75); return false; }
+  if (to === 0x4a && (p.qitems || []).some(e => e && e.k === 5 && e.i === 1)) { game.story.msg(p, 0x76); return false; }
+  return true;
+}
 const EV_NO_ATTACK = 18, EV_MOB_OK = [0, 19, 22], EV_LURE = 22;
 // 모습 번호로 갈리는 원작의 예외들
 const IMG_STILL = [66, 67, 68];      // 제자리에서 움직이지 않는 종류 (DoNextAction 0x47c401)
@@ -1070,6 +1082,7 @@ class World {
     if (g === 'done') return true;
     const lv = MAP_LEVEL[to];                                    // 출입 레벨 (SendChangeMapPacket 0x43ee5d, 이동 지점은 b = 1 로 부른다 ProcessTransportPacket 0x470fb0)
     if (lv) { this.game.story.msg(p, 100, lv[0], lv[1]); if (lv[0] <= lv[1] && (p.level < lv[0] || p.level > lv[1])) return false; }   // 늘 0/2/100 을 알리고, 범위 밖이면 못 간다
+    if (!mapQuestOk(this.game, p, this.mapId, to)) return false;
     const w = this.game.world(to);
     if (w) { this.leave(p); w.enter(p, pos[0], pos[1]); console.log(`[이동] ${p.name}: ${this.name} → ${w.name}`); }
     return true;
@@ -2937,4 +2950,4 @@ class Game {
   get online() { let n = 0; for (const w of this.worlds.values()) n += w.players.size; return n; }
 }
 
-module.exports = { Game, CFG };
+module.exports = { mapQuestOk: (...a) => mapQuestOk(...a), Game, CFG };
