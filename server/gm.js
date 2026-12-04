@@ -4,6 +4,9 @@
 //   1 문 열기·닫기, 워프 금지 / 2 사람 옮기기 / 4 아이템 없애기 / 8 공격 / 0x20 몹 / 0x40 운영 게시판 / 0x80 벙어리·캐릭터 제한
 //   0x200 용병군 / 0x400 PK 제재 / 0x800 운영 상점 / 0x1000 근처로 가기 / 0x2000 살아남기 / 0x8000 은신
 //   0x10000 모두 벙어리(+ 자신은 말할 수 있다) / 0x20000 모두 기술 / 0x40000 모두 정지(+ 자신은 움직일 수 있다)
+//  원작 함수: ProcessOperatorInvisible 0x40e8a0, ProcessCloseMap, ProcessPreserveItem 0x41ba30, ProcessMobRegen 0x41bcb0, ProcessChangeMoveSkillMode 0x41bd90,
+//   ProcessChangeChatMode 0x41be60, ProcessChangeSkillMode 0x41bf30, ProcessChangeMoveMode 0x41c000, ProcessManageDumbUser 0x41c290, ProcessManageUserSanction 0x41c990,
+//   ProcessManageOPArmy 0x41cd20, ProcessManageSurvivalEvent 0x41d090, ProcessOpenOPShop 0x41da80 (상점 1000 + n), ProcessWarpToUser 0x41dac0 (기록 종류는 각 함수의 InsertLog 값)
 //  명령 기록 (CGMCommandLog::InsertLog) 은 save/gm.json 의 log 에 남긴다.
 const fs = require('fs'), path = require('path');
 const { hospitalMap } = require('./spaceship');
