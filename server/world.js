@@ -1685,7 +1685,7 @@ class World {
         if (k === 2) { if (img === 78) this.userEffect(u, 59, 180, now); else if (refl) this.mobEffect(m, 5, s.p, u, now); else this.userEffect(u, 5, s.p, now); }
         else if (k === 17) { if (refl) this.mobEffect(m, 13, Math.floor(sp / 30), u, now); else this.userEffect(u, 13, this.mobShortMap() ? 5 : Math.floor(sp / 150), now); }
         else if (k === 22) { if (refl && img !== 78) this.mobEffect(m, 16, s.p, u, now); else this.userEffect(u, 16, s.p, now); }
-        else if (k === 26) this.userEffect(u, 18, this.mobShortMap() ? 5 : Math.floor(sp / 30), now);
+        else if (k === 26) { if (this.userEffect(u, 18, this.mobShortMap() ? 5 : Math.floor(sp / 30), now)) { u.mp = 0; this.game.sendStat(u); } }   // 걸리면 DecreaseMP(최대 마력 +0x42e0) → 0 (0x481db7~0x481e29)
         else if (k === 40) { if (this.userEffect(u, 16, this.mobShortMap() ? 5 : Math.floor(sp / 150), now)) { u.mp = 0; this.game.sendStat(u); } }
         continue;
       }
