@@ -131,3 +131,8 @@ CIS +0x26 명성 단계(서버 UpdateCIS 0x463c3d: 명성 > 0 → ⌊(명성−1
 - 효과 24 되돌림과 빗나감 되돌림은 한 대상 공격과 같다.
 - **값:** 몬스터 판 MOVING 식(찍은 대상 값) + T+0x30 이다. 그 뒤 DoSkillAttackUser 를 거친다.
 - **확인함:** 가는 길에 선 다른 사람도 맞는다 (UseSkillMovingAttack 0x451410: FirstInDistanceEntry + NewCheckForMovingAttack2). world.js movingAttack 이 그렇게 한다.
+
+## 숨기가 풀린 뒤 5초
+- 효과 19(숨기)가 풀릴 때 PK 상태(+0x37d0)가 0 보다 크면 +0x4354 = 5000 (0x42ced2), 아니면 0. OnTimer 가 흐른 시간만큼 줄인다 (0x43e093).
+- 그 동안 PK 가 켜져 있으면(효과 37) 일반 공격·범위 공격을 받지 않는다 (0x43a7c9, 0x43aa1b). 죽거나 다시 시작하면 0 (0x43ab7f, 0x43b9c1).
+- 공격하는 사람이 효과 19·39 이면 공격 패킷을 버린다 (0x43a7a2~0x43a7c3).

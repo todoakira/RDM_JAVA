@@ -358,9 +358,11 @@ class World {
       p.goal = { x: m.x, y: m.y, z: m.z }; p.run = !!run; return;
     }
     if (R !== 1 && !this.noObstacle(p, m)) { p.send({ t: 'm0', code: 0xb7 }); return; }
+    // 효과 39·19 면 치지 않는다. 숨기(19)가 풀리고 5초 안(+0x4354)에 PK 가 켜져 있어도 치지 않는다 (ProcessUserAttack 0x43a7a2~0x43a7d7, 범위 0x43aa09~0x43aa2a)
+    if (this.fxOn(p, 39, now) || this.fxOn(p, 19, now) || ((p.unhideUntil || 0) > now && p.pkState === 2)) return;
     if (!this.ready(p, now)) return;                             // +0x4330 (ProcessUserAttack 0x43a7dd)
     if (p.heavy) { this.game.story.msg(p, 0x180); return; }      // 너무 무거움 (+0x43b8, 0x43a7e9 / 범위 0x43a9cb)
-    p.goal = null;
+    p.goal = null; this.regenReset(p);
     p.atkAct = (rnd(32768) & 1) === 0 ? 2 : 3;                     // 공격 동작 2·3 중 하나 (클라이언트 0x1002adc0: rand() & 1, 패킷에 실어 남에게도 같게)
     const d = G.direction(p, m); if (d !== 5) p.dir = d;
     if (this.weaponShot(p)) this.rangeAttack(p, m, now);                       // 무기 +0x56 이 있으면 범위 공격 패킷 0xd4 (Main.dll 0x1002af46)
@@ -383,7 +385,9 @@ class World {
     return SK.list(p).includes(sid);
   }
   // 기술을 쓰면 효과 6 이 풀린다 (기술 0xd 는 빼고, ProcessUseSkill 0x43c4f1 / ProcessUseRecursiveSkill 0x43c74a)
-  skillUsed(p, sid) { if (sid !== 0xd && this.fxOn(p, 6)) this.fxOff(p, 6); }
+  skillUsed(p, sid) { if (sid !== 0xd && this.fxOn(p, 6)) this.fxOff(p, 6); this.regenReset(p); }
+  // 자연 회복 시계(+0x42d0)와 걸음 수(+0x42d4)를 0 으로: 공격 0x43a964, 범위 공격 0x43ab24, 기술 0x43c65c, 되풀이 기술 0x43c791, 달리기 0x43dabc, 외치기 0x44137a
+  regenReset(p) { p.regenAcc = 0; p.steps = 0; }
   // 되풀이 기술 (UseSkill 0x45eb23~0x45ebd4, rm3944 NewCheckForMultiAttack 0x10002f19·NewMultiAttack 0x10002f39):
   //   범위 기술 0x31 을 쓰면 4번, 0x133·0x13f 는 2번 더 대상 없이(내 자리 중심) 쓴다. 간격 500ms, 공격이 빠르면(효과 3·36, 이노큘레이터 64·65) 250ms
   //   (ProcessCSAttack 0x45fd90, IsNormalAttackSpeed 0x4400c0). 되풀이는 ProcessUseRecursiveSkill 0x43c680 을 거친다 (500ms 제한·무게 검사 없음)
@@ -552,7 +556,9 @@ class World {
     this.game.sendStat(p);
   }
   fxOn(o, e, now = Date.now()) { return !!(o.fx && o.fx[e] > now); }
-  fxOff(p, e) { if (p.mob) { if (p.fx) delete p.fx[e]; return; } if (p.fx && p.fx[e]) { delete p.fx[e]; if (SK.RECALC_FX.has(e)) { this.game.recalc(p, false); this.game.sendStat(p); } this.sendFx(p); } }
+  fxOff(p, e) { if (p.mob) { if (p.fx) delete p.fx[e]; return; } if (p.fx && p.fx[e]) { delete p.fx[e]; this.fxEnded(p, e); if (SK.RECALC_FX.has(e)) { this.game.recalc(p, false); this.game.sendStat(p); } this.sendFx(p); } }
+  // 숨기(효과 19)가 풀릴 때 PK 가 켜는 중이거나 켜져 있으면(+0x37d0 > 0) 5초 동안 치지 못한다 (+0x4354 = 5000, 0x42ced2). 죽거나 다시 시작하면 0 (0x43ab7f, 0x43b9c1)
+  fxEnded(p, e) { if (e === 19) p.unhideUntil = p.pkState > 0 ? Date.now() + 5000 : 0; }
   sendFx(p) { const now = Date.now(); p.send({ t: 'fx', fx: Object.entries(p.fx || {}).filter(([, t]) => t > now).map(([e, t]) => [Number(e), Math.ceil((t - now) / 1000), (p.fxSk || {})[e] || 0]) }); }
   // ---------- 싸움에 쓰이는 효과 ----------
   // 효과가 더해진 민첩성: 기본 + 장비 + (효과 17·42: min(효과 값, 기본)) + (효과 22·42 이고 총: ⌊기본 × 15 ÷ 100⌋) + (효과 30: ⌊기본 ÷ 5⌋)
@@ -1257,6 +1263,7 @@ class World {
     if (!text || !this.rateOk(p, 'shoutAt', 10000)) return;
     if (this.instKey) { p.send({ t: 'chat', id: p.id, name: p.name, text, kind: 'shout' }); return; }   // 혼자 쓰는 맵: 레벨 검사 없이 자기에게만 (0x441338 → SendLoudMessage 0x441910)
     if (p.level < 5) { this.game.story.msg(p, 0x17, 5); return; }
+    this.regenReset(p);                                          // 0x44137a
     this.broadcast({ t: 'chat', id: p.id, name: p.name, text, kind: 'shout' });
   }
   whisper(p, to, text) {
@@ -1268,6 +1275,7 @@ class World {
     if (q.world.mapId === 78) { this.game.story.msg(p, 0xab, q.name); return; }   // 받는 사람이 감옥에 있으면 0/2/171
     const m = { t: 'chat', id: p.id, name: p.name, to: q.name, text, kind: 'whisper' };
     p.send(m); q.send(m);
+    if (q.dumb && (this.game.gm.db.dumb[q.name] || 0) > Date.now()) this.game.story.msg(p, 0x6b, q.name);   // 받는 사람이 벙어리면 귓말은 가고 보낸 사람에게 0/2/107 (SendWhisperMessage 0x44199e → SendMessagePacketIfOnline 0x471660)
   }
 
   // ---------- 몬스터 ----------
@@ -2081,6 +2089,7 @@ class World {
     if (announce) this.broadcast({ t: 'die', id: d.id });
     this.game.pk.killed(d, killer);                                    // 벌칙 (Dead 0x43b2ab)
     this.game.gm.dead(d);                                              // 살아남기 끝 (ProcessDead 0x43ab74)
+    d.unhideUntil = 0;
     if (killer && !killer.mob) this.game.army.killScore(killer, d);     // 전쟁 점수 (IncreaseWarScoreIfWar: DoSkillAttackUser 0x45f6b7, ApplyAttack 0x46f343)
     if (d.trade) this.game.trades.cancel(d);
     d.hp = 0; d.dead = true; d.target = 0; d.cast = null; d.goal = null; d.pick = 0; d.talk = 0;
@@ -2115,13 +2124,14 @@ class World {
       if (p.dead) continue;
       this.script.tickPlayer(p, now); if (p.world !== this) continue;
       // 자연 회복: 10초마다. 기력이 덜 찼으면 기력만, 가득 찼으면 체력, 그다음 마력
-      if (now >= p.regenAt) {
-        p.regenAt = now + F.REGEN_MS;
-        if (p.sp < F.SP_MAX) { p.sp = Math.min(F.SP_MAX, p.sp + F.spRegen(p.pow, p.steps)); p.steps = 0; this.game.sendStat(p); }
+      // 시계(+0x42d0)는 체력·마력·기력 가운데 하나라도 덜 찼을 때만 흐른다 (OnTimer 0x43e3b7~0x43e402)
+      if ((p.hp < p.maxHp || p.mp < p.maxMp || p.sp < F.SP_MAX) && (p.regenAcc = (p.regenAcc || 0) + dt) >= F.REGEN_MS) {
+        p.regenAcc = 0;
+        if (p.sp < F.SP_MAX) { p.sp = Math.min(F.SP_MAX, p.sp + F.spRegen(p.regenPow ?? p.pow, p.steps)); p.steps = 0; this.game.sendStat(p); }   // 기골은 효과 48 이면 기본 기골 절반 + 장비 (0x43e436~0x43e45a)
         else if (p.hp < p.maxHp) { p.hp = Math.min(p.maxHp, p.hp + F.hpRegen(p.maxHp, p.chr)); this.near(p, { t: 'hp', id: p.id, hp: p.hp }); this.game.sendStat(p); }
         else if (p.mp < p.maxMp) { const e = this.eventAt(p.x, p.y); p.mp = Math.min(p.maxMp, p.mp + F.mpRegen(p.maxMp, !!e && e[0] === F.EV_MP_REST)); this.game.sendStat(p); }
       }
-      if (p.fx) { let ch = false, rc = false; for (const e in p.fx) if (p.fx[e] <= now) { delete p.fx[e]; ch = true; if (SK.RECALC_FX.has(+e)) rc = true; } if (rc) { this.game.recalc(p, false); this.game.sendStat(p); } if (ch) this.sendFx(p); }   // 효과 시간 끝 (OnSkillEffectExpired)
+      if (p.fx) { let ch = false, rc = false; for (const e in p.fx) if (p.fx[e] <= now) { delete p.fx[e]; this.fxEnded(p, +e); ch = true; if (SK.RECALC_FX.has(+e)) rc = true; } if (rc) { this.game.recalc(p, false); this.game.sendStat(p); } if (ch) this.sendFx(p); }   // 효과 시간 끝 (OnSkillEffectExpired)
       this.recurTick(p, now);
       if (p.cast) {
         const m = p.cast.user ? this.players.get(p.cast.id) : this.mobs.get(p.cast.id), s = SK.get(p.cast.sid);
@@ -2146,8 +2156,8 @@ class World {
       if (!this.canUser(n) || !this.free(n, p.id)) { p.goal = null; continue; }
       // 달리면 걸음마다 기력이 들고 회복 시계가 처음부터 다시 돈다. 걸으면 걸음 수만 센다 (ProcessUserMoving 0x43da90~0x43dc35)
       let running = p.run && p.sp > 0;
-      if (running && (this.fxOn(p, 62, now) || INOC.on(p, 11))) { p.steps = 0; }      // 효과 62 Unlimited Stamina (rm3944 NewStaminaEffect 0x100025c4) 나 이노큘레이터 11 (원래 명령 test byte [+0x402e], 0xc0 at 0x43da99): 달려도 기력이 줄지 않는다
-      else if (running) { const c = F.runCost(p.dex); p.sp = p.sp > c ? p.sp - c : 0; p.regenAt = now + F.REGEN_MS; p.steps = 0; if (++p.spSent % 4 === 0 || !p.sp) this.game.sendStat(p); }
+      if (running && (this.fxOn(p, 62, now) || INOC.on(p, 11))) { p.steps++; }      // 효과 62 Unlimited Stamina (rm3944 NewStaminaEffect 0x100025c4) 나 이노큘레이터 11 (원래 명령 test byte [+0x402e], 0xc0 at 0x43da99): 달려도 기력이 줄지 않고 걸은 것처럼 걸음 수만 센다 (0x100025ee → 0x43dc35)
+      else if (running) { const c = F.runCost(p.dex); p.sp = p.sp > c ? p.sp - c : 0; this.regenReset(p); if (++p.spSent % 4 === 0 || !p.sp) this.game.sendStat(p); }
       else p.steps++;
       this.fxOff(p, 34);                                          // 효과 34 Snipe: 움직이면 풀린다 (ProcessUserMoving 0x43da7a)
       const dir = G.direction(p, n), dur = stepMsOf(p, dir, running);
@@ -2326,7 +2336,7 @@ class Game {
   // 다시 시작: 죽은 뒤 접속자가 요청하면 체력·마력·기력을 가득 채워 부활 지점으로 보낸다 (ProcessRestart 0x43b7c0, ResetUserData 0x43bf96)
   restart(p) {
     if (!p.dead) return;
-    p.dead = false; p.hp = p.maxHp; p.mp = p.maxMp; p.sp = F.SP_MAX; p.dir = 2;
+    p.dead = false; p.hp = p.maxHp; p.mp = p.maxMp; p.sp = F.SP_MAX; p.dir = 2; p.unhideUntil = 0;
     const t = this.startPoint(); p.world.leave(p); t.world.enter(p, t.x, t.y);
   }
   weightOf(p) {
@@ -2352,7 +2362,7 @@ class Game {
     p.eqDex = eq.dex; p.eqSpi = eq.spi;
     // 효과 48 Berserker: 체력 최대·방어·회복에는 기본 기골의 절반 (InitializeHPMax 0x4346d3), 근력 공격은 두 배 (InitializeAttack 0x4349ce)
     const hpPow = (on(48) ? Math.floor(p.bPow / 2) : p.bPow) + eq.pow;
-    p.maxHp = F.hpMax(hpPow); p.maxMp = F.mpMax(p.spi); p.strAtk = F.attack(p.str) * (on(48) ? 2 : 1); p.wAtk = wAtk; p.atk = p.strAtk + wAtk;
+    p.regenPow = hpPow; p.maxHp = F.hpMax(hpPow); p.maxMp = F.mpMax(p.spi); p.strAtk = F.attack(p.str) * (on(48) ? 2 : 1); p.wAtk = wAtk; p.atk = p.strAtk + wAtk;
     p.minPct = F.minPct(p.str, p.dex);
     if (on(73)) p.minPct = Math.max(p.minPct, 100);   // 효과 73 Bull's Eye: 최소 피해 비율 100 (NewBullseyeEffect 0x100025fd)
     // 방어(장비 방어 합, +0x430c): 효과 30 Evasion 이면 + ⌊3 × 방어 ÷ 10⌋ (0x437779)
@@ -2406,7 +2416,7 @@ class Game {
   //   레벨 1, 네 능력치 10, 보너스 2, 체력 50, 마력 50, 기력 0, 돈 300, 붕어빵 5개와 주택가 1·2·3 지도, 직업별 기술 둘.
   //   시작 위치는 접속할 때 고른다: 초보존(맵 68의 6, 45) 또는 주택가2 병원(맵 22의 8, 14) (CIPClient::ProcessPacket 0x4016b6)
   join(name, send, auth, chr = 1, beginner = false, colors = null) {
-    const p = { id: this.nextId++, name, auth, chr, dir: 2, goal: null, run: false, nextAt: 0, atkAt: 0, hitAt: 0, regenAt: 0, target: 0, pick: 0, talk: 0, sp: F.SP_MAX, steps: 0, spSent: 0, dead: false, exp: 0, inv: [], money: 0, send,
+    const p = { id: this.nextId++, name, auth, chr, dir: 2, goal: null, run: false, nextAt: 0, atkAt: 0, hitAt: 0, regenAcc: 0, target: 0, pick: 0, talk: 0, sp: F.SP_MAX, steps: 0, spSent: 0, dead: false, exp: 0, inv: [], money: 0, send,
       level: CFG.startLevel, bonus: F.bonusTotal(CFG.startLevel), hp: 0, fame: 0, equip: new Array(EQUIP_SLOTS).fill(null), bank: { money: 0, items: [] },
       base: { str: F.BASE_STAT, spi: F.BASE_STAT, dex: F.BASE_STAT, pow: F.BASE_STAT } };
     let d = null; try { if (fs.existsSync(this.saveFile(name))) d = JSON.parse(fs.readFileSync(this.saveFile(name), 'utf8')); } catch (e) { console.log('저장 파일 읽기 실패', name, e.message); }
