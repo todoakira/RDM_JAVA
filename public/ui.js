@@ -132,15 +132,17 @@ const UI = (() => {
       const key = shopMode === 'buy' ? it.idx : it.slot, e = cell(it, 23 + c * 40, 40 + r * 40, key === shopSel);
       if (key === shopSel) cur = it;
       e.onclick = () => { shopSel = key; drawShop(); };
-      e.ondblclick = ev => deal(key, ev.shiftKey ? 10 : 1);
+      // 두 번 누르면 1개 확인 (0x28 사기 / 0x29 팔기, 예·아니오 0x31), 오른쪽 단추는 개수 묻기 (0x26 / 0x27, 입력 0x32) (0x10092850, 0x100929f0)
+      e.ondblclick = () => { shopSel = key; drawShop(); msgBox(fmtC(M0(shopMode === 'buy' ? 0x28 : 0x29), it.name, it.price), ['yes', 'no'], y => { if (y) deal(key, 1); }); };
+      e.oncontextmenu = ev => { ev.preventDefault(); shopSel = key; drawShop(); msgBox(fmtC(M0(shopMode === 'buy' ? 0x26 : 0x27), it.name), ['ok', 'cancel'], (y, v) => { if (!y) return; const n = Math.floor(Number(v)); if (n >= 1) deal(key, n); else msgBox(M0(0x2a), ['ok']); }, true); };
       box.appendChild(e);
     }
     arrow(box, 270, 38, () => { shopTop--; drawShop(); }); arrow(box, 270, 176, () => { shopTop++; drawShop(); });
-    el('shoptxt').textContent = cur ? `${cur.name}\n${shopMode === 'buy' ? '값' : '파는 값'} ${cur.price.toLocaleString()}${cur.weight ? ' · 무게 ' + cur.weight : ''}${shopMode === 'buy' && cur.stock >= 0 ? ' · 남은 수량 ' + cur.stock : ''}\n${cur.desc || ''}\n\n두 번 클릭: 1개 · Shift+두 번 클릭: 10개\n가진 돈 ${inv.money.toLocaleString()} `
-      : `${shopMode === 'buy' ? '살 물건을 고르세요.' : list.length ? '팔 물건을 고르세요.' : '이 상점이 사 주는 물건이 없습니다.'}\n가진 돈 ${inv.money.toLocaleString()} `;
+    // 고른 물건 (0x10092ca0): 이름(+0xc), 취급 가격(0x4e), 사기는 남은 수량(0x4f, 제한 없음 0x50) / 팔기는 소지 수량(0x51), 능력치, 요건(0x53), 설명. 고르지 않으면 비운다
+    el('shoptxt').textContent = cur ? [cur.name, fmtC(M0(0x4e), cur.price) + '   ' + (shopMode === 'buy' ? M0(0x4f) + (cur.stock < 0 ? M0(0x50) : String(cur.stock)) : fmtC(M0(0x51), cur.n)), statText(cur), reqText(cur), cur.desc || ''].join('\n') : '';
   }
   const deal = (key, n) => send(shopMode === 'buy' ? { t: 'buy', idx: key, n } : { t: 'sell', slot: key, n });
-  el('sbBuy').onclick = () => { if (exch) { const it = exch.items.find(q => q.id === exSel); if (it) exchBuyAsk(it); return; } if (shopMode === 'buy' && shopSel >= 0) deal(shopSel, 1); else { shopMode = 'buy'; shopSel = -1; shopTop = 0; drawShop(); } };
+  el('sbBuy').onclick = () => { if (exch) { const it = exch.items.find(q => q.id === exSel); if (it) exchBuyAsk(it, true); return; } if (shopMode === 'buy' && shopSel >= 0) deal(shopSel, 1); else { shopMode = 'buy'; shopSel = -1; shopTop = 0; drawShop(); } };
   el('sbSell').onclick = () => { if (exch) return openXs(); if (shopMode === 'sell' && shopSel >= 0) deal(shopSel, 1); else { shopMode = 'sell'; shopSel = -1; shopTop = 0; drawShop(); } };
   el('sbCancel').onclick = () => { if (exch) closeExch(true); else closeShop(true); };
 
@@ -152,12 +154,13 @@ const UI = (() => {
     const last = exch.items[exch.items.length - 1]; if (!last || exch.items.length >= 1200 || exAsked === last.id) return;
     exAsked = last.id; send({ t: 'exchlist', from: last.id });
   }
-  // 살 개수 (입력 창 0x31, 글 0x28): 1 ~ 남은 수가 아니면 0x2a
-  function exchBuyAsk(it) {
-    msgBox(M0(0x28).replace('%s', it.name).replace('%u', it.price), ['ok', 'cancel'], (y, v) => {
+  // 두 번 누르면 1개 확인 (0x28, 예·아니오 0x31: 0x1402 → 0x1007c200), 오른쪽 단추는 개수 묻기 (0x26, 입력 0x32: 0x1403 → 0x1007bef0). 1 ~ 남은 수가 아니면 0x2a
+  function exchBuyAsk(it, many) {
+    if (!many) { msgBox(fmtC(M0(0x28), it.name, it.price), ['yes', 'no'], y => { if (y) send({ t: 'exchbuy', id: it.id, n: 1 }); }); return; }
+    msgBox(fmtC(M0(0x26), it.name), ['ok', 'cancel'], (y, v) => {
       if (!y) return; const n = Math.floor(Number(v));
       if (n >= 1 && n <= it.n) send({ t: 'exchbuy', id: it.id, n }); else msgBox(M0(0x2a), ['ok']);
-    }, true); el('msgin').value = '1'; el('msgin').select();
+    }, true);
   }
   function drawExch() {
     if (!exch) return;
@@ -171,7 +174,8 @@ const UI = (() => {
       const it = list[(exTop + r) * 6 + c]; if (!it) continue;
       const e = cell(it, 23 + c * 40, 40 + r * 40, it.key === exSel); if (it.key === exSel) cur = it;
       e.onclick = () => { exSel = it.key; drawExch(); };
-      e.ondblclick = () => exchBuyAsk(it);
+      e.ondblclick = () => { exSel = it.key; drawExch(); if (exMode === 'buy') exchBuyAsk(it, false); };
+      e.oncontextmenu = ev => { ev.preventDefault(); exSel = it.key; drawExch(); if (exMode === 'buy') exchBuyAsk(it, true); };
       box.appendChild(e);
     }
     arrow(box, 270, 38, () => { exTop--; drawExch(); });
@@ -180,6 +184,7 @@ const UI = (() => {
     const line = s => { const d = document.createElement('div'); d.textContent = s; t.appendChild(d); return d; };
     if (cur && exMode === 'buy') {   // 고른 물건 (FUN_1007c610): 이름, 값(0xa9)·수량(0xaa), 설명, 파는 사람·살 사람(0xab, 비면 0xac)
       line(cur.name); line(M0(0xa9).replace('%u', cur.price) + '   ' + M0(0xaa) + ' ' + cur.n);
+      for (const s of statText(cur).split('\n')) line(s);
       if (cur.desc) line(cur.desc);
       for (const s of M0(0xab).replace('%s', cur.seller).replace('%s', cur.buyer || M0(0xac)).split('\n')) line(s);
     } else if (cur) line(cur.name + (cur.n > 1 ? ' × ' + cur.n : ''));
@@ -472,6 +477,30 @@ const UI = (() => {
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#winHist .htab'); if (b) { HSHOW[b.dataset.k] = HSHOW[b.dataset.k] ? 0 : 1; drawHist(); } });
   // 원작 메시지 창 (iw-me-ba, Main.dll 0x10086e20): 글, 입력칸(선택), 단추 둘 (예/아니오, 확인/취소)
   const M0 = c => (msgs && msgs[0] && msgs[0][0] && msgs[0][0][c] || '').replace(/\\n/g, '\n');
+  const fmtC = (t, ...a) => { let k = 0; return t.replace(/%[uds]/g, () => String(a[k] !== undefined ? a[k++] : '')); };
+  // 상점(0x10092ca0)·교환소(0x1007c610) 창의 능력치 줄. 분류 6 의 100~194 는 성장 바이트 (0x1d7), 그 밖의 6 은 0xcc,
+  //   분류 5 의 0x6f~0x78·0x94·0x95 는 지속 5분, 0x79~0x82·0x96·0x97 은 10분 (0x1cc), 나머지는 0x52 에 여덟 값.
+  //   값마다 (v ≥ 0 ? '+' : ' '), |v| (1,900,000,000 을 넘으면 부호 × (|v| − 1,900,000,000)), (그 경우 '%', 아니면 v < 10000 ? ' ' : ''), (v < 0 ? '?' : v < 10000 ? ' ' : '')
+  function statText(it) {
+    const k = it.k, i = it.i;
+    if (k === 6) { const g = it.g || []; return i >= 100 && i <= 0xc2 ? fmtC(M0(0x1d7), g[0] | 0, g[1] | 0, g[2] | 0, g[3] | 0, g[4] | 0) : M0(0xcc); }
+    if (k === 5 && ((i >= 0x6f && i <= 0x78) || i === 0x94 || i === 0x95)) return fmtC(M0(0x1cc), M0(0x1cd));
+    if (k === 5 && ((i >= 0x79 && i <= 0x82) || i === 0x96 || i === 0x97)) return fmtC(M0(0x1cc), M0(0x1ce));
+    const a = [];
+    for (const v of [it.hp, it.mp, it.atk, it.def, ...(it.v || [0, 0, 0, 0])].map(x => x | 0)) {
+      const ab = Math.abs(v), big = ab > 1900000000;
+      a.push(v >= 0 ? '+' : ' ', big ? Math.sign(v) * (ab - 1900000000) : ab, big ? '%' : v < 10000 ? ' ' : '', v < 0 ? '?' : v < 10000 ? ' ' : '');
+    }
+    return fmtC(M0(0x52), ...a);
+  }
+  // 요건 줄 (0x10093740 → 0x53): 쓸 수 있는 캐릭터(0x10093830: 비트 9개 모두거나 0 이면 0x54, 아니면 Message 5/k 를 ',' 로), 레벨, 무게, 근력·정신·민첩·기골
+  function reqText(it) {
+    const c = it.cls | 0, names = [];
+    for (let b = 0; b < 9; b++) if (c & (1 << b)) names.push(msgs && msgs[0] && msgs[0][5] && msgs[0][5][b] || '');
+    const who = !c || (c & 0x1ff) === 0x1ff ? M0(0x54) : names.join(',');
+    const r = it.reqStat || [];
+    return fmtC(M0(0x53), who, it.req | 0, it.weight | 0, r[0] | 0, r[1] | 0, r[2] | 0, r[3] | 0);
+  }
   const BTN = { ok: [88, 41], yes: [89, 41], cancel: [85, 45], no: [87, 45] };
   function msgBox(text, kinds, cb, input) {
     const box = el('winMsg'); el('msgtext').textContent = text;

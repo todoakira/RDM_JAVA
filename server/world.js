@@ -2483,7 +2483,9 @@ class Game {
     return this.exchData(p.exchAt.id);
   }
   exchBusy(p) { if (p.trade) { this.story.msg(p, 0xa0); return true; } return false; }   // 거래(+0x437c) 중이면 0xa0
-  exchView(e) { const f = this.itemInfo(e.k, e.i); return { id: e.t, k: e.k, i: e.i, ...iisX(e), n: e.n, price: e.price, seller: e.seller, buyer: e.buyer || '', name: f ? f.name : '?', desc: f ? f.desc || '' : '', icon: f ? f.icon : 0, weight: f ? f.weight || 0 : 0 }; }
+  // 상점·교환소 창의 물건 설명에 쓰는 값 (클라이언트 아이템 정보 +0x10~+0x2c, 요건, 캐릭터 +0x48)
+  statView(f) { return f ? { hp: f.hp || 0, mp: f.mp || 0, atk: f.atk || 0, def: f.def || 0, v: f.v || [], req: f.req || 0, reqStat: f.reqStat || [], cls: f.cls || 0 } : {}; }
+  exchView(e) { const f = this.itemInfo(e.k, e.i); return { ...this.statView(f), id: e.t, k: e.k, i: e.i, ...iisX(e), n: e.n, price: e.price, seller: e.seller, buyer: e.buyer || '', name: f ? f.name : '?', desc: f ? f.desc || '' : '', icon: f ? f.icon : 0, weight: f ? f.weight || 0 : 0 }; }
   exchList(p, from) {
     const d = this.exchOk(p); if (!d) return; from = Number(from) || 0;
     const rows = d.list.filter(e => e.n > 0 && (!from || e.t < from)).sort((a, b) => b.t - a.t).slice(0, 24);
@@ -2660,7 +2662,7 @@ class Game {
   openShop(p, shopId, npc) {
     // 군단 상점(1~24)은 세금을 붙인 값 (ProcessGetShopSellList 0x4292a7~0x429431): 창을 열 때의 세율을 그 사람에게 적어 두고 살 때도 쓴다
     p.shop = { id: shopId, npc: npc.id, tax: shopId >= 1 && shopId <= 24 ? this.army.shopTaxFor(p, shopId) : 0 };
-    const items = this.shops[shopId].map((e, idx) => { const f = this.itemInfo(e[0], e[1]); return f ? { idx, k: e[0], i: e[1], n: e[2] > 4000000000 ? -1 : e[2], price: this.taxed(this.shopPrice(e), p.shop.tax), sells: e[4] & 1, buys: e[4] & 2 ? 1 : 0, name: f.name, desc: f.desc || '', icon: f.icon, weight: f.weight || 0 } : null; }).filter(Boolean);
+    const items = this.shops[shopId].map((e, idx) => { const f = this.itemInfo(e[0], e[1]); return f ? { idx, k: e[0], i: e[1], n: e[2] > 4000000000 ? -1 : e[2], price: this.taxed(this.shopPrice(e), p.shop.tax), sells: e[4] & 1, buys: e[4] & 2 ? 1 : 0, name: f.name, desc: f.desc || '', icon: f.icon, weight: f.weight || 0, ...this.statView(f) } : null; }).filter(Boolean);
     p.send({ t: 'shop', id: shopId, name: npc.name, div: this.sellDiv(shopId), items });
   }
   shopOf(p) {
