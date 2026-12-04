@@ -207,7 +207,11 @@ function srcPixels(img, sx, sy, w, h) {
   return d;
 }
 // (dx, dy) 는 세계 좌표. 화면 점을 읽어 셈한 뒤 다시 쓴다 (확대는 정수배, 부드럽게 하지 않음)
+// 7·8 (0x10009f88·0x10009fab): Dfx 0x202 = 가로 줄마다 보이는 점 묶음의 첫 점과 끝 점만 (0x200), 한 색으로 (0x2). 7 노랑 (255,255,0), 8 흰색.
+//   에뮬레이터로 확인 (tools/dfx/t7.py). Main.dll 코드·캐릭터 겹·맵 물체 자료 어디서도 7·8 을 쓰지 않아 지금은 부르는 곳이 없다
+const EDGE = { 7: [255, 255, 0], 8: [255, 255, 255] };
 function dfxDraw(fx, img, sx, sy, w, h, dx, dy) {
+  if (EDGE[fx]) return edgeDraw(EDGE[fx], img, sx, sy, w, h, dx, dy);
   const f = dfxFn(fx); if (!f) { ctx.drawImage(img, sx, sy, w, h, dx, dy, w, h); return; }
   const S = srcPixels(img, sx, sy, w, h), Z = zoom;
   let X0 = Math.round((dx - camX) * Z), Y0 = Math.round((dy - camY) * Z), W = w * Z, H = h * Z;
@@ -220,6 +224,15 @@ function dfxDraw(fx, img, sx, sy, w, h, dx, dy) {
     for (let k = 0; k < 3; k++) { const v = f(S[si + k] >> 3, dd[di + k] >> 3, k); dd[di + k] = (v << 3) | (v >> 2); }
   }
   ctx.putImageData(D, x0, y0);
+}
+function edgeDraw(col, img, sx, sy, w, h, dx, dy) {
+  const S = srcPixels(img, sx, sy, w, h), on = i => S[i * 4 + 3] >= 128;
+  ctx.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x; if (!on(i)) continue;
+    if (x > 0 && on(i - 1) && x < w - 1 && on(i + 1)) continue;
+    ctx.fillRect(dx + x, dy + y, 1, 1);   // 그리기 변환(확대·카메라)이 걸려 있으므로 세계 좌표로
+  }
 }
 // 머리 위 상태 그림 (Main.dll 0x1003b520, rm3944cl NewSetIcons 0x1000191e). [효과 번호, 그림 이름] 을 이 차례로 보며 켜지면 뒤에 붙이고 꺼지면 뺀다 (CPtrList)
 const ST_ICONS = [[0, 'pu'], [1, 'wj'], [13, 'hr'], [2, 'pb'], [10, 'sa'], [11, 'ys'], [3, 'su'], [7, 'gj'], [14, 'sl'], [4, 'uh'], [12, 'jd'], [9, 'ps'], [15, 'p2'], [17, 'a2'],
