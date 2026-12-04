@@ -635,7 +635,7 @@ function sendMove() {
   send({ t: 'evc', name: runToggle !== shift ? 'Run' : 'Walk' });   // 이벤트 조건 Walk / Run
   marker = { x, y, z, until: performance.now() + 600 };
 }
-let iAmDead = false;
+let iAmDead = false, lastAtkAt = -1e9;
 cv.addEventListener('pointerdown', e => { if (iAmDead) { send({ t: 'restart' }); return; } }, true);
 cv.addEventListener('pointerdown', e => {
   if (!map) return;
@@ -656,7 +656,8 @@ cv.addEventListener('pointerdown', e => {
     else if (m && useSk && wpnOk(useSk)) { targetId = m.id; send({ t: 'skill', sk: useSk, id: m.id, run: runToggle }); }
     return;
   }
-  if (m) { targetId = m.id; send({ t: 'attack', id: m.id, run: runToggle !== shift }); return; }
+  // 일반 공격: 누를 때마다 한 번 (WM_LBUTTONDOWN 0x10010f00). 앞 공격과 250ms 이상 떨어져야 보낸다 (0x1002ad00, 0xf9 비교)
+  if (m) { targetId = m.id; const t = performance.now(); if (t - lastAtkAt > 0xf9) { lastAtkAt = t; send({ t: 'attack', id: m.id, run: runToggle !== shift }); } return; }
   const nc = mobAt(e.clientX / zoom + camX, e.clientY / zoom + camY, true);
   if (nc) { targetId = 0; send({ t: 'talk', id: nc.id, run: runToggle !== shift }); return; }
   const gi = groundAt(e.clientX / zoom + camX, e.clientY / zoom + camY);
@@ -912,6 +913,7 @@ const handlers = {
   },
   note(m) { log(esc(m.text), 'sys'); },
   sys(m) { const t = UI.sysText(m.code, m.args); if (t) log(esc(t), 'sys'); },
+  m0(m) { log(esc(UI.M0(m.code)), 'sys'); },   // 클라이언트 0/0 글 (예: 0xb7 가운데가 막힘, 0x1001eeb0)
   sysstr(m) { log(esc(m.text), 'sys'); },   // SendMessageStringPacket
   movemode(m) { moveLocked = !m.on; },
   quest(m) { UI.quest(m); },

@@ -97,13 +97,6 @@ function moveMode(p, now = Date.now()) {
   const fast = on(3) || INOC.on(p, 0) || on(63), mid = !on(63) && on(53), slow = on(14) || on(43) || on(55);
   return mid && !slow ? 'mid' : !fast && slow ? 'slow' : fast && !slow ? 'fast' : 'normal';
 }
-// 공격 빠르기 깃발 (0x10031d60~0x10031e1f, rm3944cl NewQuickEffect 0x10002235):
-//   +0x28 빠름 = 효과 3·36, 효과 10 이고 총, 효과 49 이고 창, (NewQuickEffect) 효과 74 이고 런처, 효과 49.  +0x2c 느림 = 효과 14·55·43
-function atkSpeed(p, now = Date.now()) {
-  const on = e => !!(p.fx && p.fx[e] > now), wc = wcOf(p);
-  const fast = on(3) || INOC.on(p, 0) || (on(10) && wc === 2) || (on(49) && wc === 4) || (on(74) && wc === 7) || on(49);
-  return { fast, slow: on(14) || on(55) || on(43) };
-}
 const stepMsOf = (p, dir, run) => stepFrames(moveMode(p), dir, run) * FRAME_MS;
 
 class World {
@@ -310,11 +303,32 @@ class World {
     p.goal = t; p.run = !!run; p.target = 0; p.cast = null; p.pick = 0; p.talk = 0;
   }
   ready(p, now) { return (now || Date.now()) >= (p.readyAt || 0); }   // +0x4330 (맵에 들어온 뒤 2초)
+  // 일반 공격 (원작 클라이언트 WM_LBUTTONDOWN 0x10010f00 → 0x1002ad00, 서버 ProcessUserAttack 0x43a790)
+  //  원작은 누를 때마다 한 번 친다. 단추를 누르고 있어도 되풀이하지 않는다 (공격 패킷은 WM_LBUTTONDOWN 에서만, 0x100115b9).
+  //  클라이언트는 앞 공격과 250ms 이상 떨어져야 보낸다 (0x1002ad00 의 0xf9 비교). 서버는 100ms 안에 거듭 온 것을 버린다.
+  //  사거리 안이 아니거나 내가 효과 5·16·18·39 면 공격하지 않고 그쪽으로 걷는다 (0x10011442~0x10011483 → 0x1001153c).
+  //  사거리: 무기 +0x55, 총이면 효과 11 + 2, 효과 34 면 25 (0x10011150~). 사거리가 1 이 아니고 가운데가 막혔으면 0/0/0xb7 (0x1001eeb0)
   attackCmd(p, id, run) {
-    // 사람도 노릴 수 있다 (PK, server/pk.js). 효과 39 면 공격할 수 없다 (ProcessUserAttack 0x43a7a2)
-    const m = this.mobs.get(id) || (id !== p.id ? this.players.get(id) : null);
-    if (p.dead || !m || this.fxOn(p, 39)) return;
-    p.target = id; p.run = !!run; p.pick = 0; p.talk = 0; p.cast = null;
+    const m = this.mobs.get(id) || (id !== p.id ? this.players.get(id) : null), now = Date.now();
+    if (p.dead || !m || (!m.mob && m.dead)) return;
+    p.pick = 0; p.talk = 0; p.cast = null; p.target = 0;
+    if (now - (p.atkCmdAt || 0) < 100) return; p.atkCmdAt = now;
+    const gun = SK.isGun(p.equip[7]);
+    let R = p.range; if (gun && this.fxOn(p, 11, now)) R += 2; if (gun && this.fxOn(p, 34, now)) R = 25;
+    if (G.dist(p, m) > R || [5, 16, 18, 39].some(e => this.fxOn(p, e, now))) { p.goal = { x: m.x, y: m.y, z: m.z }; p.run = !!run; return; }
+    if (R !== 1 && !this.noObstacle(p, m)) { p.send({ t: 'm0', code: 0xb7 }); return; }
+    if (!this.ready(p, now)) return;                             // +0x4330 (ProcessUserAttack 0x43a7dd)
+    p.goal = null;
+    const d = G.direction(p, m); if (d !== 5) p.dir = d;
+    if (this.weaponShot(p)) this.rangeAttack(p, m, now);                       // 무기 +0x56 이 있으면 범위 공격 패킷 0xd4 (Main.dll 0x1002af46)
+    else if (this.fxOn(p, 50, now) && SK.isGunOnly(p.equip[7])) this.throughAttack(p, m, now);   // 효과 50 Dysperse + 총: 꿰뚫기 (ProcessUserAttack 0x43a8c8)
+    else if (m.mob) this.hit(p, m, now);
+    else {                                                                  // 사람: PK 조건 (DoAttack 0x469dd0)
+      const r = this.game.pk.attack(p, m);
+      if (r === 'skip') return;
+      if (r) this.hit(p, m, now);
+      else this.near(p, { t: 'atk', id: p.id, tid: m.id, dir: p.dir, k: 0, miss: 1, hp: m.hp });
+    }
   }
   // 기술 쓰기: 지금은 몬스터 한 마리를 노리는 공격 기술(효과 종류 0)만 된다.
   // 사거리 밖이면 걸어가서 쓴다. 원작은 이 걸음을 클라이언트가 하고 서버는 사거리만 확인한다 (UseSkill 0x45ed73)
@@ -2029,25 +2043,6 @@ class World {
         else if (p.hp < p.maxHp) { p.hp = Math.min(p.maxHp, p.hp + F.hpRegen(p.maxHp, p.chr)); this.near(p, { t: 'hp', id: p.id, hp: p.hp }); this.game.sendStat(p); }
         else if (p.mp < p.maxMp) { const e = this.eventAt(p.x, p.y); p.mp = Math.min(p.maxMp, p.mp + F.mpRegen(p.maxMp, !!e && e[0] === F.EV_MP_REST)); this.game.sendStat(p); }
       }
-      if (p.target) {
-        const m = this.mobs.get(p.target) || this.players.get(p.target);
-        if (!m || (!m.mob && m.dead)) p.target = 0;
-        else if (G.dist(p, m) <= p.range + (this.fxOn(p, 11, now) && SK.isGun(p.equip[7]) ? 2 : 0)) {   // 효과 11: 총을 들었을 때 사거리 + 2
-          p.goal = null;
-          if (now >= p.atkAt && now >= p.nextAt && this.ready(p, now)) {
-            const d = G.direction(p, m); if (d !== 5) p.dir = d; p.atkAt = now + this.game.attackMs(p);
-            if (this.weaponShot(p)) this.rangeAttack(p, m, now);                     // 무기 +0x56 이 있으면 범위 공격 패킷 0xd4 (Main.dll 0x1002af46)
-            else if (this.fxOn(p, 50, now) && SK.isGunOnly(p.equip[7])) this.throughAttack(p, m, now);   // 효과 50 Dysperse + 총: 꿰뚫기 (ProcessUserAttack 0x43a8c8)
-            else if (m.mob) this.hit(p, m, now);
-            else {                                                            // 사람: PK 조건 (DoAttack 0x469dd0)
-              const r = this.game.pk.attack(p, m);
-              if (r === 'skip') p.target = 0;
-              else if (r) this.hit(p, m, now);
-              else this.near(p, { t: 'atk', id: p.id, tid: m.id, dir: p.dir, k: 0, miss: 1, hp: m.hp });
-            }
-          }
-        } else p.goal = { x: m.x, y: m.y, z: m.z };                 // 클라이언트는 걸음마다 대상의 지금 자리로 다시 길을 찾는다
-      }
       if (p.fx) { let ch = false, rc = false; for (const e in p.fx) if (p.fx[e] <= now) { delete p.fx[e]; ch = true; if (SK.RECALC_FX.has(+e)) rc = true; } if (rc) { this.game.recalc(p, false); this.game.sendStat(p); } if (ch) this.sendFx(p); }   // 효과 시간 끝 (OnSkillEffectExpired)
       if (p.cast) {
         const m = p.cast.user ? this.players.get(p.cast.id) : this.mobs.get(p.cast.id), s = SK.get(p.cast.sid);
@@ -2457,17 +2452,6 @@ class Game {
     const took = this.giveItem(p, b.k, b.i, Math.min(n, b.n), iisX(b)); if (!took) return;
     b.n -= took; if (b.n <= 0) B.items.splice(slot, 1);
     this.sendBank(p); this.save(p);
-  }
-  // 공격 간격: 공격 동작(동작 번호 2) 한 번이 끝나는 시간. 동작표 한 칸이 화면 한 장(50ms)이다 (Main.dll 0x10039480, Staff.dll CtPump::Get)
-  attackMs(p) {
-    this.atkLen ||= {};
-    if (!(p.chr in this.atkLen)) { const j = readJson('assets', 'chr', p.chr + '.json'); this.atkLen[p.chr] = (j && j.anims) || {}; }
-    // 공격 동작 번호는 무기 갈래에 따른다 (+0xf4, Main.dll 0x10030788). 그 그림에 없으면 무기 없는 2
-    const ATK = [2, 9, 16, 23, 30, 37, 44, 0xa7], A = this.atkLen[p.chr], an = A[ATK[wcOf(p)]] ? A[ATK[wcOf(p)]] : (A[2] || {});
-    const seq = an[p.dir] || an[2], L = seq ? seq.length : 16;
-    // 공격 동작의 빠르기 (Main.dll 0x100310a0: 공격 동작 +0xf4·+0xf8 은 +0x28 빠름이면 한 장에 두 칸, +0x2c 느림이면 두 장에 한 칸)
-    const { fast, slow } = atkSpeed(p);
-    return (fast && !slow ? Math.ceil(L / 2) : slow && !fast ? L * 2 : L) * FRAME_MS;
   }
   // 특수 아이템 (ProcessUseItem 0x430f73~0x43106c)
   //  6/66 전설의 단약: Bonus2 +4, STotalBonus +4 (RMS_USEMYSTERYPILL)
