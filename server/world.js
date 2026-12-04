@@ -2742,7 +2742,7 @@ class Game {
       if (take <= 0) return 0;                                   // 못 넣으면 0 (AddItem). 알림은 부른 쪽이 정한다
       if (st) st.n += take; else p.inv.push(iisOf({ k, i, ...x }, take));
     }
-    if (take > 0) { p.send({ t: 'got', name: f.name, n: take }); this.sendInv(p); this.sendStat(p); }
+    if (take > 0) { this.sendInv(p); this.sendStat(p); }        // 원작은 얻을 때 글을 띄우지 않는다 (0/2/127 '획득' 은 하위 퀘스트 선물 ProcessSubQuestGift 0x4221f1 에서만)
     return take;
   }
   // 아이템 사용: 회복 수치만큼 체력을 채운다. 19억 이상이면 초과분만큼의 % 회복

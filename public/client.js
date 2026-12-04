@@ -898,7 +898,7 @@ const handlers = {
   },
   add(m) { addEnt(m.p); },
   madd(m) { addEnt(m.m); },
-  del(m) { const p = ents.get(m.id); if (p) log(`${esc(p.name)} 님이 나갔습니다.`, 'sys'); ents.delete(m.id); },
+  del(m) { ents.delete(m.id); },   // 원작은 누가 시야·맵을 떠나도 글을 띄우지 않는다
   step(m) {
     const p = ents.get(m.id); if (!p) return;
     const [tx, ty] = cellPx(m.x, m.y, m.z);
@@ -931,7 +931,6 @@ const handlers = {
   gadd(m) { ground.set(m.g.id, m.g); },
   gdel(m) { ground.delete(m.id); },
   inv(m) { inv = m; drawInv(); },
-  got(m) { log(`${esc(m.name)}${m.n > 1 ? ' ' + m.n.toLocaleString() : ''} 획득`, 'sys'); },
   stat(m) {
     const was = stat && stat.hp; stat = m; if (was !== undefined && was !== m.hp) myHp(m.hp, m.maxHp, true);
     const me = myId && ents.get(myId); if (me) { me.hp = m.hp; me.maxHp = m.maxHp; me.level = m.level; }
@@ -1146,7 +1145,7 @@ function connect(id, pw, create) {
       for (const g of m.gates || []) handlers.gate({ ...g, on: 1 });
       $('dead').style.display = 'none'; iAmDead = false;
       myId = m.id; $('login').style.display = 'none'; UI.show(first);
-      log(first ? `${esc(map.name)}에 접속했습니다.` : `${esc(map.name)}(으)로 이동했습니다.`, 'sys');
+      // 원작은 맵에 들어올 때 대화 줄에 글을 쓰지 않는다
       return;
     }
     if (m.t === 'error') { $('msg').textContent = m.text; ws.onclose = null; ws.close(); return; }
@@ -1157,7 +1156,7 @@ function connect(id, pw, create) {
     if (handlers[m.t] && (myId || m.t === 'stat' || m.t === 'inv')) handlers[m.t](m);
   };
   ws.onclose = () => {
-    if (myId) log('서버와 연결이 끊어졌습니다. 새로고침해 주세요.', 'sys');
+    if (myId) log(esc(UI.M0(1)), 'sys');   // 0/0/1 "서버와의 연결이 끊겼습니다.\n프로그램을 종료합니다."
     else $('msg').textContent = '서버에 연결할 수 없습니다.';
   };
 }
