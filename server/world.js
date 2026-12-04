@@ -722,6 +722,14 @@ class World {
     if (e !== 8 && e !== 23 && e !== 25 && e !== 26) {
       if (SK.mobImmune(m) || this.fxOn(m, 23, now)) return false;
       if (SK.mobShort(m)) sec = 5;
+      // 효과 5·12·13·15·16·18: 모습 'E'(69)·'N'(78) 이고 둘째 기술이 있으면 걸리는 대신 그 기술을 범위로 쓴다 (DoSkillEffect 0x479630 의 각 갈래).
+      //   'N' 은 다음 행동까지 둘째 기술 간격(+0x18)을 박자로 나눈 만큼(올림) 쉬고 +0x118·+0x2a0 을 0 으로. 'E' 는 효과 18 일 때만 0 을 돌려준다
+      const img = m.info.img, s2 = m.info.skill2 && SK.get(m.info.skill2);
+      if ((img === 69 || img === 78) && s2 && [5, 12, 13, 15, 16, 18].includes(e)) {
+        if (caster) this.mobSkillArea(m, caster, s2, m.info.skill2, now);
+        if (img === 78) { m.delay = Math.ceil((m.info.skillMs2 || 0) / MOB_TICK); m.warpCnt = 0; m.healCnt = 0; m.warpState = 0; return true; }
+        return e !== 18;
+      }
     }
     (m.fx ||= {})[e] = now + sec * 1000;
     if (e === 15) m.voodoo = caster ? caster.name : '';           // Voodoo: 시전자 이름 (+0x15b, CVoodooManager_Add)
@@ -1458,10 +1466,10 @@ class World {
     const T = sec => this.mobShortMap() ? 5 : sec;
     switch (s.n) {
       case 2:
-        if (refl) this.mobEffect(m, 5, Math.floor(spi / 30), null, now);
+        if (refl) this.mobEffect(m, 5, Math.floor(spi / 30), u, now);
         else if (this.userEffect(u, 5, T(Math.floor(spi / 30)), now) && sid === 203 && !m.recall) { m.recall = true; this.recallSkill(m, { x: u.x, y: u.y, z: u.z }); }   // 기술 203 이 걸리면 그 사람 자리로 부하를 부른다 (0x480a3b~0x480a74)
         break;
-      case 17: refl ? this.mobEffect(m, 13, Math.floor(spi / 150), null, now) : this.userEffect(u, 13, T(Math.floor(spi / 150)), now); break;
+      case 17: refl ? this.mobEffect(m, 13, Math.floor(spi / 150), u, now) : this.userEffect(u, 13, T(Math.floor(spi / 150)), now); break;
       case 38: refl ? this.mobEffect(m, 14, Math.floor(spi / 30), null, now) : this.userEffect(u, 14, T(Math.floor(spi / 30)), now); break;
       case 42: if (!refl) this.userEffect(u, 27, T(Math.floor(spi / 30)), now); break;
       case 68: refl ? this.mobEffect(m, 58, s.p, null, now) : this.userEffect(u, 58, T(s.p), now); break;
@@ -1674,15 +1682,15 @@ class World {
       if (k === 68) { this.userEffect(u, 58, 15, now); continue; }
       if (!DMG.has(k)) {
         const sp = m.spi;
-        if (k === 2) { if (img === 78) this.userEffect(u, 59, 180, now); else if (refl) this.mobEffect(m, 5, s.p, null, now); else this.userEffect(u, 5, s.p, now); }
-        else if (k === 17) { if (refl) this.mobEffect(m, 13, Math.floor(sp / 30), null, now); else this.userEffect(u, 13, this.mobShortMap() ? 5 : Math.floor(sp / 150), now); }
-        else if (k === 22) { if (refl && img !== 78) this.mobEffect(m, 16, s.p, null, now); else this.userEffect(u, 16, s.p, now); }
+        if (k === 2) { if (img === 78) this.userEffect(u, 59, 180, now); else if (refl) this.mobEffect(m, 5, s.p, u, now); else this.userEffect(u, 5, s.p, now); }
+        else if (k === 17) { if (refl) this.mobEffect(m, 13, Math.floor(sp / 30), u, now); else this.userEffect(u, 13, this.mobShortMap() ? 5 : Math.floor(sp / 150), now); }
+        else if (k === 22) { if (refl && img !== 78) this.mobEffect(m, 16, s.p, u, now); else this.userEffect(u, 16, s.p, now); }
         else if (k === 26) this.userEffect(u, 18, this.mobShortMap() ? 5 : Math.floor(sp / 30), now);
         else if (k === 40) { if (this.userEffect(u, 16, this.mobShortMap() ? 5 : Math.floor(sp / 150), now)) { u.mp = 0; this.game.sendStat(u); } }
         continue;
       }
       if (refl) {
-        if (k === 43) { this.mobEffect(m, 16, Math.floor(m.spi / 150), null, now); this.fxOff(m, 26); }
+        if (k === 43) { this.mobEffect(m, 16, Math.floor(m.spi / 150), u, now); this.fxOff(m, 26); }
         this.applyDamage(u, m, this.mobDamage(u, Math.max(1, SK.damage(v, s.o, 0)), now, m), now, { k: 2, sk: sid, area: 1 });
         if (m.hp <= 0) return; continue;
       }
