@@ -333,7 +333,11 @@ class World {
     if (now - (p.atkCmdAt || 0) < 100) return; p.atkCmdAt = now;
     const gun = SK.isGun(p.equip[7]);
     let R = p.range; if (gun && this.fxOn(p, 11, now)) R += 2; if (gun && this.fxOn(p, 34, now)) R = 25;
-    if (G.dist(p, m) > R || [5, 16, 18, 39].some(e => this.fxOn(p, e, now))) { if (!stay) { p.goal = { x: m.x, y: m.y, z: m.z }; p.run = !!run; } return; }   // CTRL 이면 걷지 않는다 (0x10011a6c)
+    if (G.dist(p, m) > R || [5, 16, 18, 39].some(e => this.fxOn(p, e, now))) {   // 치지 않고 걷기 (0x10011a40): CTRL 이면 걷지 않고, 효과 5·12·16·18·39 면 0/0/0xbe
+      if (stay) return;
+      if ([5, 12, 16, 18, 39].some(e => this.fxOn(p, e, now))) { p.send({ t: 'm0', code: 0xbe }); return; }
+      p.goal = { x: m.x, y: m.y, z: m.z }; p.run = !!run; return;
+    }
     if (R !== 1 && !this.noObstacle(p, m)) { p.send({ t: 'm0', code: 0xb7 }); return; }
     if (!this.ready(p, now)) return;                             // +0x4330 (ProcessUserAttack 0x43a7dd)
     if (p.heavy) { this.game.story.msg(p, 0x180); return; }      // 너무 무거움 (+0x43b8, 0x43a7e9 / 범위 0x43a9cb)
