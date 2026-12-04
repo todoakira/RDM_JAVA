@@ -67,6 +67,9 @@ const MOB_TICK = 250;                // 몬스터 처리 주기 (CMopServer::Ini
 const T200 = Math.ceil(200 / MOB_TICK), T400 = Math.ceil(400 / MOB_TICK);   // 몬스터 구조체의 두 대기 단위 (0x10c, 0x108)
 // NPC 무작위 방향 (CNPCServer::GetRandomDir 0x483180): rand() & 7, 0 → 8, 5 → 9
 const extraDir = () => { const d = rnd(8); return d === 0 ? 8 : d === 5 ? 9 : d; };
+// 혼자 쓰는 맵: rmServer.ini [MapMulti] (키 = 맵 서버 번호 = 맵 번호 +0x32c4). 그 맵에서는 보통·외치기·그룹 대화가 말한 사람에게만 간다 (SendChatMessage 0x441ac0)
+const MAP_MULTI = new Set([74]);
+const instKeyOf = (id, p) => id + '#' + p.name;
 const EV_NO_ATTACK = 18, EV_MOB_OK = [0, 19, 22], EV_LURE = 22;
 // 모습 번호로 갈리는 원작의 예외들
 const IMG_STILL = [66, 67, 68];      // 제자리에서 움직이지 않는 종류 (DoNextAction 0x47c401)
@@ -287,6 +290,8 @@ class World {
   // ---------- 주인공 ----------
   // 맵에 들어온다 (접속, 맵 이동, 부활 공통)
   enter(p, x, y, force) {
+    // 혼자 쓰는 맵 (rmServer.ini [MapMulti] 74=1 → +0x3658, LoadMap 0x44622a): 들어오는 사람마다 맵·몬스터·NPC 를 따로 만든다 (CMapServerClient 0x40af27~)
+    if (MAP_MULTI.has(this.mapId) && this.instKey !== instKeyOf(this.mapId, p)) return this.game.instance(this.mapId, p).enter(p, x, y, force);
     if (!force) { const r = this.game.gm.redirect(p, this); if (r) { const t = this.game.world(r[0]); if (t && t !== this) { t.enter(p, r[1], r[2], true); return; } if (t) { x = r[1]; y = r[2]; } } }
     const want = x === undefined ? { x: this.spawn[0], y: this.spawn[1], z: 1 } : { x, y, z: 1 };
     const t = this.nearUser(want, 10, true) || this.nearUser(want, 10) || this.nearUser({ x: this.spawn[0], y: this.spawn[1], z: 1 }, 40) || want;
@@ -1225,11 +1230,13 @@ class World {
   chat(p, text) {
     text = String(text || '').replace(/[\u0000-\u001f]/g, ' ').trim(); text = cutBytes(text, CFG.maxChatBytes);
     if (!text || !this.rateOk(p, 'chatAt', 5000)) return;
+    if (this.instKey) { p.send({ t: 'chat', id: p.id, name: p.name, text }); return; }   // 혼자 쓰는 맵 (0x44120d → SendNormalMessage 0x4418d0)
     this.near(p, { t: 'chat', id: p.id, name: p.name, text });
   }
   shout(p, text) {
     text = String(text || '').replace(/[\u0000-\u001f]/g, ' ').trim(); text = cutBytes(text, CFG.maxChatBytes);
     if (!text || !this.rateOk(p, 'shoutAt', 10000)) return;
+    if (this.instKey) { p.send({ t: 'chat', id: p.id, name: p.name, text, kind: 'shout' }); return; }   // 혼자 쓰는 맵: 레벨 검사 없이 자기에게만 (0x441338 → SendLoudMessage 0x441910)
     if (p.level < 5) { this.game.story.msg(p, 0x17, 5); return; }
     this.broadcast({ t: 'chat', id: p.id, name: p.name, text, kind: 'shout' });
   }
@@ -2263,6 +2270,12 @@ class Game {
     this.mapIndex = new Map((readJson('assets', 'maps', 'index.json') || []).map(m => [m.id, m]));
     this.worlds = new Map(); this.nextId = 1;
   }
+  // 혼자 쓰는 맵의 내 몫 (사람이 없으면 tick 에서 지운다)
+  instance(id, p) {
+    const k = instKeyOf(id, p);
+    if (!this.worlds.has(k)) { const w = new World(this, id); w.instKey = k; this.worlds.set(k, w); }
+    return this.worlds.get(k);
+  }
   world(id) {
     if (!this.mapIndex.has(id)) return null;
     if (!this.worlds.has(id)) {
@@ -2914,7 +2927,7 @@ class Game {
   cheatItem(p, k, i, n) { if (!this.itemInfo(k, i) || !this.items[k] || !this.items[k][i]) return false; this.giveItem(p, k, i, n || 1); return true; }
   gotoMap(p, id, x, y) { const w = this.world(id); if (!w || p.dead) return false; p.world.leave(p); if (x && y) w.enter(p, x, y); else w.enter(p); return true; }
   cheatLevel(p, lv) { lv = Math.max(1, Math.min(F.MAX_LEVEL, lv | 0)); p.bonus += F.bonusTotal(lv) - F.bonusTotal(p.level); p.level = lv; p.exp = 0; this.recalc(p, true); this.sendStat(p); this.story.checkAndStart(p); }
-  tick(now) { for (const w of this.worlds.values()) w.tick(now); this.groups.tick(now); this.army.tick(now); }
+  tick(now) { for (const [k, w] of this.worlds) { if (w.instKey && !w.players.size) { this.worlds.delete(k); continue; } w.tick(now); } this.groups.tick(now); this.army.tick(now); }
   exists(name) { return !!this.findOnline(name) || fs.existsSync(this.saveFile(name)); }
   findOnline(name) { for (const w of this.worlds.values()) for (const p of w.players.values()) if (p.name === name) return p; return null; }
   get online() { let n = 0; for (const w of this.worlds.values()) n += w.players.size; return n; }

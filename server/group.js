@@ -85,6 +85,7 @@ class Groups {
   // 그룹 대화 (ProcessGroupChat 0x441590)
   chat(p, text) {
     const g = this.of(p); text = String(text || '').slice(0, 200); if (!g || !text) return;
+    if (p.world && p.world.instKey) { p.send({ t: 'chat', id: p.id, name: p.name, text, group: 1 }); return; }   // 혼자 쓰는 맵: 자기에게만 (ProcessGroupChat 0x441602 → SendGroupMessage 0x441a30)
     for (const q of this.players(g)) q.send({ t: 'chat', id: p.id, name: p.name, text, group: 1 });
   }
   // 몬스터를 잡았을 때 경험치 나누기 (CMopServer::Dead 0x478f3b → GroupShareExperience)
