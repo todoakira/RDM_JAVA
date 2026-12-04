@@ -481,14 +481,14 @@ class World {
     } else if (n === 48) {                                      // Teleport: 그 사람 자리로 (0x276 → SendChangeMapPacket)
       if (SK.TELE_NO.has(u.world.mapId) || u.world.moveSkillOff) return p.send({ t: 'sys', code: 0xc3, args: [] });
       if (this.payForSkill(p, s) < 0) return;
-      this.game.gotoMap(p, u.world.mapId, u.x, u.y);
+      if (mapQuestOk(this.game, p, this.mapId, u.world.mapId)) this.game.gotoMap(p, u.world.mapId, u.x, u.y);   // SendChangeMapPacket 의 이야기 조건
     }
   }
   // Recall 대답 (ProcessResponseRecall 0x43d580): 받으면 맵에 들어온 지 5초가 지났을 때만 옮긴다. 거절하면 시전자에게 0x6e
   recallAnswer(p, yes) {
     const r = p.recall; if (!r) return; p.recall = null;
     if (!yes) { const c = this.game.findOnline(r.from); if (c) c.send({ t: 'sys', code: 0x6e, args: [p.name] }); return; }
-    if (Date.now() - (p.enteredAt || 0) >= 5000) this.game.gotoMap(p, r.map, r.x, r.y);
+    if (Date.now() - (p.enteredAt || 0) >= 5000 && mapQuestOk(this.game, p, this.mapId, r.map)) this.game.gotoMap(p, r.map, r.x, r.y);
   }
   // 문 자리 (SelectGatePosition 0x43ccb0): 시전자 둘레 3×3 칸(z=1)에서 설 수 있고 이동 이벤트(종류 1)가 아닌 칸
   gatePosition(p) {
@@ -2157,7 +2157,7 @@ class World {
       if (this.mapId === 131) { this.game.army.baseStep(p); if (p.dead || p.world !== this) continue; }   // 기지 지뢰·독가스 (0x468aaf)
       // Dimensional Gate 가 연 문 (동적 이벤트 종류 1)
       const gt = [...this.gates.values()].find(g => g.x === n.x && g.y === n.y);
-      if (gt) { this.game.gotoMap(p, gt.to, gt.tx, gt.ty); continue; }
+      if (gt) { if (mapQuestOk(this.game, p, this.mapId, gt.to)) this.game.gotoMap(p, gt.to, gt.tx, gt.ty); continue; }
       // 맵 이동 지점을 밟으면 다른 맵으로 넘어간다
       const e = this.eventAt(n.x, n.y);
       if (e && e[0] === EV_WARP && this.warp(p, e, now) === false) p.goal = null;
