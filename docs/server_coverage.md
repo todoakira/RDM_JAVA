@@ -12,8 +12,8 @@
 
 ## 합계
 
-- 구현: 152
-- 해당 없음/옮기지 않음: 3
+- 구현: 153
+- 해당 없음/옮기지 않음: 2
 - 운영자 명령은 원작 클라이언트처럼 대화창에 '`' 로 시작하는 줄로 쓴다. 권한은 save/gm.json 의 ops { 이름: 비트 }. 0x454 (`종료) 와 0x464 (`자유군 해체) 는 맵 서버가 처리하지 않는다 (ProcessPacket 기본 갈래).
 
 ## 표
@@ -25,7 +25,7 @@
 | 0x3 | ProcessRegisterUser | 구현 | O |
 | 0x7c | ProcessUserMoving | 구현 | O |
 | 0xca | ProcessUserMoving | 구현 | O |
-| 0xcc | ProcessSetUserPosition | 해당 없음 — 클라이언트가 자리를 알려 맞추는 것. 우리 판은 서버가 자리를 정한다 (0x43dc50) |  |
+| 0xcc | ProcessSetUserPosition | 구현 — 클라이언트는 SHIFT+클릭 방향 바꾸기(0x1002abd0)에 쓴다. 방향만 받아 알린다 (UpdateUserDirection, 0x469a70). 자리는 서버가 정하므로 받지 않는다 (0x43dc50) | O |
 | 0xd2 | ProcessUserAttack | 구현 | O |
 | 0xd4 | ProcessUserAttackRange | 구현 — DoAttackRange 0x46ccc0 를 어셈블리로 읽어 옮김 (world.js rangeAttack) | O |
 | 0xdc | ProcessGetItem | 구현 | O |

@@ -643,6 +643,11 @@ cv.addEventListener('pointerdown', e => { if (iAmDead) { send({ t: 'restart' });
 cv.addEventListener('pointerdown', e => {
   if (!map) return;
   $('say').blur(); altHeld = e.altKey; clearInterval(holdTimer);
+  // SHIFT+왼쪽: 서 있으면 그쪽으로 몸만 돌린다 (WM_LBUTTONDOWN 0x10011178 → 0x1002abd0, 패킷 0xcc, 원작 도움말 1/1/9)
+  if (e.button === 0 && e.shiftKey) {
+    const wx = e.clientX / zoom + camX, wy = e.clientY / zoom + camY;
+    send({ t: 'turn', x: Math.floor(wx / map.tw), y: Math.floor(wy / map.th), z: 1 }); return;
+  }
   const m = mobAt(e.clientX / zoom + camX, e.clientY / zoom + camY);
   // 오른쪽 단추: 고른 기술을 그 몬스터에게 쓴다. 왼쪽 단추: 일반 공격
   if (e.button === 2) {
@@ -739,6 +744,10 @@ addEventListener('keydown', e => {
     e.preventDefault();   // F9~F12: 이벤트 조건 Key 도 알린다 (원작 키 코드 112 = F1)
     // WM_KEYDOWN 0x10012790: F9 군단(+0xc20d8), F10 퀘스트(+0xc26f0), F11 도움말(+0xc1ed0), F12 끝내기(+0xc22e0, 단추가 켜져 있을 때)
     if (e.key === 'F9') ArmyUI.open(); else UI.menu({ F10: 'winQuest', F11: 'help', F12: 'quit' }[e.key]);
+  } else if (!typing && myId && e.key === 'Escape') {
+    // ESC: 열린 창을 모두 닫는다 (WM_KEYDOWN 0x10012910 → 0x1001e9a0, 창마다 닫기를 부른다)
+    for (const w of document.querySelectorAll('.win')) if (w.style.display === 'block') { const c = w.querySelector('[data-close]'); if (c) c.click(); }   // 거래처럼 서버와 묶인 창은 닫기 단추가 있는 창만 (그 단추가 하는 일 그대로)
+    UI.inv();
   } else if (!typing && myId && e.key === 'Tab') {
     e.preventDefault(); send({ t: 'pkmode', on: myPk ? 0 : 1 });   // [TAB] PK 모드 켜기·끄기 (원작 도움말 1/1/10~11)
   } else if (!typing && myId && /^F[1-8]$/.test(e.key)) {

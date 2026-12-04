@@ -320,6 +320,12 @@ class World {
   //  클라이언트는 앞 공격과 250ms 이상 떨어져야 보낸다 (0x1002ad00 의 0xf9 비교). 서버는 100ms 안에 거듭 온 것을 버린다.
   //  사거리 안이 아니거나 내가 효과 5·16·18·39 면 공격하지 않고 그쪽으로 걷는다 (0x10011442~0x10011483 → 0x1001153c).
   //  사거리: 무기 +0x55, 총이면 효과 11 + 2, 효과 34 면 25 (0x10011150~). 사거리가 1 이 아니고 가운데가 막혔으면 0/0/0xb7 (0x1001eeb0)
+  // 방향 바꾸기 (패킷 0xcc ProcessSetUserPosition 0x43dc50 → UpdateUserDirection, BroadcastPositionInfo 0x469a70). 걷는 중이면 클라이언트가 보내지 않는다
+  turn(p, x, y, z) {
+    if (p.dead || (p.goal && !G.same(p, p.goal)) || p.cast) return;
+    const d = G.direction(p, { x, y, z }); if (d === 5) return;
+    p.dir = d; this.nearMove(p, { t: 'pos', id: p.id, x: p.x, y: p.y, z: p.z, dir: d });
+  }
   attackCmd(p, id, run) {
     const m = this.mobs.get(id) || (id !== p.id ? this.players.get(id) : null), now = Date.now();
     if (p.dead || !m || (!m.mob && m.dead)) return;
