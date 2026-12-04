@@ -2088,8 +2088,13 @@ class World {
   killPlayer(d, announce = true, killer = null) {
     if (announce) this.broadcast({ t: 'die', id: d.id });
     this.game.pk.killed(d, killer);                                    // 벌칙 (Dead 0x43b2ab)
-    this.game.gm.dead(d);                                              // 살아남기 끝 (ProcessDead 0x43ab74)
+    // ProcessDead 0x43ab40: 나쁜·좋은 효과와 TLE 를 모두 끝내고(0x43ab66~0x43ab75) 효과 29 끔, +0x4354 = 0,
+    //   PK 모드 끔 (SetPKModeOff·SendChangePKMode 0x43ab8f), 살아남기 끝, 거래 취소, 성장 창 닫기 (+0x4394 → ProcessCancelItemGrowth)
+    d.fx = {}; d.fxSk = {}; this.sendFx(d);
     d.unhideUntil = 0;
+    if (d.pkState) { d.pkState = 0; d.pkArmAt = 0; this.game.pk.send(d); }
+    this.game.gm.dead(d);
+    if (d.growing) this.game.growthCancel(d);
     if (killer && !killer.mob) this.game.army.killScore(killer, d);     // 전쟁 점수 (IncreaseWarScoreIfWar: DoSkillAttackUser 0x45f6b7, ApplyAttack 0x46f343)
     if (d.trade) this.game.trades.cancel(d);
     d.hp = 0; d.dead = true; d.target = 0; d.cast = null; d.goal = null; d.pick = 0; d.talk = 0;
@@ -2334,10 +2339,14 @@ class Game {
     this.sendInv(p); this.sendStat(p);
   }
   // 다시 시작: 죽은 뒤 접속자가 요청하면 체력·마력·기력을 가득 채워 부활 지점으로 보낸다 (ProcessRestart 0x43b7c0, ResetUserData 0x43bf96)
+  // ProcessRestart 0x43b7c0 → ResetUserData 0x43b950: 효과를 모두 끝내고, 그 맵의 병원(GetHospitalMapNumber) (8,14,1) 로,
+  //   체력·마력 가득, 기력 2000, DP 0 (+0x3f80, SendDPInfo)
   restart(p) {
     if (!p.dead) return;
-    p.dead = false; p.hp = p.maxHp; p.mp = p.maxMp; p.sp = F.SP_MAX; p.dir = 2; p.unhideUntil = 0;
-    const t = this.startPoint(); p.world.leave(p); t.world.enter(p, t.x, t.y);
+    p.dead = false; p.hp = p.maxHp; p.mp = p.maxMp; p.sp = F.SP_MAX; p.dp = 0; p.dir = 2; p.unhideUntil = 0;
+    p.fx = {}; p.fxSk = {}; p.world.sendFx(p);
+    this.gotoMap(p, hospitalMap(p, p.world.mapId), 8, 14);
+    this.sendStat(p);
   }
   weightOf(p) {
     let w = 0; const add = (e, n) => { const f = e && this.itemInfo(e.k, e.i); if (f && f.weight) w += f.weight * n; };
