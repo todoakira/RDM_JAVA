@@ -65,6 +65,8 @@ const { Mail } = require('./mail');
 const { Army } = require('./army');      // 군단 (Process*Army*)      // 우편 (ProcessGetMailList 등)
 const MOB_TICK = 250;                // 몬스터 처리 주기 (CMopServer::InitializeMopTimer 0x477000)
 const T200 = Math.ceil(200 / MOB_TICK), T400 = Math.ceil(400 / MOB_TICK);   // 몬스터 구조체의 두 대기 단위 (0x10c, 0x108)
+// NPC 무작위 방향 (CNPCServer::GetRandomDir 0x483180): rand() & 7, 0 → 8, 5 → 9
+const extraDir = () => { const d = rnd(8); return d === 0 ? 8 : d === 5 ? 9 : d; };
 const EV_NO_ATTACK = 18, EV_MOB_OK = [0, 19, 22], EV_LURE = 22;
 // 모습 번호로 갈리는 원작의 예외들
 const IMG_STILL = [66, 67, 68];      // 제자리에서 움직이지 않는 종류 (DoNextAction 0x47c401)
@@ -115,11 +117,11 @@ class World {
     for (let i = 0; i < this.w * this.h; i++) { const e = this.ev && this.events[this.ev[i]]; safe += e && e[0] === EV_SAFE ? '1' : '0'; }
     this.safeStr = safe;
     this.players = new Map(); this.mobs = new Map(); this.npcs = []; this.occ = new Map(); this.timers = []; this.gates = new Map(); this.gateSeq = 0; this.ground = new Map(); this.objs = new Map(); this.objSeq = new Array(12).fill(0); this.objCheckAt = Date.now() + 60000;
-    this.mobTickAt = Date.now() + MOB_TICK;
+    this.mobTickAt = Date.now() + MOB_TICK; this.extraTickAt = Date.now() + 1000;
     for (const n of sv.npcs) {
       if (!(spriteOf(n.img) in game.chrIndex)) continue;
       const t = this.findFirstEmptyPlace(n.rect, q => this.canExtra(q, n.img)); if (!t) continue;   // CNPCServer::FindFirstEmptyPlace 0x483230 (CExtraFile 0x406e2a)
-      const npc = { id: game.nextId++, npc: 1, name: n.name, img: n.img, chr: spriteOf(n.img), x: t.x, y: t.y, z: t.z, dir: 2, event: n.event };
+      const npc = { id: game.nextId++, npc: 1, name: n.name, img: n.img, chr: spriteOf(n.img), x: t.x, y: t.y, z: t.z, dir: 2, event: n.event, move: n.move || 0, home: { x: t.x, y: t.y, z: t.z } };
       this.npcs.push(npc); if (!this.occ.has(this.key(t))) this.occ.set(this.key(t), npc.id);
     }
     let skipped = 0, seq = 0;
@@ -2101,6 +2103,33 @@ class World {
       this.mobTickAt += MOB_TICK;
       for (const m of [...this.mobs.values()]) if (this.mobs.has(m.id) && ++m.cnt >= m.delay) { this.mobAct(m, now); m.cnt = 0; }
     }
+    if (now >= this.extraTickAt) { this.extraTickAt = Math.max(this.extraTickAt + 1000, now - 1000); this.extraTick(); }
+  }
+  // NPC(Extra) 움직임: 1초마다 (CExtraServer 생성자 0x40b038 주기 0x3e8, OnTimer 0x4064a0 → Move 0x4064e0).
+  //   Extra*.rme 의 무작위이동 값 m: 2 는 서 있기. 그 밖은 r = rand() % 60, m 이 3 이고 r 이 2~4 면 r = 1.
+  //   r 이 0·2 면 아무 방향, r 이 1 이면 m 이 1 은 아무 방향·그 밖은 처음 자리 쪽(0x482f40), r 이 3 이상이면 m 이 1 일 때만 아무 방향
+  extraTick() {
+    for (const n of this.npcs) {
+      if (n.move === 2) continue;
+      let r = rnd(60); if (n.move === 3 && r >= 2 && r <= 4) r = 1;
+      if (r === 0 || r === 2 || n.move === 1) this.extraStep(n, extraDir());
+      else if (r === 1) this.extraHome(n);
+    }
+  }
+  // 한 걸음 (CNPCServer::MoveDir 0x482b50, 다시 해 보지 않음): NPC 자리(canExtra)이고 비어 있어야 (CrsMap::Move 0x486480)
+  extraStep(n, dir) {
+    const q = G.next(n, dir), free = n.img === 100 || n.img === 0x67;   // 종류 100·0x67 은 정보 +0 = 3 (ReadExtra 0x405f..) → 자리·겹침을 보지 않는다
+    if (q.x < 0 || q.y < 0 || q.x >= this.w || q.y >= this.h) return false;
+    if (!free && (!this.canExtra(q, n.img) || !this.free(q))) return false;
+    if (!free) this.release(n); n.x = q.x; n.y = q.y; n.z = q.z; n.dir = dir; if (!free) this.take(n);
+    this.nearMove(n, { t: 'step', id: n.id, x: n.x, y: n.y, z: n.z, dir, dur: stepFrames('normal', dir, false) * FRAME_MS, run: 0, last: 1 });
+    return true;
+  }
+  // 처음 자리 쪽으로 (0x482f40): 방향이 5(제자리)면 아무 방향, 안 되면 시계 반대로 돌려 일곱 번까지
+  extraHome(n) {
+    let d = G.direction(n, n.home); if (d === 5) d = extraDir();
+    if (this.extraStep(n, d)) return;
+    for (let i = 0; i < 7; i++) { d = G.ROTATE[d]; if (this.extraStep(n, d)) return; }
   }
   broadcast(msg, exceptId) { for (const p of this.players.values()) if (p.id !== exceptId) p.send(msg); }
   // 근처에 있는 접속자에게만 보낸다
