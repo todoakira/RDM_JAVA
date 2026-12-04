@@ -370,19 +370,19 @@ function convertServer(mapInfo) {
     }
     // 서버 맵(.smm): 칸마다 64비트 값이 상위 4바이트, 하위 4바이트 순으로 들어 있다 (CrsMap::Serialize 0x486af5).
     // 한 칸에는 서는 자리가 둘 있다: 자리 0은 칸의 왼쪽 위 모서리, 자리 1은 칸 한가운데 (Staff2.dll STAFFGetDirection 0x10006a80).
-    // 비트 30~37 이벤트 번호, 비트 48/56 주인공 이동 가능(자리 0/1), 비트 49/57 몬스터 이동 가능(자리 0/1)
+    // 비트 30~37 이벤트 번호, 비트 48/56 주인공 이동 가능(자리 0/1), 비트 49/57 몬스터 이동 가능(자리 0/1), 비트 50/58 NPC(Extra) 자리 (GetCanExistExtra 0x486230)
     // (CrsMap::GetEvent 0x486430, GetCanExistUser 0x486300, GetCanExistMop 0x486290)
     // walkUser·walkMop 은 칸마다 숫자 하나: 1 = 자리 0 가능, 2 = 자리 1 가능, 3 = 둘 다
     f = sub('Map', `Map${pad(no)}.smm`);
     if (f) {
       const b = fs.readFileSync(f); let p = 1 + b[0]; const w = b.readInt32LE(p), h = b.readInt32LE(p + 4); p += 8; p += 1 + b[p]; p += 4;
       if (w === mi.w && h === mi.h && p + w * h * 8 <= b.length) {
-        const ev = Buffer.alloc(w * h); let uw = '', mw = '';
+        const ev = Buffer.alloc(w * h); let uw = '', mw = '', xw = '';
         for (let i = 0; i < w * h; i++) {
           const hi = b.readUInt32LE(p + i * 8), lo = b.readUInt32LE(p + i * 8 + 4);
-          ev[i] = ((hi & 0x3f) << 2) | (lo >>> 30); uw += ((hi >>> 16) & 1) | ((hi >>> 23) & 2); mw += ((hi >>> 17) & 1) | ((hi >>> 24) & 2);
+          ev[i] = ((hi & 0x3f) << 2) | (lo >>> 30); uw += ((hi >>> 16) & 1) | ((hi >>> 23) & 2); mw += ((hi >>> 17) & 1) | ((hi >>> 24) & 2); xw += ((hi >>> 18) & 1) | ((hi >>> 25) & 2);
         }
-        out.ev = ev.toString('base64'); out.walkUser = uw; out.walkMop = mw;
+        out.ev = ev.toString('base64'); out.walkUser = uw; out.walkMop = mw; out.walkExtra = xw;
       }
     }
     fs.writeFileSync(path.join(DATA, 'maps', no + '.json'), JSON.stringify(out));

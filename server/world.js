@@ -108,7 +108,7 @@ class World {
     this.w = m.w; this.h = m.h; this.spawn = m.spawn;
     // 이동 가능 여부: 서버 맵이 있으면 그것을(칸마다 자리 0·1 두 비트), 없으면 클라이언트 맵의 값을 쓴다
     const fallback = sv.walkUser ? '' : m.col.replace(/1/g, '3');
-    this.walkU = sv.walkUser || fallback; this.walkM = sv.walkMop || fallback;
+    this.walkU = sv.walkUser || fallback; this.walkM = sv.walkMop || fallback; this.walkX = sv.walkExtra || this.walkU;   // NPC 비트 50/58 은 원작 맵 212장 모두 주인공 비트 48/56 과 같다 (tools/add_walkx.js 로 확인) → 따로 두지 않음
     this.walkC = m.walkC || this.walkU;                 // 원작 클라이언트 길찾기가 보는 이동 가능 표 (tools/add_walkc.js)
     this.ev = sv.ev ? Buffer.from(sv.ev, 'base64') : null; this.events = sv.events;
     let safe = '';
@@ -118,9 +118,9 @@ class World {
     this.mobTickAt = Date.now() + MOB_TICK;
     for (const n of sv.npcs) {
       if (!(spriteOf(n.img) in game.chrIndex)) continue;
-      const t = this.findFirstEmptyPlace(n.rect, q => this.canUser(q) && !this.occ.has(this.key(q))); if (!t) continue;
+      const t = this.findFirstEmptyPlace(n.rect, q => this.canExtra(q, n.img)); if (!t) continue;   // CNPCServer::FindFirstEmptyPlace 0x483230 (CExtraFile 0x406e2a)
       const npc = { id: game.nextId++, npc: 1, name: n.name, img: n.img, chr: spriteOf(n.img), x: t.x, y: t.y, z: t.z, dir: 2, event: n.event };
-      this.npcs.push(npc); this.occ.set(this.key(t), npc.id);
+      this.npcs.push(npc); if (!this.occ.has(this.key(t))) this.occ.set(this.key(t), npc.id);
     }
     let skipped = 0, seq = 0;
     // 몬스터 짝 (CMopServer::LoadMop 0x477616~0x4776d5): 불러온 순서대로 모습 81 을 모으고, 모습 82 는 다섯 마리씩 그 81 을 우두머리(+0x2e0)로 삼는다.
@@ -159,6 +159,16 @@ class World {
     if (!(p.x > 0 && p.x + 1 < this.w && p.y > 0 && p.y + 1 < this.h) || this.bit(this.walkM, p) !== 1) return false;
     const id = this.ev ? this.ev[p.y * this.w + p.x] : 0, e = id > 0 ? this.events[id] : null;
     return !e || EV_MOB_OK.includes(e[0]);
+  }
+  // NPC(Extra)가 설 수 있는 자리 (CExtraServer 0x406f40): NPC 비트(GetCanExistExtra 0x486230, 자리 0 = 비트 50, 1 = 비트 58)가 있고,
+  //   이벤트 칸이 종류 0x11 이면 안 됨, 종류 0x2a 면 종류 0x66 은 비트 없이도 됨, 그 밖의 칸에서 종류 0x66 은 안 됨. 다른 것이 섰는지는 보지 않는다
+  canExtra(p, kind) {
+    const bit = p.x > 0 && p.x < this.w && p.y > 0 && p.y < this.h && this.walkX && this.bit(this.walkX, p) === 1;
+    const e = this.eventAt(p.x, p.y);
+    if (e && e[0] === 0x11) return false;
+    if (e && e[0] === 0x2a && kind === 0x66) return true;
+    if (kind === 0x66) return false;
+    return !!bit;
   }
   free(p, self) { const o = this.occ.get(this.key(p)); return o === undefined || o === self; }
   take(e) { if (this.free(e)) this.occ.set(this.key(e), e.id); }
