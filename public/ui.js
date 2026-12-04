@@ -383,6 +383,21 @@ const UI = (() => {
     }
   }
 
+  // ---------- 원작 막대(스크롤) 그림 ----------
+  // 위 단추 iw-it-s1·아래 단추 iw-it-s2 (17×17 두 칸: 보통·누름), 길 그림(창마다), 손잡이 iw-it-s4 18×9 (Main.dll 우편함 0x1008d23a~0x1008d602, 우편 0x1008ed6d~0x1008f114)
+  function imgScroll(win, target, x, y, h, track) {
+    target.style.scrollbarWidth = 'none';
+    const bar = document.createElement('div'); bar.style.cssText = `position:absolute;left:${x}px;top:${y}px;width:17px;height:${h}px;background:url(assets/int/${track}.png) no-repeat`;
+    const up = document.createElement('div'); up.className = 'pbtn'; up.style.cssText += 'left:0;top:0;width:17px;height:17px;background-image:url(assets/int/67.png)';
+    const dn = document.createElement('div'); dn.className = 'pbtn'; dn.style.cssText += `left:0;top:${h - 17}px;width:17px;height:17px;background-image:url(assets/int/68.png)`;
+    const th = document.createElement('div'); th.style.cssText = 'position:absolute;left:0;width:18px;height:9px;background:url(assets/int/70.png)';
+    bar.append(up, dn, th); win.appendChild(bar);
+    const sync = () => { const span = target.scrollHeight - target.clientHeight; th.style.top = (17 + (span > 0 ? Math.round((h - 34 - 9) * target.scrollTop / span) : 0)) + 'px'; };
+    up.onclick = () => { target.scrollTop -= 16; sync(); }; dn.onclick = () => { target.scrollTop += 16; sync(); };
+    target.addEventListener('scroll', sync); new MutationObserver(sync).observe(target, { childList: true, subtree: true, characterData: true }); target.addEventListener('input', sync);
+    sync(); return sync;
+  }
+  setTimeout(() => { imgScroll(el('winPost'), el('pxlist'), 465, 36, 200, 165); imgScroll(el('winPost2'), el('xwbody'), 364, 73, 166, 167); });
   // ---------- 도움말 창 (Main.dll 0x10081900 만들기, 0x10082410 글 채우기) ----------
   // 글은 Message 그룹 1: 0 = 로그인 도움말, 1 = 게임 도움말. 0번 줄이 제목, 1번부터 ':EOF' 줄 앞까지가 본문.
   // 창 위치는 원작 기본값 (Main.dll 0x10007480 의 GetProfileInt "Help" l·t = 208,130). 글 색은 COLORREF 로 읽었다 (본문 0x91d7ff, 제목 0xffff)
