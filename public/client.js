@@ -330,7 +330,7 @@ function drawEnt(e, now) {
     seq = seqOf(S, a, e.dir); if (!seq && (e.act === 'attack2' || typeof e.act === 'number')) { a = actNo(e, S, 'attack2'); seq = seqOf(S, a, e.dir); if (!seq) { a = actNo(e, S, 'attack'); seq = seqOf(S, a, e.dir); } }
     i = animIdx(e, Math.floor((now - e.actAt) / ANIM_MS), e.act === 'attack' || e.act === 'attack2');
     if (!seq || i >= seq.length) { e.act = ''; seq = null; }
-    else if (onScreen(e)) Sound.frameSound(s.def, a, i, e, 'snd' + e.actAt);   // 동작 소리 (ExStage SOUND_SET)
+    else if (onScreen(e)) { const me = ents.get(myId); Sound.frameSound(s.def, a, i, e, 'snd' + e.actAt, me ? e.px - me.px : 0, me ? e.py - me.py : 0); }   // 동작 소리 (ExStage SOUND_SET), 나와의 거리로 좌우
   }
   if (!seq) {
     seq = (e.moving ? (e.run && seqOf(S, actNo(e, S, 'run'), e.dir)) || seqOf(S, actNo(e, S, 'walk'), e.dir) : null) || seqOf(S, actNo(e, S, 'stand'), e.dir) || seqOf(S, actNo(e, S, 'walk'), e.dir);

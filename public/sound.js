@@ -29,7 +29,11 @@ const Sound = (() => {
   let musicOn = true, sfxOn = true;
   function setMusic(v) { musicOn = v; if (on && musicOn) { ac(); if (bgm.src) bgm.play().catch(() => {}); } else bgm.pause(); }
   function setSfx(v) { sfxOn = v; }
-  function play(no, vol = 1) {
+  // 자리 소리 (Main.dll 0x1002f226~0x1002f2a3, 0x1002825c~): 나와의 거리² ÷ 410000 이 1 이상이면 DirectSound 판 ±10000 (오른쪽이면 +, 왼쪽이면 −, 한 쪽만 들림),
+  //   x 가 같으면 음량 −10000 (안 들림). 그보다 가까우면 가운데. 자리가 없으면(0,0) 가운데
+  function play(no, vol = 1, dx = 0, dy = 0) {
+    let pan = 0;
+    if (dx * dx + dy * dy >= 410000) { if (dx === 0) return; pan = dx > 0 ? 1 : -1; }
     if (!on || !sfxOn || !no) return;
     const c = ac(); if (!c) return;
     let b = buffers.get(no);
@@ -41,12 +45,12 @@ const Sound = (() => {
     }
     if (!b) return;
     const s = c.createBufferSource(), g = c.createGain(); g.gain.value = 0.7 * vol;
-    s.buffer = b; s.connect(g).connect(c.destination); s.start();
+    s.buffer = b; if (pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = pan; s.connect(g).connect(p).connect(c.destination); } else s.connect(g).connect(c.destination); s.start();
   }
   // 그림 묶음의 동작 소리: 같은 동작이 시작될 때마다 한 번, 정해진 장면에서
-  function frameSound(def, act, frameIdx, holder, key) {
+  function frameSound(def, act, frameIdx, holder, key, dx = 0, dy = 0) {
     const e = def && def.snd && def.snd[act]; if (!e) return;
-    if (frameIdx >= e[1] && holder[key] !== true) { holder[key] = true; play(e[0]); }
+    if (frameIdx >= e[1] && holder[key] !== true) { holder[key] = true; play(e[0], 1, dx, dy); }
   }
   function toggle() {
     on = !on; try { localStorage.setItem('rmSound', on ? 'on' : 'off'); } catch (e) {}
