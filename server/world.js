@@ -69,6 +69,8 @@ const T200 = Math.ceil(200 / MOB_TICK), T400 = Math.ceil(400 / MOB_TICK);   // �
 const extraDir = () => { const d = rnd(8); return d === 0 ? 8 : d === 5 ? 9 : d; };
 // 혼자 쓰는 맵: rmServer.ini [MapMulti] (키 = 맵 서버 번호 = 맵 번호 +0x32c4). 그 맵에서는 보통·외치기·그룹 대화가 말한 사람에게만 간다 (SendChatMessage 0x441ac0)
 const MAP_MULTI = new Set([74]);
+// 출입 레벨: rmServer.ini [MapLevel] 맵=최소,최대 (GetPrivateProfileString("MapLevel", 맵, "NoLevel") 0x43ee5d)
+const MAP_LEVEL = { 0: [1, 200], 2: [1, 150], 35: [100, 500], 69: [1, 200], 70: [300, 1000] };
 const instKeyOf = (id, p) => id + '#' + p.name;
 const EV_NO_ATTACK = 18, EV_MOB_OK = [0, 19, 22], EV_LURE = 22;
 // 모습 번호로 갈리는 원작의 예외들
@@ -1066,6 +1068,8 @@ class World {
     const g = this.game.ship.gate(p, to, pos);
     if (g === false) return false;
     if (g === 'done') return true;
+    const lv = MAP_LEVEL[to];                                    // 출입 레벨 (SendChangeMapPacket 0x43ee5d, 이동 지점은 b = 1 로 부른다 ProcessTransportPacket 0x470fb0)
+    if (lv) { this.game.story.msg(p, 100, lv[0], lv[1]); if (lv[0] <= lv[1] && (p.level < lv[0] || p.level > lv[1])) return false; }   // 늘 0/2/100 을 알리고, 범위 밖이면 못 간다
     const w = this.game.world(to);
     if (w) { this.leave(p); w.enter(p, pos[0], pos[1]); console.log(`[이동] ${p.name}: ${this.name} → ${w.name}`); }
     return true;
