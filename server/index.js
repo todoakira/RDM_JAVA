@@ -170,8 +170,9 @@ wss.on('connection', ws => {
       const it = /^\/(?:아이템|item)\s+(\d+)\s+(\d+)(?:\s+(\d+))?$/.exec(String(m.text || '').trim());
       const lv = /^\/(?:레벨|level)\s+(\d+)$/.exec(String(m.text || '').trim());
       const mo = /^\/(?:돈|money)\s+(\d+)$/.exec(String(m.text || '').trim());
-      const tm = /^`trade(?:\s+(\S+))?$/i.exec(String(m.text || '').trim());   // 원작 도움말: "`trade" 로 거래 시작 (1/1/115)
-      if (tm) { if (tm[1]) game.trades.ask(player, tm[1]); else send({ t: 'tradename' }); return; }
+      // `교환 / `trade 이름 → 패킷 0x3ca 에 이름을 그대로 실어 보낸다 (Main.dll 0x10076c38 → 0x1002e0c0). 이름이 없으면 서버가 버린다 (ProcessTryTrade 0x40e910: 길이 1~16)
+      const tm = /^`(?:trade|교환)(?:\s+(\S+))?$/i.exec(String(m.text || '').trim());
+      if (tm) { game.trades.ask(player, tm[1] || ''); return; }
       const fm = /^\/(?:명성|fame)\s+(-?\d+)$/.exec(String(m.text || '').trim());   // 시험용: 명성 바꾸기
       if (fm) { player.fame = Number(fm[1]); game.sendStat(player); return; }
       const sq = /^\/(?:퀘스트|story)\s+(\d+)$/.exec(String(m.text || '').trim());

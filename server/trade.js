@@ -20,8 +20,10 @@ class Trades {
 
   ask(p, name) {
     name = String(name || '').trim(); if (!name || p.dead) return;
+    if (name.length > 16) return;
     if (p.trade) { this.msg(p, 0x9a); return; }
-    if (name === p.name) { this.msg(p, 0x95); return; }
+    if (p.growing) { this.msg(p, 0x182); return; }                 // 성장 창이 열려 있으면 (+0x4394, 0x40e968)
+    if (name.toLowerCase() === p.name.toLowerCase()) { this.msg(p, 0x95); return; }   // _mbsicmp
     if (!this.game.exists(name)) { this.msg(p, 0x96); return; }
     const q = [...p.world.players.values()].find(x => x.name === name);
     if (!q) { this.msg(p, 0x97); return; }
