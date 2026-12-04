@@ -288,6 +288,7 @@ class World {
     p.enteredAt = Date.now();                                  // 맵에 들어온 뒤 시간 (+0x4348, OnTimer 가 늘린다)
     p.world = this; p.shop = null; p.bankNpc = 0; p.exchAt = null; p.x = t.x; p.y = t.y; p.z = t.z; p.goal = null; p.target = 0; p.cast = null; p.nextAt = 0;
     this.players.set(p.id, p); this.take(p);
+    setTimeout(() => { if (p.world === this) this.antiMagic(p, null, false); });
     p.send({ t: 'welcome', id: p.id, map: this.mapId, safe: this.safeStr,
       players: [...this.players.values()].map(pubP), mobs: [...this.mobs.values()].map(pubM), npcs: this.npcs, objs: [...this.objs.values()], gates: [...this.gates.values()].map(g => ({ id: g.id, name: g.owner, x: g.x, y: g.y, z: 1 })), ground: [...this.ground.values()] });
     this.game.sendStat(p); this.game.sendInv(p);
@@ -423,7 +424,9 @@ class World {
     if (!this.canUser(to) || !this.free(to, p.id)) return;
     if (this.payForSkill(p, s) < 0) return;
     this.near(p, { t: 'cast', id: p.id, sk: sid, tid: p.id });
+    const evPrev = this.eventAt(p.x, p.y);
     this.release(p); p.dir = G.direction(p, to) === 5 ? 2 : G.direction(p, to); p.x = to.x; p.y = to.y; p.z = to.z; p.goal = null; this.take(p);
+    this.antiMagic(p, evPrev, true);
     this.near(p, { t: 'pos', id: p.id, x: p.x, y: p.y, z: p.z, dir: p.dir });
   }
   selfSkillCmd(p, sid) {
@@ -794,6 +797,14 @@ class World {
     p.dead = false; p.hp = Math.min(p.maxHp, Math.max(1, r.hp));
     const x = p.x, y = p.y; this.leave(p); this.enter(p, x, y);
     this.game.sendStat(p);
+  }
+  // 이벤트 0x16 칸 (기술을 못 쓰는 곳): 들어서면 사이렌 0x74 를 그 사람에게 내고 좋은 효과를 모두 끝낸다 (0x41b520 → OnGoodSkillExpired 0x42e830).
+  //   걸어서·Warp 기술로는 앞 칸이 0x16 이 아닐 때만 (DoAdvance 0x43ebb8, ProcessUseWarpSkill 0x43d49c), 맵에 들어올 때는 그 칸이면 (0x4245e6)
+  antiMagic(p, prev, needPrev) {
+    const e = this.eventAt(p.x, p.y); if (!e || e[0] !== 0x16) return;
+    if (needPrev && prev && prev[0] === 0x16) return;
+    p.send({ t: 'wave', id: 0x74 });
+    for (const k of DISPEL_GOOD) this.fxOff(p, k);
   }
   mobShortMap() { const m = this.mapId; return (m >= 0x84 && m <= 0x88) || (m >= 0xb4 && m <= 0xbc); }
   // 나쁜 효과 지우기: 5·12·14·16·18 (UseSkillAlone 0x447b74 과 같은 묶음)
@@ -2041,7 +2052,9 @@ class World {
       else p.steps++;
       this.fxOff(p, 34);                                          // 효과 34 Snipe: 움직이면 풀린다 (ProcessUserMoving 0x43da7a)
       const dir = G.direction(p, n), dur = stepMsOf(p, dir, running);
+      const evPrev = this.eventAt(p.x, p.y);
       this.release(p); if (dir !== 5) p.dir = dir; p.x = n.x; p.y = n.y; p.z = n.z; p.nextAt = now + dur; this.take(p);
+      this.antiMagic(p, evPrev, true);
       this.nearMove(p, { t: 'step', id: p.id, x: n.x, y: n.y, z: n.z, dir: p.dir, dur, run: running ? 1 : 0, last: G.same(n, p.goal) ? 1 : 0 });
       this.script.moved(p); if (p.world !== this) continue;
       if (this.mapId === 131) { this.game.army.baseStep(p); if (p.dead || p.world !== this) continue; }   // 기지 지뢰·독가스 (0x468aaf)
