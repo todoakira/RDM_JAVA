@@ -326,14 +326,14 @@ class World {
     const d = G.direction(p, { x, y, z }); if (d === 5) return;
     p.dir = d; this.nearMove(p, { t: 'pos', id: p.id, x: p.x, y: p.y, z: p.z, dir: d });
   }
-  attackCmd(p, id, run) {
+  attackCmd(p, id, run, stay) {
     const m = this.mobs.get(id) || (id !== p.id ? this.players.get(id) : null), now = Date.now();
     if (p.dead || !m || (!m.mob && m.dead)) return;
     p.pick = 0; p.talk = 0; p.cast = null; p.target = 0;
     if (now - (p.atkCmdAt || 0) < 100) return; p.atkCmdAt = now;
     const gun = SK.isGun(p.equip[7]);
     let R = p.range; if (gun && this.fxOn(p, 11, now)) R += 2; if (gun && this.fxOn(p, 34, now)) R = 25;
-    if (G.dist(p, m) > R || [5, 16, 18, 39].some(e => this.fxOn(p, e, now))) { p.goal = { x: m.x, y: m.y, z: m.z }; p.run = !!run; return; }
+    if (G.dist(p, m) > R || [5, 16, 18, 39].some(e => this.fxOn(p, e, now))) { if (!stay) { p.goal = { x: m.x, y: m.y, z: m.z }; p.run = !!run; } return; }   // CTRL 이면 걷지 않는다 (0x10011a6c)
     if (R !== 1 && !this.noObstacle(p, m)) { p.send({ t: 'm0', code: 0xb7 }); return; }
     if (!this.ready(p, now)) return;                             // +0x4330 (ProcessUserAttack 0x43a7dd)
     if (p.heavy) { this.game.story.msg(p, 0x180); return; }      // 너무 무거움 (+0x43b8, 0x43a7e9 / 범위 0x43a9cb)

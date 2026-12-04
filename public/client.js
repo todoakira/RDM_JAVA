@@ -7,7 +7,7 @@ const ANIM_MS = 50;            // 동작표 한 칸의 재생 시간
 const FONT = 'Gulim, GulimChe, 굴림, Dotum, "Malgun Gothic", sans-serif';   // 원작 글꼴은 굴림 쪽 (도움말 창 글꼴 높이 -12, 대화 줄 0x1000de8c)
 
 let map = null, ws = null, myId = 0, safeStr = '', stat = null;
-let zoom = innerHeight >= 1300 ? 2 : 1, altHeld = false;
+let zoom = innerHeight >= 1300 ? 2 : 1, altHeld = false, ctrlHeld = false;
 // 달리기: 걷기를 시작할 때 ALT(VK_MENU 0x12)를 누르고 있고 기력이 0 보다 크면 (Main.dll 0x10011c07~0x10011c3f, 내 종류 0~9 일 때).
 //   기력 0 알림을 받으면 달리기를 끈다 (0x10024d53~0x10024d5c) → 서버도 기력 0 이면 걷게 한다
 const wantRun = () => { const me = ents.get(myId); return altHeld && !!stat && stat.sp > 0 && !!me && me.chr >= 0 && me.chr <= 9; };
@@ -628,7 +628,7 @@ function arrivePick(me) {
 }
 let clickMove = 0, shortKey = 0;   // `이동모드 (+0x75dc0: 1 이면 누를 때만 간다, 0 이면 누르고 있는 동안 간다), `단축키모드 (+0x75dd8: 켜면 1~8 로 빠른 창)   // 교환요청·리콜·부활 거부 (10005f10 의 1·2·0x400)   // 0x46f: 운영자가 맵 전체를 멈춤 (SetMoveMode)
 function sendMove() {
-  if (!lastPtr || moveLocked) return;
+  if (!lastPtr || moveLocked || ctrlHeld) return;   // CTRL 을 누르고 있으면 걷지 않는다 (0x10011a6c: 제자리 공격, 원작 도움말 1/1/24)
   const wx = lastPtr.x / zoom + camX, wy = lastPtr.y / zoom + camY;
   // 누른 곳에서 가장 가까운 자리를 고른다: 칸 모서리(z=0)와 칸 한가운데(z=1) 중 가까운 쪽
   const x0 = Math.round(wx / map.tw), y0 = Math.round(wy / map.th), x1 = Math.floor(wx / map.tw), y1 = Math.floor(wy / map.th);
@@ -642,7 +642,7 @@ let iAmDead = false, lastAtkAt = -1e9;
 cv.addEventListener('pointerdown', e => { if (iAmDead) { send({ t: 'restart' }); return; } }, true);
 cv.addEventListener('pointerdown', e => {
   if (!map) return;
-  $('say').blur(); altHeld = e.altKey; clearInterval(holdTimer);
+  $('say').blur(); altHeld = e.altKey; ctrlHeld = e.ctrlKey; clearInterval(holdTimer);
   // SHIFT+왼쪽: 서 있으면 그쪽으로 몸만 돌린다 (WM_LBUTTONDOWN 0x10011178 → 0x1002abd0, 패킷 0xcc, 원작 도움말 1/1/9)
   if (e.button === 0 && e.shiftKey) {
     const wx = e.clientX / zoom + camX, wy = e.clientY / zoom + camY;
@@ -665,7 +665,7 @@ cv.addEventListener('pointerdown', e => {
     return;
   }
   // 일반 공격: 누를 때마다 한 번 (WM_LBUTTONDOWN 0x10010f00). 앞 공격과 250ms 이상 떨어져야 보낸다 (0x1002ad00, 0xf9 비교)
-  if (m) { targetId = m.id; const t = performance.now(); if (t - lastAtkAt > 0xf9) { lastAtkAt = t; send({ t: 'attack', id: m.id, run: wantRun() }); } return; }
+  if (m) { targetId = m.id; const t = performance.now(); if (t - lastAtkAt > 0xf9) { lastAtkAt = t; send({ t: 'attack', id: m.id, run: wantRun(), stay: e.ctrlKey ? 1 : 0 }); } return; }
   const nc = mobAt(e.clientX / zoom + camX, e.clientY / zoom + camY, true);
   if (nc) { targetId = 0; send({ t: 'talk', id: nc.id, run: wantRun() }); return; }
   const gi = groundAt(e.clientX / zoom + camX, e.clientY / zoom + camY);
@@ -685,7 +685,7 @@ cv.addEventListener('pointerdown', e => {
   if (ra) { send({ t: 'inform', ev: ra[0] }); return; }
   pendPick = null; lastPtr = { x: e.clientX, y: e.clientY }; sendMove(); if (clickMove) lastPtr = null; else holdTimer = setInterval(sendMove, 300);
 });
-cv.addEventListener('pointermove', e => { altHeld = e.altKey; mouse = { x: e.clientX, y: e.clientY }; if (lastPtr) lastPtr = mouse; });
+cv.addEventListener('pointermove', e => { altHeld = e.altKey; ctrlHeld = e.ctrlKey; mouse = { x: e.clientX, y: e.clientY }; if (lastPtr) lastPtr = mouse; });
 addEventListener('keyup', e => { if (e.key === 'Alt') { altHeld = false; e.preventDefault(); } });
 addEventListener('pointerup', () => { clearInterval(holdTimer); lastPtr = null; });
 cv.addEventListener('contextmenu', e => e.preventDefault());
