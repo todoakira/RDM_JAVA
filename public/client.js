@@ -649,6 +649,7 @@ function sendMove() {
 function skillAt(useSk, cx, cy, m) {
   if (!useSk) return;
   { const t = performance.now(); if ((myFxEnd[39] || 0) > t) { log(esc(UI.M0(0xbe)), 'sys'); return; } if ((myFxEnd[58] || 0) > t) { log(esc(UI.M0(0x1b7)), 'sys'); return; } }   // 효과 39: 0/0/0xbe, 효과 58: 0/0/0x1b7 (WM_RBUTTONDOWN 0x10011e5c~)
+  if (UI.skBlockMsg(useSk)) return;                                       // 흐린 기술 (0x10011f60)
   if (m === undefined) m = mobAt(cx / zoom + camX, cy / zoom + camY);
   const e = { clientX: cx, clientY: cy };
     if (useSk && UI.skN(useSk) === 35 && !m) {           // Warp: 누른 자리로 (ProcessUseSkill 0x43c47c)

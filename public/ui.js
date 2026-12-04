@@ -340,6 +340,21 @@ const UI = (() => {
     const s = skInfo && skInfo[id]; if (!s) return '';
     return `background:url(assets/int/${s.d}.png) 0 -${state * 35}px`;
   }
+  // 쓸 수 없는 기술 (흐리게): 일반 기술은 마력이 모자라거나(값 k, 10억 이상이면 최대 마력의 %) 명성이 모자랄 때,
+  //   특수 기술은 DP 가 가득 차지 않았을 때 (Main.dll 0x10099c20, 0x1001bc78~). 고르면 0/0/0xb8 명성, 아니면 0/0/0x3f "MP"·"DP" (0x10011f60~)
+  function skBlock(id) {
+    const s = skInfo && skInfo[id]; if (!s || !stat) return 0;
+    if (s.a) return stat.maxDp && stat.dp === stat.maxDp ? 0 : 2;
+    const k = s.k, mp = stat.mp || 0, mpPct = stat.maxMp ? Math.floor(mp * 100 / stat.maxMp) : mp;
+    const lowMp = k < 1e9 ? k > mp : mpPct < k - 1e9;
+    const f = stat.fame || 0, h = s.h || 0, lowFame = f * h < 0 || Math.abs(f) < Math.abs(h);
+    return lowFame ? 1 : lowMp ? 2 : 0;
+  }
+  function skBlockMsg(id) {
+    const b = skBlock(id); if (!b) return false;
+    const s = skInfo[id];
+    log(esc(b === 1 ? M0(0xb8) : M0(0x3f).replace('%s', s.a ? 'DP' : 'MP')), 'sys'); return true;
+  }
   function drawSk() {
     if (el('winSk').style.display !== 'block' || !stat) return;
     const list = stat.skills || [], sel = typeof skillSel !== 'undefined' ? skillSel : 0;
@@ -347,10 +362,10 @@ const UI = (() => {
     let h = '';
     for (let i = 0; i < 3; i++) {
       const id = list[skTop + i]; if (!id) continue;
-      h += `<div class="skc" data-sk="${id}" style="left:${SK_CELL_X[i]}px;top:${SK_ROW_Y[0]}px;${skIcon(id, id === sel ? 1 : 0)}"></div>`;
+      h += `<div class="skc" data-sk="${id}" style="left:${SK_CELL_X[i]}px;top:${SK_ROW_Y[0]}px;${skIcon(id, skBlock(id) ? 2 : id === sel ? 1 : 0)}"></div>`;
     }
     // 특수 기술: DP 가 가득 차야 쓸 수 있다. 덜 찼으면 사용 불가 모양
-    if (stat.special) h += `<div class="skc" data-sk="${stat.special}" style="left:${SK_CELL_X[0]}px;top:${SK_ROW_Y[1]}px;${skIcon(stat.special, stat.dp >= stat.maxDp ? (stat.special === sel ? 1 : 0) : 2)}"></div>`;
+    if (stat.special) h += `<div class="skc" data-sk="${stat.special}" style="left:${SK_CELL_X[0]}px;top:${SK_ROW_Y[1]}px;${skIcon(stat.special, skBlock(stat.special) ? 2 : stat.special === sel ? 1 : 0)}"></div>`;
     h += `<div class="ska" data-d="-1" style="left:12px;top:${SK_ROW_Y[0]}px"></div><div class="ska" data-d="1" style="left:196px;top:${SK_ROW_Y[0]}px"></div>`;
     el('skcells').innerHTML = h;
     const show = skHover || sel;
@@ -366,7 +381,7 @@ const UI = (() => {
   // 원작 도움말: 기술 창에서 두 번 누르거나 오른쪽 단추로 누르면 그 기술이 빠른 메뉴에 올라간다 (Message.ctf 1/1/126~143)
   const pickSk = e => { const c = e.target.closest('.skc'); if (!c || c.dataset.sp) return false; selectSkill(Number(c.dataset.sk)); return true; };
   // 두 번 클릭: 대상이 필요 없는 기술은 바로 쓰고, 필요한 기술은 골라 둔다
-  el('winSk').addEventListener('dblclick', e => { if (!pickSk(e)) return; if (isSelfSkill(skillSel)) useSelfSkill(skillSel); });
+  el('winSk').addEventListener('dblclick', e => { if (!pickSk(e)) return; if (isSelfSkill(skillSel) && !skBlockMsg(skillSel)) useSelfSkill(skillSel); });
   el('winSk').addEventListener('contextmenu', e => { e.preventDefault(); pickSk(e); });
   // 끌어다 놓기: 기술 그림을 맵 위 대상(또는 자리)에 놓으면 그 기술을 쓴다 (원작 도움말 1/1/132~135)
   el('winSk').addEventListener('pointerdown', ev => {
@@ -396,7 +411,7 @@ const UI = (() => {
   function drawQuickSkill() {
     for (let k = 0; k < 2; k++) {
       const id = typeof qsk !== 'undefined' ? qsk[k] : 0, c = el('qksk' + k); if (!c) continue;
-      c.style.cssText = `position:absolute;left:${351 + 58 * k}px;top:15px;width:50px;height:35px;` + (id ? skIcon(id, 0) : '');
+      c.style.cssText = `position:absolute;left:${351 + 58 * k}px;top:15px;width:50px;height:35px;` + (id ? skIcon(id, skBlock(id) ? 2 : 0) : '');
       c.title = id ? skText(id).name + (k ? ' (SHIFT + 오른쪽 단추)' : ' (오른쪽 단추)') : '';
     }
   }
@@ -664,5 +679,5 @@ const UI = (() => {
       paint();
     }).catch(() => {});
   }
-  return { cell, dragStart, askNum: ask, growth: growthMsg, web: openWeb, help: openHelp, msg: (g, sec, c) => (msgs && msgs[g] && msgs[g][sec] && msgs[g][sec][c] || '').replace(/\\n/g, '\n'), trade: setTrade, M0, hist, group: setGroup, groupInvite, msgBox, sysText, quest: setQuest, post, boardText, sysLine: t => { if (t) log(esc(t), 'sys'); }, ask: askChoice, open: openWin, close: closeWin, skillBul: id => (skInfo && skInfo[id] && skInfo[id].e) || 0, skN: id => (skInfo && skInfo[id] ? skInfo[id].n : -1), skM: id => (skInfo && skInfo[id] ? skInfo[id].m : 0), skAct: id => (skInfo && skInfo[id] && skInfo[id].g) || 0, isAreaSkill, isSelfSkill, fx: drawFx, menu, exch: openExch, closeExch, exchList, exchItem, exchAsk, bank: openBank, closeBank, toggle, show, inv() { drawInvWin(); drawQuick(); drawEq(); drawChr(); if (shop) drawShop(); if (exch) drawExch(); }, stat() { drawChr(); drawSk(); drawQuickSkill(); }, skills() { drawSk(); drawQuickSkill(); }, skText, skName: id => skText(id).name.replace(skInfo && skInfo[id] && skInfo[id].m ? M0(0x58) : '\u0000', ''), shop: openShop, closeShop };
+  return { cell, dragStart, askNum: ask, growth: growthMsg, web: openWeb, help: openHelp, msg: (g, sec, c) => (msgs && msgs[g] && msgs[g][sec] && msgs[g][sec][c] || '').replace(/\\n/g, '\n'), trade: setTrade, M0, hist, group: setGroup, groupInvite, msgBox, sysText, quest: setQuest, post, boardText, sysLine: t => { if (t) log(esc(t), 'sys'); }, ask: askChoice, open: openWin, close: closeWin, skillBul: id => (skInfo && skInfo[id] && skInfo[id].e) || 0, skN: id => (skInfo && skInfo[id] ? skInfo[id].n : -1), skM: id => (skInfo && skInfo[id] ? skInfo[id].m : 0), skAct: id => (skInfo && skInfo[id] && skInfo[id].g) || 0, isAreaSkill, isSelfSkill, skBlockMsg, fx: drawFx, menu, exch: openExch, closeExch, exchList, exchItem, exchAsk, bank: openBank, closeBank, toggle, show, inv() { drawInvWin(); drawQuick(); drawEq(); drawChr(); if (shop) drawShop(); if (exch) drawExch(); }, stat() { drawChr(); drawSk(); drawQuickSkill(); }, skills() { drawSk(); drawQuickSkill(); }, skText, skName: id => skText(id).name.replace(skInfo && skInfo[id] && skInfo[id].m ? M0(0x58) : '\u0000', ''), shop: openShop, closeShop };
 })();
