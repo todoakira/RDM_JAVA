@@ -629,7 +629,7 @@ function arrivePick(me) {
 let clickMove = 0, shortKey = 0;   // `이동모드 (+0x75dc0: 1 이면 누를 때만 간다, 0 이면 누르고 있는 동안 간다), `단축키모드 (+0x75dd8: 켜면 1~8 로 빠른 창)   // 교환요청·리콜·부활 거부 (10005f10 의 1·2·0x400)   // 0x46f: 운영자가 맵 전체를 멈춤 (SetMoveMode)
 function sendMove() {
   if (!lastPtr || moveLocked || ctrlHeld) return;   // CTRL 을 누르고 있으면 걷지 않는다 (0x10011a6c: 제자리 공격, 원작 도움말 1/1/24)
-  { const me = ents.get(myId), S = me && me.stSet; if (S && [5, 12, 16, 18, 39].some(k => S.has(k))) { log(esc(UI.M0(0xbe)), 'sys'); return; } }   // 효과 5·12·16·18·39 면 0/0/0xbe (0x10011a91~0x10011abe)
+  { const t = performance.now(); if ([5, 12, 16, 18, 39].some(k => (myFxEnd[k] || 0) > t)) { log(esc(UI.M0(0xbe)), 'sys'); return; } }   // 효과 5·12·16·18·39 면 0/0/0xbe (0x10011a91~0x10011abe)
   const wx = lastPtr.x / zoom + camX, wy = lastPtr.y / zoom + camY;
   // 누른 곳에서 가장 가까운 자리를 고른다: 칸 모서리(z=0)와 칸 한가운데(z=1) 중 가까운 쪽
   const x0 = Math.round(wx / map.tw), y0 = Math.round(wy / map.th), x1 = Math.floor(wx / map.tw), y1 = Math.floor(wy / map.th);
