@@ -286,6 +286,10 @@ class World {
     const want = x === undefined ? { x: this.spawn[0], y: this.spawn[1], z: 1 } : { x, y, z: 1 };
     const t = this.nearUser(want, 10, true) || this.nearUser(want, 10) || this.nearUser({ x: this.spawn[0], y: this.spawn[1], z: 1 }, 40) || want;
     p.enteredAt = Date.now();                                  // 맵에 들어온 뒤 시간 (+0x4348, OnTimer 가 늘린다)
+    // 들어온 뒤 2초는 '준비 안 됨' (+0x4330 = 0, +0x445c = 2000, SendChangeMapPacket 0x43f395). OnTimer(0x43e041~0x43e063)가 시간을 깎아 0 이 되면 1.
+    //   그동안 공격·범위 공격·기술을 받지 않고(ProcessUserAttack 0x43a7dd, ProcessUserAttackRange 0x43a992, ProcessUseSkill 0x43c349),
+    //   몬스터가 알아보지 못하고(GetCanRecognize 0x47d731) 몬스터 범위 기술도 맞지 않으며(UseSkillRange 0x4815d4, 모습 0x62 제외), 회복을 받지 못한다(UseSkillUserCure 0x448713)
+    p.readyAt = p.enteredAt + 2000;
     p.world = this; p.shop = null; p.bankNpc = 0; p.exchAt = null; p.x = t.x; p.y = t.y; p.z = t.z; p.goal = null; p.target = 0; p.cast = null; p.nextAt = 0;
     this.players.set(p.id, p); this.take(p);
     setTimeout(() => { if (p.world === this) this.antiMagic(p, null, false); });
@@ -305,6 +309,7 @@ class World {
     const t = this.clientGoal({ x, y, z: z ? 1 : 0 }); if (!t) return;
     p.goal = t; p.run = !!run; p.target = 0; p.cast = null; p.pick = 0; p.talk = 0;
   }
+  ready(p, now) { return (now || Date.now()) >= (p.readyAt || 0); }   // +0x4330 (맵에 들어온 뒤 2초)
   attackCmd(p, id, run) {
     // 사람도 노릴 수 있다 (PK, server/pk.js). 효과 39 면 공격할 수 없다 (ProcessUserAttack 0x43a7a2)
     const m = this.mobs.get(id) || (id !== p.id ? this.players.get(id) : null);
@@ -322,7 +327,7 @@ class World {
   }
   skillCmd(p, sid, id, run) {
     const m = id ? this.mobs.get(id) : null, s = SK.get(sid);
-    if (p.dead || !s || this.fxOn(p, 39) || !this.skillReady(p, sid, s) || !this.game.gm.canSkill(p)) return;   // 효과 39: 기술도 못 쓴다 (ProcessUseSkill 0x43c357)
+    if (p.dead || !s || !this.ready(p) || this.fxOn(p, 39) || !this.skillReady(p, sid, s) || !this.game.gm.canSkill(p)) return;   // 효과 39: 기술도 못 쓴다 (ProcessUseSkill 0x43c357)
     const area = s.l >= 10000;
     // 원작은 분기표에 없는 종류도 받는다 (한 대상: 0x451120 / 0x44c3be, 범위: 효과 없이 방향만). 그래서 사거리만 있으면 쓸 수 있다
     const ok = area || s.l > 0;
@@ -418,7 +423,7 @@ class World {
   }
   // Warp (효과 종류 35): 고른 자리로 바로 (ProcessUseSkill 0x43c47c → ProcessUseWarpSkill 0x43d2f0). 맵에 들어온 지 5초가 지나야
   warpCmd(p, sid, x, y, z) {
-    const s = SK.get(sid); if (p.dead || !s || s.n !== 35 || !SK.list(p).includes(sid)) return;
+    const s = SK.get(sid); if (p.dead || !s || s.n !== 35 || !this.ready(p) || !SK.list(p).includes(sid)) return;
     if (Date.now() - (p.enteredAt || 0) < 5000) return;
     const to = { x: x | 0, y: y | 0, z: z ? 1 : 0 };
     if (!this.canUser(to) || !this.free(to, p.id)) return;
@@ -432,7 +437,7 @@ class World {
   selfSkillCmd(p, sid) {
     const s = SK.get(sid), now = Date.now();
     if (s && s.l >= 10000) { this.skillCmd(p, sid, 0); return; }   // 범위 기술을 대상 없이
-    if (p.dead || !s || !SK.list(p).includes(sid)) return;
+    if (p.dead || !s || !this.ready(p) || !SK.list(p).includes(sid)) return;
     if (s.l === 0 && [20, 23, 48].includes(s.n)) { this.moveSkillAsk(p, s); return; }
     if (s.l !== 0) return;
     const ev = this.eventAt(p.x, p.y); if (ev && ev[0] === 0x16) { p.send({ t: 'sys', code: 0x7e, args: [] }); return; }   // 이벤트 0x16 자리에서는 자기 기술을 못 쓴다 (UseSkill 0x45e9a6)
@@ -784,7 +789,7 @@ class World {
   cureUser(p, u, s, sid, now) {
     if (s.n === 1) {
       const e = this.eventAt(p.x, p.y); if (e && e[0] === 0x16) { p.send({ t: 'sys', code: 0x7e, args: [] }); return; }
-      if (u.dead) return;
+      if (u.dead || !this.ready(u)) return;                      // 준비 안 된 대상은 회복 안 됨 (0x448713)
       const use = Math.min(Math.floor((u.maxHp - Math.min(u.hp, u.maxHp)) / 2), p.mp);
       p.mp -= use; u.hp = Math.min(u.maxHp, u.hp + 2 * use);
       if (u !== p && p.maxMp >= 1000) { const cap = Math.floor(u.maxHp / 100) * 50; if ((u.shield || 0) < cap) u.shield = Math.min(cap, (u.shield || 0) + Math.floor(u.maxHp / 100) * Math.min(50, Math.floor(p.spi / 1000))); }
@@ -803,7 +808,7 @@ class World {
     if (!yes) { for (const w of this.game.worlds.values()) for (const q of w.players.values()) if (q.name === r.from) q.send({ t: 'sys', code: 0x186, args: [p.name] }); return; }
     if (!p.dead) return;
     p.dead = false; p.hp = Math.min(p.maxHp, Math.max(1, r.hp));
-    const x = p.x, y = p.y; this.leave(p); this.enter(p, x, y);
+    const x = p.x, y = p.y, ra = p.readyAt; this.leave(p); this.enter(p, x, y); p.readyAt = ra;   // 그 자리 부활은 SendChangeMapPacket 을 거치지 않는다 (ProcessResponseRevival 0x43d620)
     this.game.sendStat(p);
   }
   // 이벤트 0x16 칸 (기술을 못 쓰는 곳): 들어서면 사이렌 0x74 를 그 사람에게 내고 좋은 효과를 모두 끝낸다 (0x41b520 → OnGoodSkillExpired 0x42e830).
@@ -982,6 +987,7 @@ class World {
   //  맵에 들어온 지 5초가 안 되면 0x8f (+0x4348). 목적지가 여럿이면 GetTickCount() % 개수 로 하나 (0x41f2a0)
   warp(p, e, now) {
     if (now - (p.enteredAt || 0) < 5000) { this.game.story.msg(p, 0x8f); return false; }
+    if (!this.ready(p, now)) return false;                       // +0x4330 == 1 이어야 (0x41f25a)
     const k = Math.floor((e.length - 1) / 4); if (k < 1) return false;
     const j = now % k, to = e[1 + j * 4], pos = [e[2 + j * 4], e[3 + j * 4]];
     if (!this.storyGate(p, to)) return false;
@@ -1267,7 +1273,7 @@ class World {
     const img = m.info.img;
     if (img !== 0x62 && img !== 0x61) {
       if (img !== 0x9b && this.fxOn(u, 26)) return false;
-      if (this.fxOn(u, 35) || this.fxOn(u, 19)) return false;
+      if (this.fxOn(u, 35) || !this.ready(u) || this.fxOn(u, 19)) return false;   // 준비 안 됨(+0x4330 = 0)도 (0x47d731)
     }
     if (this.fxOn(u, 1) && m.spi <= (u.fx1Val || 0) + 2 * (u.bSpi ?? u.base.spi)) return false;   // 효과 1 의 값 (+0x432c) + 기본 정신력 × 2 (0x47d752)
     return true;
@@ -1462,7 +1468,7 @@ class World {
     }
     const spi = m.spi;
     // 몬스터가 사람에게 거는 효과 5·13·14·27·58 은 맵 0x84~0x88·0xb4~0xbc (0x476da0, 0x476de0) 에서 5초 (0x48090e·0x480ab4·0x480dd1·0x4810af·0x481127).
-    //   몬스터 +0xb8 = 1 일 때도 5초인데 그 값을 켜는 곳은 아직 찾지 않았다
+    //   +0xb8 = 1 (맵 서버 실행 인자 -BattleServer) 일 때도 5초다. 배틀 리그 서버 모드라 넣지 않았다
     const T = sec => this.mobShortMap() ? 5 : sec;
     switch (s.n) {
       case 2:
@@ -1670,6 +1676,7 @@ class World {
     const DMG = new Set([0, 43, 45, 70, 71, 72, 73]);           // 피해를 주는 종류 (분기표 0x482118/0x482134)
     for (const u of [...this.players.values()]) {
       if (u.dead || G.dist(center, u) > rad) continue;
+      if (img !== 98 && !this.ready(u, now)) continue;           // 준비 안 된 사람은 빼고 (모습 0x62 는 빼지 않음, 0x4815c9~0x4815d9)
       if (k !== 73 && (!this.noObstacle(center, u) || this.fxOn(u, 19, now))) continue;
       let hit = k === 43 ? F.rand100() <= 20 : F.rand100() <= this.hitChance(m, u, F.hitPct(m.spi, u.bSpi || 0), now), refl = false;
       if (this.fxOn(u, 24, now)) {
@@ -2027,7 +2034,7 @@ class World {
         if (!m || (!m.mob && m.dead)) p.target = 0;
         else if (G.dist(p, m) <= p.range + (this.fxOn(p, 11, now) && SK.isGun(p.equip[7]) ? 2 : 0)) {   // 효과 11: 총을 들었을 때 사거리 + 2
           p.goal = null;
-          if (now >= p.atkAt && now >= p.nextAt) {
+          if (now >= p.atkAt && now >= p.nextAt && this.ready(p, now)) {
             const d = G.direction(p, m); if (d !== 5) p.dir = d; p.atkAt = now + this.game.attackMs(p);
             if (this.weaponShot(p)) this.rangeAttack(p, m, now);                     // 무기 +0x56 이 있으면 범위 공격 패킷 0xd4 (Main.dll 0x1002af46)
             else if (this.fxOn(p, 50, now) && SK.isGunOnly(p.equip[7])) this.throughAttack(p, m, now);   // 효과 50 Dysperse + 총: 꿰뚫기 (ProcessUserAttack 0x43a8c8)
@@ -2047,7 +2054,7 @@ class World {
         if (!m || !s || (p.cast.user && m.dead)) p.cast = null;
         else if (s.l >= 10000 ? G.dist(p, m) <= s.l - 10000 : G.dist(p, m) <= s.l && this.noObstacle(p, m)) {
           p.goal = null;
-          if (now >= (p.skillAt || 0) && now >= p.nextAt) {
+          if (now >= (p.skillAt || 0) && now >= p.nextAt && this.ready(p, now)) {
             const sid = p.cast.sid, toUser = !!p.cast.user; p.cast = null; p.skillAt = now + SK.USE_MS;
             if (toUser) { if (s.n === 36) this.castMovingUser(p, m, s, sid, now); else if (s.n in SK.USER_DEBUFF) this.castDebuffUser(p, m, s, sid, SK.USER_DEBUFF[s.n], now); else this.castSkillUser(p, m, s, sid, now); }
             else if (s.l >= 10000) this.castArea(p, m, s, sid, now); else this.castSkill(p, m, s, sid, now);
