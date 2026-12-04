@@ -10,4 +10,5 @@
 - 죽을 때: 아이템·돈과 같은 확률로 Tau 를 모두 떨어뜨린다 (DropSigMoney 0x433610, Dead 0x43af25).
 - 거래: 돈 칸 아래에 Tau 칸. 받는 쪽이 40억을 넘으면 0/2/0x9f (ProcessAddTradeItem 0x40eb70, TradeOK).
 - 캐릭터 창의 물방울 칸에 보인다.
-- 아직: 소지품에서 Tau 떨어뜨리기·건네기 (0/0/436·437, ProcessDropItem·ProcessGiveItem — 돈 떨어뜨리기도 아직 없다), 우편에 Tau 붙이기.
+- 떨어뜨리기·건네기 (0/0/436·437, ProcessDropItem·ProcessGiveItem) 는 server/world.js dropCmd·giveCmd.
+- 우편: 서버는 Tau 를 붙이고(0x410be0) 받는다(0x411390, 40억 넘으면 0/2/0x16e). 원작 클라이언트 우편 창에서 Tau 를 붙이는 방법은 아직 확인하지 않아 화면에는 단추를 두지 않았다.

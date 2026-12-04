@@ -118,7 +118,12 @@ class Mail {
         const got = Math.min(n, p.money); if (got <= 0) continue;
         p.money -= got; items.push({ k: 5, i: 0, n: got }); continue;
       }
+      if (a.tau) {                                                     // Tau (5/2) 도 가진 만큼 붙는다 (0x410ed0~)
+        const got = Math.min(n, p.tau || 0); if (got <= 0) continue;
+        p.tau -= got; items.push({ k: 5, i: 2, n: got }); continue;
+      }
       const e = p.inv[a.slot]; if (!e) continue;
+      if (e.k === 5 && e.i === 0x5c) continue;                         // 5/0x5c 는 붙지 않는다 (0x410e4f)
       const left = e.n - take.filter(t => t.e === e).reduce((s, t) => s + t.n, 0);
       const got = Math.min(n, left); if (got <= 0) continue;
       take.push({ e, n: got }); items.push(iisOf(e, got));
@@ -134,11 +139,15 @@ class Mail {
   // 우편의 아이템 받기
   getItem(p, i, slot) {
     if (p.trade) { this.msg(p, 0xa0); return; }
+    if (p.growing) { this.msg(p, 0x182); return; }                    // 0x411390: +0x4394 면 0x182
     const m = this.list(p.name)[i - 1], e = m && (m.items || [])[slot]; if (!e || p.dead) return;
     let got = 0;
     if (e.k === 5 && e.i === 0) {
       if (p.money >= MONEY_MAX) { p.money = MONEY_MAX; this.msg(p, 3); return; }
       got = Math.min(e.n, MONEY_MAX - p.money); p.money += got;
+    } else if (e.k === 5 && e.i === 2) {                               // Tau: 40억 넘으면 0x16e (0x41153c~)
+      if ((p.tau || 0) >= MONEY_MAX) { p.tau = MONEY_MAX; this.msg(p, 0x16e); return; }
+      got = Math.min(e.n, MONEY_MAX - (p.tau || 0)); p.tau = (p.tau || 0) + got;
     } else {
       const f = this.game.itemInfo(e.k, e.i); if (!f) return;
       let fit = e.n;
