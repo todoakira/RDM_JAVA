@@ -72,40 +72,67 @@ class PK {
     for (let i = 0; i < names.length; i += 5) this.msg(p, 0xce, names.slice(i, i + 5).join(' '));
   }
 
+  // ---------- 전쟁 (CMapServerServer::IsWar 0x4644b0 한 군단, 0x464360 두 군단) ----------
+  //   맵 0xb4~0xbc: 군단 번호 1·2 가 두 편 (한 군단: 1 이나 2 면 전쟁 중, 두 군단: 1 과 2 면 맞섬).
+  //   맵 0x5d~0x6c·0x89~0xb0·0x12c 이상(0x137 은 됨)은 전쟁이 아니다 (rm3944 NewMapFix7 0x100039fb).
+  //   기지 맵(131)에 주인이 없고 열린 기간이면 전쟁 (두 군단이면 서로 다를 때). 그 밖은 싸우는 중인 전쟁 기록 (CArmyManager::IsWar)
+  armyOf(p) { const A = this.game.army; return A ? (A.idOf(p.name, true) || 0) : 0; }
+  noWarMap(m) { return m !== 0x137 && (m >= 0x12c || (m >= 0x5d && m <= 0x6c) || (m >= 0x89 && m <= 0xb0)); }
+  openBase(w) { const A = this.game.army; return w.mapId === 131 && A && !(A.db.base.owner > 0) && (A.db.base.begin || 0) <= Date.now(); }
+  warOne(w, id) {
+    const m = w.mapId; if (m >= 0xb4 && m <= 0xbc) return id === 1 || id === 2;
+    if (this.noWarMap(m) || !(id >= 1)) return false;
+    if (this.openBase(w)) return true;
+    const A = this.game.army; return !!A && A.warSide(id).some(x => { const r = A.warOf(x); return r && (r.state === 1 || r.state === 3); });
+  }
+  warPair(w, a, b) {
+    const m = w.mapId; if (m >= 0xb4 && m <= 0xbc) return (a === 1 && b === 2) || (a === 2 && b === 1);
+    if (this.noWarMap(m) || !(a >= 1) || !(b >= 1)) return false;
+    if (this.openBase(w) && a !== b) return true;
+    const A = this.game.army; return !!A && A.isWarBetween(a, b, true);
+  }
+
   // ---------- 공격 ----------
-  // 사람이 사람을 때릴 때 (DoAttack 0x469dd0). 'skip' 이면 아무 일도 없고, 아니면 맞았는지 (false 면 빗나감 처리)
+  // 사람이 사람을 때릴 때 (DoAttack 0x469dd0, 0x46a960~0x46b0f5). 'skip' 이면 아무 일도 없고, 아니면 맞았는지 (false 면 빗나감 처리)
+  //   맞선 전쟁(en)·대상 벌칙(pen) 이면 PK 모드·칸 조건을 넘는다. 숨은(19) 대상은 벌칙이 없고 때린 사람도 숨지 않았으면 못 친다
   attack(a, d) {
     const w = a.world;
     if (d.dead || d.world !== w) return 'skip';
+    const aA = this.armyOf(a), aD = this.armyOf(d), en = this.warPair(w, aA, aD), wA = this.warOne(w, aA), wD = this.warOne(w, aD), pen = (d.pkPen || 0) > 0;
+    if ((a.pkPen || 0) > 0 && !pen) return 'skip';
+    if (w.fxOn(d, 19) && !pen && !w.fxOn(a, 19)) return 'skip';
     const offA = this.pkOff(w, a.x, a.y), offD = this.pkOff(w, d.x, d.y), fA = this.fight(w, a.x, a.y), fD = this.fight(w, d.x, d.y);
     const sA = this.safe(w, a.x, a.y), sD = this.safe(w, d.x, d.y);
-    let ok = this.isOn(a) && !offA && !offD && fA === fD;
+    let ok = true;
+    if (!en && !pen && (!this.isOn(a) || offA || offD || fA !== fD || wA !== wD)) ok = false;
     if ((!fA || !fD) && (a.level <= MIN_LEVEL || d.level <= MIN_LEVEL)) ok = false;
-    if (!fA && !fD && !offA && !offD && !this.isLegal(a, d)) { this.setLegal(d, a); if (!this.isOn(d)) this.force(d); }
-    if (sA || sD || ((offA || offD) && !(fA && fD))) return 'skip';
-    return ok;
+    if (!pen && !fA && !fD && !offD && !offA && !en && !this.isLegal(a, d)) { this.setLegal(d, a); if (!this.isOn(d)) this.force(d); }
+    const go = ((!wA && !wD && ((w.mapId !== JAIL && pen) || (!offA && !offD))) || en || (fA && fD)) && ((!sA && !sD) || pen || en);
+    return go ? ok : 'skip';
   }
 
-  // 기술로 사람을 칠 수 있는지 (CMapServerServer::UseSkill 0x45ef69~0x45f171). 안 되면 기술을 아예 쓰지 않는다 (마력도 그대로)
-  //   두 사람 모두 안전 칸·PK 금지 자리가 아니고 싸움터 여부가 같음, 둘 다 싸움터가 아니면 두 레벨 모두 15 초과,
-  //   감옥(78) 아님, 시전자 효과 19 아님. 시전자 PK 모드 켜짐: 인자 param_4 는 클라이언트가 보낸 패킷 0xfa 의 마지막 바이트이고, 클라이언트는 거기에 자기 PK 표시(+0xbeed0)를 넣는다 (Main.dll 0x1002b462). 그 표시는 서버가 보낸 PK 모드로만 바뀐다 (0x10028332·0x1002836d). 전쟁·동맹 예외는 아직
-  //   대상이 PK 벌칙 중(+0x4158, USERDB 기준 +0x980)이면 칸·레벨 검사를 건너뛴다. 벌칙 중인 사람은 벌칙 중인 사람만 칠 수 있다.
-  //   시전자 효과 19 검사도 대상이 벌칙 중이면 건너뛴다 (0x45f01e, 범위 0x454c55). area 면 같은 그룹은 빼고 (0x454b1f)
-  //   GM 벌칙(+0x4214)은 우리 판에 없어서 0 으로 본다
+  // 기술로 사람을 칠 수 있는지 (CMapServerServer::UseSkill 0x45eee3~0x45f08a). 안 되면 기술을 아예 쓰지 않는다 (마력도 그대로)
+  //   두 사람의 전쟁 여부가 다르면 둘 다 싸움터여야 하고, 둘 다 전쟁 중인데 서로 맞서지 않으면 못 친다.
+  //   대상 벌칙(+0x980)·맞선 전쟁이 아니면: 두 사람 모두 안전 칸·PK 금지 자리가 아니고 싸움터 여부가 같음, 둘 다 싸움터가 아니면 두 레벨 모두 15 초과.
+  //   벌칙 중인 사람은 벌칙 중인 사람만 칠 수 있다. 시전자 PK 모드 켜짐(패킷 0xfa 마지막 바이트). 감옥(78)은 맞선 전쟁일 때만.
+  //   숨은(19) 대상은 벌칙이 없고 시전자도 숨지 않았으면 못 친다. area 면 같은 그룹은 빼고 (0x454b1f). GM 벌칙(+0xa3c)은 우리 판에 없어 0
   skillGate(a, d, area) {
     const w = a.world;
     if (d.dead || d.world !== w || d === a) return false;
     if (area && a.group && a.group === d.group) return false;
-    if (w.mapId === JAIL) return false;
-    const outlaw = (d.pkPen || 0) > 0;
-    if (!outlaw) {
-      const offA = this.pkOff(w, a.x, a.y), offD = this.pkOff(w, d.x, d.y), fA = this.fight(w, a.x, a.y), fD = this.fight(w, d.x, d.y);
-      if (this.safe(w, a.x, a.y) || this.safe(w, d.x, d.y) || offA || offD || fA !== fD) return false;
-      if ((!fA || !fD) && (a.level <= MIN_LEVEL || d.level <= MIN_LEVEL)) return false;
-      if (w.fxOn(a, 19)) return false;
+    const aA = this.armyOf(a), aD = this.armyOf(d), en = this.warPair(w, aA, aD), wA = this.warOne(w, aA), wD = this.warOne(w, aD);
+    const fA = this.fight(w, a.x, a.y), fD = this.fight(w, d.x, d.y), pen = (d.pkPen || 0) > 0;
+    if (wA !== wD) { if (!(fA && fD)) return false; }
+    else if (wA && wD && !en) return false;
+    if (!pen && !en) {
+      if (this.safe(w, a.x, a.y) || this.safe(w, d.x, d.y) || this.pkOff(w, a.x, a.y) || this.pkOff(w, d.x, d.y) || fA !== fD) return false;
     }
-    if ((a.pkPen || 0) > 0 && !outlaw) return false;
-    return this.isOn(a);
+    if ((!fA || !fD) && (a.level <= MIN_LEVEL || d.level <= MIN_LEVEL)) return false;
+    if ((a.pkPen || 0) > 0 && !pen) return false;
+    if (!this.isOn(a)) return false;
+    if (w.mapId === JAIL && !en) return false;
+    if (w.fxOn(d, 19) && !pen && !w.fxOn(a, 19)) return false;
+    return true;
   }
   // 기술을 치른 뒤 (UseSkillAttackSingleUser 0x448b4e~0x448be0): 싸움터가 아니고 정당방위가 없으면 대상이 정당방위를 얻고 PK 모드가 켜진다
   skillSide(a, d) {
