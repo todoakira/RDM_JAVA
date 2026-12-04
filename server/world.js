@@ -1216,7 +1216,8 @@ class World {
       const st = q.inv.find(e => sameIIS(e, s)); if (st && st.n >= F.MONEY_MAX) return say(4);
     }
     if (!(v > 0)) return;
-    const got = this.game.giveItem(q, k, i, v, s && iisX(s));
+    const src = slot >= 0 ? p.inv[slot] : null;
+    const got = this.game.giveItem(q, k, i, v, src && iisX(src));
     if (got < v) say(2);
     if (!got) return;
     if (k === 5 && i === 0) p.money -= got;
