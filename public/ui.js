@@ -1,6 +1,6 @@
 'use strict';
 // 화면 구성: 원작 인터페이스 그림(assets/int)을 쓴다. 칸·단추·값 칸의 자리는 그림에서 잰 좌표다.
-// 창을 화면 어디에 띄우는지는 임시로 정했다 (원작은 800×600 고정 화면).
+// 창 자리는 원작 값이다: 레지스트리 기본값(GetProfileInt "l"/"t", docs/ui_audit.md)과 창을 만들 때의 CRect (Main.dll 0x10007470~0x10010520).
 const UI = (() => {
   // 아래 메뉴 줄의 단추: [그림 번호, 왼쪽 좌표, 너비, 하는 일]. 원작 Main.dll 0x1000c3d5~0x1000dbeb 의 단추 자리 (위 572, 높이 20)
   // im-hm(Status) im-gc(Character) im-it(Item) im-eq(Equipment) im-sk(Skill) im-hi(History) im-gr(Group) im-qi(Quick) ia-ia(Army) im-qe(Quest) im-he(Help) im-qu(Quit)
