@@ -68,7 +68,7 @@ n = 20 (Dimensional Gate), 23 (Recall), 35 (Warp), 48 (Teleport) 은 이 표에�
   64 면 × 25/100, 아니면 8·42 면 × (+0x422c)/100 → 68 − /5, 70 − ⌊/100⌋×30, 71·72 − ⌊/100⌋×40 → 33 × 4/5 → 최소 1.
 - DecreaseHP 0x439220: 효과 31 은 처음 세 번 피해 0 (+0x4238 셈), 세 번째에 풀림. 체력이 줄면 효과 35 풀림. +0x439c 는 먼저 깎이는 보호막 값. 채우는 곳은 0x4391c0 (상한 ⌊최대 체력/100⌋ × 50, 살아 있고 +0x43a4 ≠ 2 일 때): 회복 기술 0x448899·0x453faf 가 ⌊최대 체력/100⌋ × min(50, ⌊정신력/1000⌋) 씩 (server/world.js).
 - 효과 45 (CMopServer::Attack 0x47f555): 그림 0x62 가 아닌 몬스터에게 맞으면 피해의 절반을 그 몬스터에게. 죽이면 CMopServer::Dead.
-- 효과 52 (0x47f8b3): 그림 0x3c 몬스터의 치명타가 걸릴 때 70% 로 그 몬스터의 효과 14 를 막는다 (몬스터 기술이 없어 아직 안 옮김).
+- 효과 52 (0x47f8b3): 그림 0x3c 몬스터의 치명타가 맞으면 효과 14 를 20초 거는데, 효과 52 면 70% 로 막는다. 그림 0x60 은 맞히면 기력을 0 으로 (넣음, world.js hit).
 - ProcessUserAttack 0x43a790: 효과 50 이고 총이면 DoAttackThrough(꿰뚫기). 공격하면 1·35 (그리고 꿰뚫기에서 19) 풀림.
 - ProcessUserMoving 0x43d9f0: 움직이면 34 풀림. rm3944 NewStaminaEffect: 효과 62 면 달려도 기력이 줄지 않음.
 - 알아보기 CMopServer::GetCanRecognize 0x47d630: 그림 0x62·0x61 이 아니면 26 (그림 0x9b 제외, NewCanRecognize)·35·19 → 못 알아봄. 1 은 몬스터 정신력 ≤ 2 × 기본 정신력 + (+0x432c) 이면 못 알아봄.
@@ -112,7 +112,7 @@ n = 20 (Dimensional Gate), 23 (Recall), 35 (Warp), 48 (Teleport) 은 이 표에�
 - 25 Slash, 45 Dash: 찍은 대상(_stricmp 0x452fc7)이면 ⌊3X/2⌋, 아니면 X
 - 323 Cross Blade: 3⌊X/4⌋ + 2 × 마력 소모량 / 342 Ghost Spear: 2⌊X/4⌋ + 2 × 마력 소모량 (rm3944 NewCheckForMovingAttack2 0x10002f9f, NewMovingAttacks 0x10002fd6)
 - 362 Lunar Blade: ⌊X/2⌋ + 3X (0x453824)
-- 382 Piercing Arrow: (⌊기본 민첩성/900⌋ + 1) × 무기 공격 × 3/2 + T+0x30 뒤에 활 레벨 갈래 (0x45308c~) — 아직
+- 382 Piercing Arrow: (⌊기본 민첩성/900⌋ + 1) × 무기 공격 × 3/2 + T+0x30 뒤에 활 레벨 갈래 (0x45308c~) — skills.js bowValue
 
 ## 이동 기술 (UseSkillMove 0x447460, rm3944 NewMapFix6 0x10003882)
 

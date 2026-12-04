@@ -1880,8 +1880,15 @@ class World {
     if (d.mob && !a.mob) dmg = this.mobDamage(a, dmg, now, d, true);
     // 효과 45 Damned Armor: 몬스터에게 맞으면 그 피해의 절반을 몬스터에게 돌려준다 (그림 98 몬스터 제외, CMopServer::Attack 0x47f555~)
     const reflect = a.mob && !d.mob && this.fxOn(d, 45, now) && a.info.img !== 98 ? Math.floor(dmg / 2) : 0;
+    const ms = !d.mob && this.fxOn(d, 31, now) && (d.scarecrow || 0) <= 2;   // 효과 31 이 아직 막는 중 (+0x4026 & 0x8000, +0x4238 ≤ 2)
     this.applyDamage(a, d, dmg, now, { k: kind, crit: crit ? 1 : 0, bul });
     if (reflect && a.hp > 0 && this.mobs.has(a.id)) this.applyDamage(d, a, reflect, now, { k: 4, reflect: 1 });
+    // 몬스터가 사람을 맞힌 뒤 (CMopServer::Attack 0x47f85b~0x47f901): 그림 0x60 이면 기력을 모두 없앤다 (0x439790).
+    //   그림 0x3c 의 치명타이고 효과 31 이 막는 중이 아니면, 효과 52 가 있으면 70% 로 막고, 아니면 효과 14 를 20초 (맵·몬스터 조건이면 5초)
+    if (a.mob && !d.mob && !d.dead && d.hp > 0) {
+      if (a.info.img === 0x60) { d.sp = 0; this.game.sendStat(d); }
+      else if (a.info.img === 0x3c && crit && !ms && !(this.fxOn(d, 52, now) && Math.floor(Math.random() * 100) >= 30)) this.userEffect(d, 14, this.mobShortMap() ? 5 : 20, now);
+    }
   }
   applyDamage(a, d, dmg, now, extra) {
     const pct = (v, n) => v < 10000000 ? Math.floor(v * n / 100) : Math.floor(v / 100) * n;
