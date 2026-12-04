@@ -5,7 +5,6 @@
 
 | 값 | 자리 | 지금 값 | 메모 |
 |---|---|---|---|
-| 클라이언트 창 배치 | client.js 0x10010881 근처, ui.js 선택지 창, army.js 창 위치 | 그림에 맞춤 | Main.dll 에서 좌표를 찾을 것 |
 
 ## 찾아서 지운 값
 
@@ -22,6 +21,9 @@
 | 기술 사용의 PK 표시 | 클라이언트가 패킷 0xfa 의 마지막 바이트에 자기 PK 모드(+0xbeed0, 서버 PK 모드 알림 0x47·0x48 로 켜고 끔)를 넣는다 (Main.dll 0x1002b3c1, 0x1002b462). 서버 PK 모드와 같으므로 서버 값을 쓴다 |
 | 돌진 기술의 사람 대상 | 길 위의 다른 사람도 친다: UseSkillMovingAttack 0x451410 의 사람 갈래가 FirstInDistanceEntry/NextInDistanceEntry (0x45163e, 0x452c07) 로 둘레 사람을 훑고 NewCheckForMovingAttack2 (0x4520cd) 로 길 위인지 본 뒤 DoSkillAttackUser 를 부른다. world.js movingAttack 과 같다 |
 | 창 기본 자리 | Item·Equip·Skill·History·Status·Quick·Character·Group·Army·Quest·Board·BoardItem·Help·ShopTop·Shop·ExchangeTop·Exchange·ExchangeSell·Trade·Post·PostItem·Bank 는 GetProfileInt(창 이름, "l"/"t", 기본값) 으로 읽는다 (Main.dll 0x10007400~0x10007d30). index.html 의 자리는 이 기본값과 같다. 군단 창들은 화면 가운데 ((800−너비)/2, (600−높이)/2) 로 계산된 CRect 다 (0x1000eb20~) |
+| 고르기 화면 배치 | 캐릭터 칸 (49,31)·(291,31)·(532,31) 220×387, 이름 (x,370)~(+218/220,416) (Main.dll 0x10015587~0x1001561c). 단추 다섯 개 (250,456)부터 24 간격 300×24, 그림 칸 보통 0·위 24·누름 48 (0x100098bf~0x1000a174) |
+| 선택지 창 자리 | GetProfileInt("Choose", l 164, t 315), 크기 471×170 (0x10007d2b~0x10007d8b) |
+| 군단 창 자리 | 창 만들 때의 CRect (Main.dll 0x1000ea80 근처, 예: ia-z19-ba (270,243)) → army.js WIN_POS |
 | 시작 자리 | 보통 22 (8,14), 초보 68 (6,45) (svIP.exe 0x401725 / 0x4016c9). 시험 서버 설정(+0x343c = 1)이면 42 (234,222,1) (0x404b71) |
 
 ## 아직 옮기지 않은 원작 기능 (값을 몰라서가 아니라 아직 손대지 않은 것)
