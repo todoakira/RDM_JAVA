@@ -686,7 +686,7 @@ addEventListener('pointerup', () => { clearInterval(holdTimer); lastPtr = null; 
 cv.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('keydown', e => {
   if (e.key === 'Alt') { altHeld = true; e.preventDefault(); }   // 브라우저 메뉴로 가지 않게
-  if (e.key === 'F12') { document.body.classList.toggle('keyhelp'); e.preventDefault(); return; }   // 원작에 없는 조작 안내·위치 글 켜기/끄기
+  if (e.key === 'F12' && e.shiftKey) { document.body.classList.toggle('keyhelp'); e.preventDefault(); return; }   // 원작에 없는 조작 안내·위치 글 켜기/끄기 (SHIFT+F12)
   const ae = document.activeElement; if (ae && ae !== $('say') && (ae.tagName === 'TEXTAREA' || (ae.tagName === 'INPUT' && !['nm', 'pw'].includes(ae.id)))) return;   // 우편·메시지 창 입력칸
   const typing = document.activeElement === $('say') || document.activeElement === $('nm') || document.activeElement === $('pw');
   if (e.key === 'Enter' && myId) {
@@ -737,33 +737,30 @@ addEventListener('keydown', e => {
     e.preventDefault();
   } else if (!typing && myId && /^F([1-9]|1[0-2])$/.test(e.key) && (send({ t: 'evc', name: 'Key', arg: 111 + Number(e.key.slice(1)) }), !/^F[1-8]$/.test(e.key))) {
     e.preventDefault();   // F9~F12: 이벤트 조건 Key 도 알린다 (원작 키 코드 112 = F1)
-    if (e.key === 'F9') ArmyUI.open();   // [F9] Army Window (1/1/77)
+    // WM_KEYDOWN 0x10012790: F9 군단(+0xc20d8), F10 퀘스트(+0xc26f0), F11 도움말(+0xc1ed0), F12 끝내기(+0xc22e0, 단추가 켜져 있을 때)
+    if (e.key === 'F9') ArmyUI.open(); else UI.menu({ F10: 'winQuest', F11: 'help', F12: 'quit' }[e.key]);
   } else if (!typing && myId && e.key === 'Tab') {
     e.preventDefault(); send({ t: 'pkmode', on: myPk ? 0 : 1 });   // [TAB] PK 모드 켜기·끄기 (원작 도움말 1/1/10~11)
   } else if (!typing && myId && /^F[1-8]$/.test(e.key)) {
     // 원작 도움말: [F1] 상태 창, [F2] 캐릭터 창, [F3] 아이템 창, [F4] 장비 창, [F5] 기술 창 (Message.ctf 1/1/52~65)
-    e.preventDefault(); UI.menu(['gauge', 'winChr', 'winInv', 'winEq', 'skill', 'group', 'winHist', 'quick'][Number(e.key.slice(1)) - 1]);   // [F6] 그룹, [F7] 대화 기록, [F8] 빠른 창 (1/1/52~75)
+    e.preventDefault(); UI.menu(['gauge', 'winChr', 'winInv', 'winEq', 'skill', 'winHist', 'group', 'quick'][Number(e.key.slice(1)) - 1]);   // [F6] 대화 기록, [F7] 그룹 (1/1/70~75), [F8] 빠른 창 (+0xc24e8)
   } else if (!typing && myId && (e.ctrlKey || shortKey) && /^Digit[1-8]$/.test(e.code)) {   // 단축키모드면 CTRL 없이도 (0x10013295)
     e.preventDefault(); send({ t: 'quse', q: Number(e.code[5]) - 1 });   // 빠른 창 아이템 CTRL+1~8 (1/1/123)
-  } else if (!typing && myId && e.ctrlKey && /^Key[A-Z]$/.test(e.code) && SKILL_KEYS.includes(e.code[3].toLowerCase())) {
+  } else if (!typing && myId && (e.ctrlKey || shortKey) && /^Key[A-Z]$/.test(e.code) && SKILL_KEYS.includes(e.code[3].toLowerCase())) {   // 단축키모드면 CTRL 없이도 (0x10013413~)
     // 브라우저가 가로채는 조합(CTRL+W, CTRL+T 등)은 막을 수 없다
     e.preventDefault();
     const id = stat && stat.skills && stat.skills[SKILL_KEYS.indexOf(e.code[3].toLowerCase())];
     if (id) selectSkill(id);
-  } else if (!typing) {
-    if (e.key === 'i' || e.key === 'I' || e.key === 'ㅑ') UI.toggle('winInv');
-    else if (e.key === 'm' || e.key === 'M' || e.key === 'ㅡ') log(Sound.toggle() ? '소리를 켭니다.' : '소리를 끕니다.', 'sys');
-    else if (e.key === 'e' || e.key === 'E' || e.key === 'ㄷ') UI.toggle('winEq');
-    else if (e.key === 'c' || e.key === 'C' || e.key === 'ㅊ') UI.toggle('winChr');
-    else if (e.key === 'q' || e.key === 'Q' || e.key === 'ㅂ') UI.toggle('winQuest');
-    else if (e.key === '+' || e.key === '=') zoom = Math.min(3, zoom + 1);
-    else if (e.key === '-') zoom = Math.max(1, zoom - 1);
+  } else if (!typing && myId && !e.ctrlKey && !e.altKey && !e.metaKey && (e.key.length === 1 || e.key === 'Process')) {
+    // 그냥 치는 글자는 대화 입력줄을 띄우고 그 글자부터 받는다 (0x10012ab7: 대화 칸 +0x7d120 에 넘김, 원작 도움말 1/1/29)
+    $('chatbar').style.display = 'block'; $('say').focus();
   }
 });
 // ---------- 기술 고르기 ----------
 // 원작 도움말(Message.ctf 1/1/126~143): [CTRL]+Q, W, E, R, T, A, S, D, F, Z, X, C, V 가 기술 창의 순서대로 기술을 고르고,
 // 고른 기술은 빠른 메뉴에 놓이며 몬스터를 오른쪽 단추로 누르면 쓴다.
-const SKILL_KEYS = ['q', 'w', 'e', 'r', 't', 'a', 's', 'd', 'f', 'z', 'x', 'c', 'v'];
+// 실제 코드(0x1001352e~0x10013640)는 G·B 도 받는다: Q W E R T A S D F G Z X C V B → 0~14
+const SKILL_KEYS = ['q', 'w', 'e', 'r', 't', 'a', 's', 'd', 'f', 'g', 'z', 'x', 'c', 'v', 'b'];
 let skillSel = 0;
 // 빠른 창의 기술 두 칸 (원작 Main.dll 0x10090bc3: 창 (351,15) 의 50×35 칸 둘, 서버 +0x4020 / +0x4022).
 // 보통 기술은 첫 칸, 특수 기술은 둘째 칸에 올라가고 (ProcessRegisterSkill 0x42b240),
