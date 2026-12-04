@@ -128,8 +128,13 @@ function icoSet(k) {
   return s.ok ? s : null;
 }
 const icoFrame = (s, icon, onGround) => { const e = s.def.entries[icon * 2 + (onGround ? 1 : 0)]; return e >= 0 ? s.def.frames[e] : null; };
+// 한 자리에 쌓인 아이템은 맨 위 하나만 보이고 누를 수 있다. 오른쪽 단추로 누르면 다음 것이 위로 온다 (0x10011e2c → 0x10038e30: 끝이면 처음으로)
+const pileTop = new Map();
+const pileKey = g => g.x + ' ' + g.y + ' ' + g.z;
+function pileOf(g) { const k = pileKey(g); return [...ground.values()].filter(q => pileKey(q) === k); }
+function topOf(g) { const L = pileOf(g); return L[(pileTop.get(pileKey(g)) || 0) % L.length]; }
 function groundAt(wx, wy) {
-  for (const g of ground.values()) { const [gx, gy] = cellPx(g.x, g.y, g.z); if (Math.abs(wx - gx) <= 18 && Math.abs(wy - gy) <= 14) return g; }
+  for (const g of ground.values()) { const [gx, gy] = cellPx(g.x, g.y, g.z); if (Math.abs(wx - gx) <= 18 && Math.abs(wy - gy) <= 14) return topOf(g); }
   return null;
 }
 const seqOf = (s, act, dir) => (s.def.anims[act] && (s.def.anims[act][dir] || s.def.anims[act][2])) || null;
@@ -486,6 +491,7 @@ function frame() {
     ctx.strokeStyle = '#ff5050'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(mx, my, r * 1.6, r * 0.8, 0, 0, 7); ctx.stroke();
   }
   for (const g of ground.values()) {
+    if (topOf(g) !== g) continue;
     const [gx, gy] = cellPx(g.x, g.y, g.z); if (gx < camX - 40 || gx > camX + vw + 40 || gy < camY - 40 || gy > camY + vh + 40) continue;
     const s = icoSet(g.k), f = s && icoFrame(s, g.icon, true);
     if (f) ctx.drawImage(s.img, f[1], f[2], f[3], f[4], Math.round(gx) + f[5], Math.round(gy) + f[6], f[3], f[4]);
@@ -669,7 +675,11 @@ cv.addEventListener('pointerdown', e => {
   }
   const m = mobAt(e.clientX / zoom + camX, e.clientY / zoom + camY);
   // 오른쪽 단추: 고른 기술을 그 몬스터에게 쓴다. 왼쪽 단추: 일반 공격
-  if (e.button === 2) { skillAt(qsk[e.shiftKey ? 1 : 0] || 0, e.clientX, e.clientY, m); return; }
+  if (e.button === 2) {
+    const gp = groundAt(e.clientX / zoom + camX, e.clientY / zoom + camY);
+    if (gp) { const L = pileOf(gp), k = pileKey(gp), i = (pileTop.get(k) || 0) % L.length; pileTop.set(k, i + 1 >= L.length ? 0 : i + 1); return; }   // 쌓인 아이템 고르기 (원작 도움말 1/1/115~116)
+    skillAt(qsk[e.shiftKey ? 1 : 0] || 0, e.clientX, e.clientY, m); return;
+  }
   // 일반 공격: 누를 때마다 한 번 (WM_LBUTTONDOWN 0x10010f00). 앞 공격과 250ms 이상 떨어져야 보낸다 (0x1002ad00, 0xf9 비교)
   if (m) { targetId = m.id; const t = performance.now(); if (t - lastAtkAt > 0xf9) { lastAtkAt = t; send({ t: 'attack', id: m.id, run: wantRun(), stay: e.ctrlKey ? 1 : 0 }); } return; }
   const nc = mobAt(e.clientX / zoom + camX, e.clientY / zoom + camY, true);
