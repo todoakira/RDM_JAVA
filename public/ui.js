@@ -448,6 +448,20 @@ const UI = (() => {
     if (!grp.members.length) { msgBox(M0(28), ['yes', 'no'], y => { if (y) send({ t: 'gcreate' }); }); return; }   // 그룹이 없으면 만들지 묻는다
     toggle('winGroup');
   }
+  // 다른 맵 멤버 얼굴: 효과 0xfd 에 넘기는 Dfx 0x800 (그림 25·50·100 %, 바탕 0) — 5비트 칸마다 ⌊빨강×25/100⌋, ⌊초록×50/100⌋, 파랑 그대로 (0x1008025a~0x10080294, 0x100803bb)
+  const awayFace = new Map();
+  function awayURL(no) {
+    if (awayFace.has(no)) return awayFace.get(no);
+    awayFace.set(no, `assets/int/${no}.png`);
+    const img = new Image(); img.onload = () => {
+      const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+      const a = g.getImageData(0, 0, c.width, c.height), d = a.data, P = [25, 50, 100];
+      for (let i = 0; i < d.length; i += 4) if (d[i + 3]) for (let k = 0; k < 3; k++) { const v = Math.floor((d[i + k] >> 3) * P[k] / 100); d[i + k] = (v << 3) | (v >> 2); }
+      g.putImageData(a, 0, 0); awayFace.set(no, c.toDataURL()); drawGroup();
+    };
+    img.src = `assets/int/${no}.png`;
+    return awayFace.get(no);
+  }
   function drawGroup() {
     const box = el('winGroup'); if (!box) return;
     const lead = grp.leader === me;
@@ -455,7 +469,7 @@ const UI = (() => {
     grp.members.forEach((m, i) => {
       const d = document.createElement('div'); d.className = 'gslot'; d.style.top = i * 60 + 'px';
       const away = m.hp < 0 || m.hp > 100, hp = away ? 100 : m.hp;
-      d.innerHTML = `<div class="face" style="background:url(assets/int/${GFACE[m.chr] || 131}.png);${away ? 'filter:grayscale(1) brightness(.6)' : ''}"></div>`
+      d.innerHTML = `<div class="face" style="background:url(${away ? awayURL(GFACE[m.chr] || 131) : `assets/int/${GFACE[m.chr] || 131}.png`})"></div>`
         + (away ? '' : `<div class="blank" style="top:${5 + Math.floor(hp / 2)}px;height:${50 - Math.floor(hp / 2)}px"></div>`)
         + `<div class="gtip"><span style="color:#ffff80">${esc(m.name)}</span><br><span style="color:#0080ff">${esc(m.mapName || '')}</span></div>`;
       const btn = (x, img, fn) => { const b = document.createElement('div'); b.className = 'gbtn'; b.style.cssText += `left:${x}px;top:5px;background:url(assets/int/${img}.png)`; b.onclick = fn; d.appendChild(b); };
