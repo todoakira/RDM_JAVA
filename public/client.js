@@ -909,7 +909,7 @@ const handlers = {
   atk(m) {
     const now = performance.now(), a = ents.get(m.id), d = ents.get(m.tid);
     if (m.sk) usedOnMe(m);
-    if (a) { a.dir = m.dir; const g = m.sk && !a.mob ? UI.skAct(m.sk) : (m.k ? 'attack2' : 'attack'); if (g) { a.act = g; a.actAt = now; a.moving = false; a.shownAt = now; } }   // 기술이면 시전 동작은 기술 칸 g (0 이면 그대로, 0x10023c85)
+    if (a) { a.dir = m.dir; const g = m.sk && !a.mob ? UI.skAct(m.sk) : (m.k || m.act === 3 ? 'attack2' : 'attack'); /* 일반 공격 동작 2·3 은 서버가 실어 준다 (0x1002adc0) */ if (g) { a.act = g; a.actAt = now; a.moving = false; a.shownAt = now; } }   // 기술이면 시전 동작은 기술 칸 g (0 이면 그대로, 0x10023c85)
     if (!d) return;
     // 기술 결과 패킷 (Main.dll 0x10023bd0): 대상마다 시전자에서 그 대상으로 발사체가 난다. 범위 기술도 맞힌·빗나간 대상마다 (서버 SendRectUseSkill, 빗나감 = 0xfe)
     if (m.sk) addBullet(UI.skillBul(m.sk), a, d, m.miss);

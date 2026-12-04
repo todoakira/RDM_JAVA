@@ -361,6 +361,7 @@ class World {
     if (!this.ready(p, now)) return;                             // +0x4330 (ProcessUserAttack 0x43a7dd)
     if (p.heavy) { this.game.story.msg(p, 0x180); return; }      // 너무 무거움 (+0x43b8, 0x43a7e9 / 범위 0x43a9cb)
     p.goal = null;
+    p.atkAct = (rnd(32768) & 1) === 0 ? 2 : 3;                     // 공격 동작 2·3 중 하나 (클라이언트 0x1002adc0: rand() & 1, 패킷에 실어 남에게도 같게)
     const d = G.direction(p, m); if (d !== 5) p.dir = d;
     if (this.weaponShot(p)) this.rangeAttack(p, m, now);                       // 무기 +0x56 이 있으면 범위 공격 패킷 0xd4 (Main.dll 0x1002af46)
     else if (this.fxOn(p, 50, now) && SK.isGunOnly(p.equip[7])) this.throughAttack(p, m, now);   // 효과 50 Dysperse + 총: 꿰뚫기 (ProcessUserAttack 0x43a8c8)
@@ -369,7 +370,7 @@ class World {
       const r = this.game.pk.attack(p, m);
       if (r === 'skip') return;
       if (r) this.hit(p, m, now);
-      else this.near(p, { t: 'atk', id: p.id, tid: m.id, dir: p.dir, k: 0, miss: 1, hp: m.hp });
+      else this.near(p, { t: 'atk', id: p.id, tid: m.id, dir: p.dir, k: 0, miss: 1, hp: m.hp, act: p.atkAct });
     }
   }
   // 기술 쓰기: 지금은 몬스터 한 마리를 노리는 공격 기술(효과 종류 0)만 된다.
@@ -1970,7 +1971,7 @@ class World {
     const crit = F.rand100() < cp;
     const defDex = !d.mob && this.fxOn(d, 44, now) ? dDex + Math.floor(dDex / 5) : dDex;
     if (!a.mob) { this.fxOff(a, 1); this.fxOff(a, 19); this.fxOff(a, 35); }            // 공격하면 효과 1 위장·19·35 Hide 가 풀린다 (ProcessUserAttack 0x43a931, 0x43a958)
-    if (!crit && F.rand100() > this.hitChance(a, d, F.hitPct(aDex, defDex), now)) { this.near(a, { t: 'atk', id: a.id, tid: d.id, dir: a.dir, k: kind, miss: 1, hp: d.hp, bul }); return; }
+    if (!crit && F.rand100() > this.hitChance(a, d, F.hitPct(aDex, defDex), now)) { this.near(a, { t: 'atk', id: a.id, tid: d.id, dir: a.dir, k: kind, miss: 1, hp: d.hp, bul, act: a.atkAct }); return; }
     // 공격력 = 근력 공격 + 무기 공격 + ⌊T+0x30 / 3⌋ (DoAttackMop 0x46f8a3)
     let dmg = Math.max(1, F.rollDamage(ov !== undefined ? ov : a.atk + (a.mob ? 0 : Math.floor((a.atkExtra || 0) / 3)), a.minPct) * (crit ? 2 : 1));
     if (!d.mob) dmg = this.userDamage(a, d, dmg, now);
@@ -1979,7 +1980,7 @@ class World {
     if (third && !d.mob) { if (d.hp < 4) return; dmg = Math.floor(d.hp / 3); }
     if (a.mob && !d.mob && this.fxOn(d, 6, now)) {             // 효과 6: 체력 대신 마력 (CMopServer::Attack 0x47f58f)
       d.mp = Math.max(0, d.mp - (2 * dmg + Math.floor(dmg / 4))); d.hitAt = now;
-      this.near(a, { t: 'atk', id: a.id, tid: d.id, dir: a.dir, dmg, hp: d.hp, k: kind, crit: crit ? 1 : 0, bul });
+      this.near(a, { t: 'atk', id: a.id, tid: d.id, dir: a.dir, dmg, hp: d.hp, k: kind, crit: crit ? 1 : 0, bul, act: a.atkAct });
       if (!d.mp) this.fxOff(d, 6);
       this.game.sendStat(d); return;
     }
@@ -2058,7 +2059,7 @@ class World {
     }
     if (!d.mob) { d.dp = Math.min(d.maxDp, (d.dp || 0) + dmg); this.game.sendStat(d); }   // 맞은 만큼 DP 가 찬다 (CMapServerClient::DecreaseHP 0x43935f)
     if (d.mob && !a.mob) { const dd = G.direction(d, a); if (dd !== 5) d.dir = dd; }   // 맞은 몬스터는 공격자를 본다 (DoSkillAttackMop 0x45f8d3)
-    this.near(a, { t: 'atk', id: a.id, tid: d.id, dir: a.dir, dmg, hp: d.hp, ...extra });
+    this.near(a, { t: 'atk', id: a.id, tid: d.id, dir: a.dir, dmg, hp: d.hp, act: a.atkAct, ...extra });
     if (d.hp > 0) return;
     this.broadcast({ t: 'die', id: d.id, by: !d.mob && a && !a.mob ? a.name : undefined });
     if (d.mob && d.info === this.game.mopInfo[58] && this.game.army.agitNo(this.mapId) > 0) this.game.army.agitBossDead(this.mapId);   // 아지트 관리소장 (Dead 0x478850)
