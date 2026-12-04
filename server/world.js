@@ -1829,7 +1829,7 @@ class World {
       for (const u of [...this.players.values()]) {
         if (u === p || u.dead || done.has(u) || G.dist(P, u) > shot || (p.group && u.group === p.group)) continue;
         const r = this.game.pk.attack(p, u); if (!r || r === 'skip') continue;
-        done.add(u); this.hit(p, u, now, 0, atk);
+        done.add(u); this.hit(p, u, now, 0, atk, w.k === 6 && u !== t);
       }
       if (!this.safe(p.x, p.y)) for (const m of [...this.mobs.values()]) {
         if (m.hp <= 0 || done.has(m) || G.dist(P, m) > shot) continue;
@@ -1846,7 +1846,7 @@ class World {
     const w = a.equip && a.equip[7], r = w && this.game.itemBul[w.k] && this.game.itemBul[w.k][w.i];
     return (r && r.bul) || 0;
   }
-  hit(a, d, now, kind = 0, ov) {   // ov: 공격력을 따로 정할 때 (중화기 범위 공격)
+  hit(a, d, now, kind = 0, ov, third) {   // ov: 공격력을 따로 정할 때 (중화기 범위 공격). third: 맞는 사람 체력 ÷3 (아래)
     const bul = this.attackBul(a, kind);
     // 치명타면 반드시 맞고 피해 2배, 아니면 명중 판정. 민첩성은 효과를 더한 값 (fightDex)
     //   주인공 공격 (DoAttackMop 0x46f4f0): 기본 10, CRIT15 무기면 15. 효과 34 Snipe 이고 총이면 + 50 (몬스터 그림 98 이면 + 10)
@@ -1868,6 +1868,9 @@ class World {
     // 공격력 = 근력 공격 + 무기 공격 + ⌊T+0x30 / 3⌋ (DoAttackMop 0x46f8a3)
     let dmg = Math.max(1, F.rollDamage(ov !== undefined ? ov : a.atk + (a.mob ? 0 : Math.floor((a.atkExtra || 0) / 3)), a.minPct) * (crit ? 2 : 1));
     if (!d.mob) dmg = this.userDamage(a, d, dmg, now);
+    // 분류 6 무기의 범위 공격에서 고른 대상이 아닌 사람: 체력이 4 미만이면 아무 일 없고, 아니면 피해 = ⌊체력/3⌋
+    //   (DoAttack 0x46d2b3 → DoAttackRange 0x46e56b~0x46e57e → ApplyAttack 0x46f1b0 → 0x4394a0 의 마지막 인자)
+    if (third && !d.mob) { if (d.hp < 4) return; dmg = Math.floor(d.hp / 3); }
     if (a.mob && !d.mob && this.fxOn(d, 6, now)) {             // 효과 6: 체력 대신 마력 (CMopServer::Attack 0x47f58f)
       d.mp = Math.max(0, d.mp - (2 * dmg + Math.floor(dmg / 4))); d.hitAt = now;
       this.near(a, { t: 'atk', id: a.id, tid: d.id, dir: a.dir, dmg, hp: d.hp, k: kind, crit: crit ? 1 : 0, bul });
