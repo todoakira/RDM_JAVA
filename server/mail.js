@@ -152,9 +152,9 @@ class Mail {
       const f = this.game.itemInfo(e.k, e.i); if (!f) return;
       let fit = e.n;
       if (f.weight > 0) fit = Math.min(fit, Math.floor((F.weightMax(p.str) - this.game.weightOf(p)) / f.weight));
-      if (fit <= 0) { this.board(p, 5); return; }
+      if (fit <= 0) return;                                            // 더 들 수 없으면 아무 말 없이 그만 (GetMaxItemAddInfo 0 → 0x4113f0 돌아감)
       const st = p.inv.find(x => sameIIS(x, e));
-      if (!st && p.inv.length >= F.INV_SLOTS) { this.board(p, 7); return; }
+      if (!st && p.inv.length >= F.INV_SLOTS) return;                  // 넣을 칸이 없어도 같다
       if (st) st.n += fit; else p.inv.push(iisOf(e, fit));
       got = fit;
     }
