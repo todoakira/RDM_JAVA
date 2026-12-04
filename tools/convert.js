@@ -327,7 +327,7 @@ function convertServer(mapInfo) {
   fs.writeFileSync(path.join(DATA, 'shops.json'), JSON.stringify(shops));
   console.log(`NPC 이벤트 ${Object.keys(gev).length}개, 상점 ${Object.keys(shops).length}곳`);
   // skill00.rmi: 기술 정보. 머리말, 개수, 그리고 기술마다 아래 순서의 값 (CrSkillInfo::Serialize 0x485750 의 읽는 순서와 크기 그대로).
-  // 값 하나하나의 뜻은 기술을 쓰는 함수들(UseSkill*, DoSkillEffect)을 읽어야 정해진다. 지금은 읽은 순서대로 a~p 로만 내보낸다.
+  // 값의 뜻은 docs/skill_fields.md (CrSkillInfo::Serialize 0x485750, CheckSkillRequirement 0x43c7b0)
   //   a 바이트(0 기술, 1 특수 기술), b 문자열, c 문자열(직업 번호), d 정수, e 바이트, f 바이트, g·h·i 정수, j 바이트, k 정수, l 2바이트, m 정수, n 바이트, o·p 정수
   const sk = sub('Skill', 'skill00.rmi');
   if (sk) {
