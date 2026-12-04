@@ -58,8 +58,10 @@ const UI = (() => {
     arrow(box, 175, 12, () => { invTop--; drawInvWin(); }); arrow(box, 175, 118, () => { invTop++; drawInvWin(); });
     const it = inv.items[invSel]; el('invtxt').textContent = it ? itemTip(it) : '';
   }
-  // 거래 창: 칸 자리는 그림의 틀 (왼쪽 내 칸 2×3, 오른쪽 상대 칸 2×3)
-  const TR_MINE = [[22, 82], [63, 82], [22, 123], [63, 123], [22, 163], [63, 163]], TR_THEIRS = [[162, 106], [202, 106], [162, 147], [202, 147], [162, 187], [202, 187]];
+  // 거래 창 (Main.dll 0x100963b0): 칸 판 둘 — 내 것 (23,83)~(98,198), 상대 (162,107)~(237,222). 칸은 35×35, 40 간격 2×3 (0x100967a0~0x10096a00).
+  //   cell() 이 +1 을 더하므로 1 을 뺀 값
+  const TR_GRID = (x, y) => [0, 1, 2, 3, 4, 5].map(k => [x + (k % 2) * 40 - 1, y + Math.floor(k / 2) * 40 - 1]);
+  const TR_MINE = TR_GRID(23, 83), TR_THEIRS = TR_GRID(162, 107);
   let trade = null;
   function setTrade(m) {
     if (m.close) { trade = null; el('winTrade').style.display = 'none'; marks(); return; }
