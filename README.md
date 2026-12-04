@@ -298,7 +298,7 @@ Shop (250,90), Bank (268,169), Post (150,140), PostItem (200,130), Choose (164,3
 | 88 → 73 | 352 Bull's Eye | 최소 피해 비율 100 |
 | 90 → 75 | 376 Godly Shield | 기골 + 5000 |
 | 92 → 77 | 90 Destruction | 몬스터에게 주는 피해 + /5 |
-| 31·33·59·60·61·63·79·89 | 55·85 Mind Shield, 65 Red Halo, 48 MadSpin, 58 Dysperse, 59 Chain Reaction, 361 Purity of Heart, 363 WindWalker, 353 Quick Reload | 효과는 걸리지만 하는 일은 몬스터 기술·주인공끼리 싸움·클라이언트 쪽이라 아직 없음 (MadSpin 은 맞는 무기가 아니면 풀림) |
+| 31·33·59·60·61·63·79·89 | 55·85 Mind Shield, 65 Red Halo, 48 MadSpin, 58 Dysperse, 59 Chain Reaction, 361 Purity of Heart, 363 WindWalker, 353 Quick Reload | 23·52: 사람에게 거는 약화를 막음, 24: 기술 되돌림 (사람·몬스터), 49: 맞는 무기가 아니면 풀림·공격 빠름, 50: 총이면 꿰뚫기, 51: 하는 일 없음(서버가 켜기만 함), 63: 걸음 빠름, 74: 런처 공격 빠름 (클라이언트) |
 
 고유·세트 장비 효과 (공격·방어 식, 추가 공격, 기술 덤, 몬스터 피해 증감 %, 능력치 성장) 를 옮겼습니다. 기록은 `docs/equip_notes.md`.
 
