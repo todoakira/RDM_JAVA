@@ -795,6 +795,7 @@ class World {
     const x = p.x, y = p.y; this.leave(p); this.enter(p, x, y);
     this.game.sendStat(p);
   }
+  mobShortMap() { const m = this.mapId; return (m >= 0x84 && m <= 0x88) || (m >= 0xb4 && m <= 0xbc); }
   // 나쁜 효과 지우기: 5·12·14·16·18 (UseSkillAlone 0x447b74 과 같은 묶음)
   cureBad(u) { if (u.fx) for (const e of [5, 12, 14, 16, 18]) delete u.fx[e]; }
   // 모습 78 몬스터가 한 대상 기술을 맞으면 곧바로 둘째 기술을 범위로 쓴다 (UseSkillAttackSingleMop 0x451120 끝, CMopServer::UseSkillRange 0x4813c0).
@@ -1441,15 +1442,18 @@ class World {
       this.near(m, { t: 'atk', id: m.id, tid: u.id, dir: m.dir, k: 2, sk: sid, miss: 1, hp: u.hp }); return;
     }
     const spi = m.spi;
+    // 몬스터가 사람에게 거는 효과 5·13·14·27·58 은 맵 0x84~0x88·0xb4~0xbc (0x476da0, 0x476de0) 에서 5초 (0x48090e·0x480ab4·0x480dd1·0x4810af·0x481127).
+    //   몬스터 +0xb8 = 1 일 때도 5초인데 그 값을 켜는 곳은 아직 찾지 않았다
+    const T = sec => this.mobShortMap() ? 5 : sec;
     switch (s.n) {
       case 2:
         if (refl) this.mobEffect(m, 5, Math.floor(spi / 30), null, now);
-        else if (this.userEffect(u, 5, Math.floor(spi / 30), now) && sid === 203 && !m.recall) { m.recall = true; this.recallSkill(m, { x: u.x, y: u.y, z: u.z }); }   // 기술 203 이 걸리면 그 사람 자리로 부하를 부른다 (0x480a3b~0x480a74)
+        else if (this.userEffect(u, 5, T(Math.floor(spi / 30)), now) && sid === 203 && !m.recall) { m.recall = true; this.recallSkill(m, { x: u.x, y: u.y, z: u.z }); }   // 기술 203 이 걸리면 그 사람 자리로 부하를 부른다 (0x480a3b~0x480a74)
         break;
-      case 17: refl ? this.mobEffect(m, 13, Math.floor(spi / 150), null, now) : this.userEffect(u, 13, Math.floor(spi / 150), now); break;
-      case 38: refl ? this.mobEffect(m, 14, Math.floor(spi / 30), null, now) : this.userEffect(u, 14, Math.floor(spi / 30), now); break;
-      case 42: if (!refl) this.userEffect(u, 27, Math.floor(spi / 30), now); break;
-      case 68: refl ? this.mobEffect(m, 58, s.p, null, now) : this.userEffect(u, 58, s.p, now); break;
+      case 17: refl ? this.mobEffect(m, 13, Math.floor(spi / 150), null, now) : this.userEffect(u, 13, T(Math.floor(spi / 150)), now); break;
+      case 38: refl ? this.mobEffect(m, 14, Math.floor(spi / 30), null, now) : this.userEffect(u, 14, T(Math.floor(spi / 30)), now); break;
+      case 42: if (!refl) this.userEffect(u, 27, T(Math.floor(spi / 30)), now); break;
+      case 68: refl ? this.mobEffect(m, 58, s.p, null, now) : this.userEffect(u, 58, T(s.p), now); break;
       case 41: {
         this.mobEffect(m, 26, m.info.img === 74 ? 10 : Math.floor(spi / 30), null, now);
         for (let i = 0; i < 5; i++) { let dd = rnd(8); dd = dd === 0 ? 8 : dd === 5 ? 9 : dd; this.npcMove(m, dd, null, false); }
@@ -1660,10 +1664,10 @@ class World {
       if (!DMG.has(k)) {
         const sp = m.spi;
         if (k === 2) { if (img === 78) this.userEffect(u, 59, 180, now); else if (refl) this.mobEffect(m, 5, s.p, null, now); else this.userEffect(u, 5, s.p, now); }
-        else if (k === 17) { if (refl) this.mobEffect(m, 13, Math.floor(sp / 30), null, now); else this.userEffect(u, 13, Math.floor(sp / 150), now); }
+        else if (k === 17) { if (refl) this.mobEffect(m, 13, Math.floor(sp / 30), null, now); else this.userEffect(u, 13, this.mobShortMap() ? 5 : Math.floor(sp / 150), now); }
         else if (k === 22) { if (refl && img !== 78) this.mobEffect(m, 16, s.p, null, now); else this.userEffect(u, 16, s.p, now); }
-        else if (k === 26) this.userEffect(u, 18, Math.floor(sp / 30), now);
-        else if (k === 40) { if (this.userEffect(u, 16, Math.floor(sp / 150), now)) { u.mp = 0; this.game.sendStat(u); } }
+        else if (k === 26) this.userEffect(u, 18, this.mobShortMap() ? 5 : Math.floor(sp / 30), now);
+        else if (k === 40) { if (this.userEffect(u, 16, this.mobShortMap() ? 5 : Math.floor(sp / 150), now)) { u.mp = 0; this.game.sendStat(u); } }
         continue;
       }
       if (refl) {
@@ -1671,7 +1675,7 @@ class World {
         this.applyDamage(u, m, this.mobDamage(u, Math.max(1, SK.damage(v, s.o, 0)), now, m), now, { k: 2, sk: sid, area: 1 });
         if (m.hp <= 0) return; continue;
       }
-      if (k === 43) this.userEffect(u, 16, Math.floor(m.spi / 150), now);
+      if (k === 43) this.userEffect(u, 16, this.mobShortMap() ? 5 : Math.floor(m.spi / 150), now);   // 범위 43·17·26·40 도 같은 5초 규칙 (0x481870·0x481c6d·0x481d6b·0x481dcf)
       // 71: 사람 효과 27 을 ⌊USERINFO +0x790 ÷ 100⌋ 초 (0x48197e). USERINFO(+0x37d8) +0x790 = 사용자 +0x3f68 = DB 기골
       else if (k === 71) this.userEffect(u, 27, Math.floor((u.base.pow || 0) / 100), now);
       else if (k === 72) { u.mp = 0; this.game.sendStat(u); }   // 72: DecreaseMP(지금 마력 USERDB +0x7a0) = 마력 0 (0x4819c1)
