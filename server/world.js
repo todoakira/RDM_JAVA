@@ -2334,7 +2334,7 @@ class Game {
   }
   sendStat(p) { if (p.fx && p.fx[72] > Date.now()) p.sp = 0;
     // 남은 무게 (InitializeRemainWeight 0x435230~0x435290): 넘치면 +0x43b8 = 1 과 0/2/0x180, 다시 들 수 있게 되면 0 과 0/2/0x181
-    if (p.world) { const over = p.world.weightOf(p) > F.weightMax(p.str); if (over !== !!p.heavy) { p.heavy = over; this.story.msg(p, over ? 0x180 : 0x181); } }
+    if (p.world) { const over = this.weightOf(p) > F.weightMax(p.str); if (over !== !!p.heavy) { p.heavy = over; this.story.msg(p, over ? 0x180 : 0x181); } }
     const ft = fameTier(p.fame || 0); if (ft !== p.ftSent && p.world) { p.ftSent = ft; p.world.broadcast({ t: 'ftier', id: p.id, v: ft }); }   // 이름 색이 바뀜   // 효과 72 Diamond Skin: 기력은 늘 0 (rm3944 NewDskinEffect 0x10002cfc, SendSPInfo 0x439f13)
     if (p.group) this.groups.hpChanged(p); p.send({ t: 'stat', hp: p.hp, maxHp: p.maxHp, mp: p.mp, maxMp: p.maxMp, sp: p.sp, dp: p.dp, maxDp: p.maxDp, weight: this.weightOf(p), weightMax: F.weightMax(p.str), level: p.level, exp: p.exp, need: F.expTable[p.level], bonus: p.bonus + (p.bonus2 || 0) + (p.sbonus || 0), str: p.str, spi: p.spi, dex: p.dex, pow: p.pow, atk: p.atk, minPct: p.minPct, armor: p.armor, range: p.range, fame: p.fame, name: p.name, chr: p.chr, skills: SK.list(p), special: SK.SPECIAL[p.chr] }); }
   // ---------- 저장 ----------

@@ -50,7 +50,7 @@ const UI = (() => {
     const rows = Math.max(3, Math.ceil(inv.items.length / 4)); invTop = Math.max(0, Math.min(invTop, rows - 3));
     for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) {
       const slot = (invTop + r) * 4 + c, it = inv.items[slot], e = cell(it, 18 + c * 40, 18 + r * 40, slot === invSel);
-      if (it) { e.onclick = () => { invSel = slot; drawInvWin(); if (shop && shopMode === 'sell') { shopSel = slot; drawShop(); } }; e.ondblclick = ev => { if (post.writing()) post.attach(slot, it); else if (trade) send({ t: 'tradeadd', where: 'inv', slot, n: it.n }); else if (bank) send({ t: 'bankput', slot, n: ev.shiftKey ? it.n : 1 }); else if (shop) send({ t: 'sell', slot, n: 1 }); else send({ t: 'use', slot }); };
+      if (it) { e.onclick = () => { invSel = slot; drawInvWin(); if (shop && shopMode === 'sell') { shopSel = slot; drawShop(); } }; e.ondblclick = ev => { if (trade) send({ t: 'tradeadd', where: 'inv', slot, n: it.n }); else if (bank) send({ t: 'bankput', slot, n: ev.shiftKey ? it.n : 1 }); else if (shop) send({ t: 'sell', slot, n: 1 }); else send({ t: 'use', slot }); };
         e.oncontextmenu = ev => { ev.preventDefault(); if (!bank && !shop) send({ t: 'qput', slot }); };
         e.onpointerdown = ev => { if (ev.button === 0 && !trade && !bank && !shop) dragStart(ev, slot, it); }; }   // 오른쪽 클릭: 빠른 창으로 (1/1/119~122)
       box.appendChild(e);
@@ -274,6 +274,7 @@ const UI = (() => {
       const under = document.elementFromPoint(e.clientX, e.clientY);
       if (under && window.safeDrop && window.safeDrop(under, d)) return;
       if (under && window.xsDrop && window.xsDrop(under, d)) return;
+      if (under && el('winPost2').contains(under) && post.drop(d)) return;
       if (under && growth && el('grslot').contains(under) && typeof d.slot === 'number') { growth.slot = d.slot; growth.it = d.it; drawGrowth(); send({ t: 'growthput', slot: d.slot }); return; }   // 성장 창 칸에 놓기 → 0x4be
       if (!under || under.id !== 'cv' || !window.dropTarget) return;
       const at = window.dropTarget(e.clientX, e.clientY); if (!at) return;
@@ -555,7 +556,6 @@ const UI = (() => {
         c.onclick = () => {
           if (mode === 'read') { if (it) send({ t: 'mailget', i: cur.i, slot: k }); return; }
           if (att[k]) { att[k] = null; drawCells(); return; }           // 붙인 것을 다시 떼기
-          msgBox(M0(45), ['ok', 'cancel'], (y, v) => { const n = parseInt(v, 10); if (y && n > 0) { att[k] = { money: 1, n, view: { k: 5, i: 0, n, icon: 0, money: 1, name: '' } }; drawCells(); } }, true);   // 빈 칸: 돈 붙이기
         };
         b.appendChild(c);
       }
@@ -581,11 +581,24 @@ const UI = (() => {
       const h = heads.find(x => x.i === m.i); if (h) { h.items = m.items; drawList(); }
     }
     function del(m) { if (cur && cur.i === m.i) close(); sel = 0; }
-    // 쓰는 중에 소지품을 두 번 누르면 빈 칸에 붙인다 (보낼 때 서버가 소지품에서 뺀다)
-    function attach(slot, it) {
-      const k = att.findIndex(a => !a); if (k < 0 || att.some(a => a && a.slot === slot)) return;
-      att[k] = { slot, n: it.n, view: it }; drawCells();
+    // 소지품·돈·Tau 를 우편 창(창 종류 7)에 끌어 놓으면 붙인다 (Main.dll 0x1001c792~0x1001c8a4).
+    //   같은 아이템이 이미 붙어 있으면 0/0/66, 빈 칸이 없으면 아무 일 없음. 아이템은 0/0/23 개수, 돈·Tau(창 종류 4·0x13)는 0/0/45 금액을 묻는다
+    function drop(d) {
+      if (mode !== 'write') return false;
+      const what = d.slot === 'money' || d.slot === 'tau' ? d.slot : 'item';
+      if (what === 'item' && att.some(a => a && a.slot === d.slot)) { log(esc(M0(66)), 'sys'); return true; }
+      const k = att.findIndex(a => !a); if (k < 0) return true;
+      const max = what === 'money' ? inv.money : what === 'tau' ? (inv.tau || 0) : (d.it.n || 1);
+      msgBox(M0(what === 'item' ? 23 : 45), ['ok', 'cancel'], (y, v) => {
+        const n = Math.floor(Number(v)); if (!y || !(n >= 1) || att[k]) return;
+        if (n > max) { msgBox(M0(42), ['ok']); return; }
+        att[k] = what === 'item' ? { slot: d.slot, n, view: { ...d.it, n } }
+          : { [what]: 1, n, view: { k: 5, i: what === 'money' ? 0 : 2, n, icon: 0, money: what === 'money' ? 1 : 0, name: '' } };
+        drawCells();
+      }, true);
+      return true;
     }
+    function attach() {}
     el('pxwrite').onclick = () => msgBox(M0(24), ['ok', 'cancel'], (y, v) => { if (y && v) send({ t: 'mailstart', to: v }); }, true);
     el('pxread').onclick = () => { if (sel) send({ t: 'mailread', i: sel }); };
     el('pxdel').onclick = () => { if (!sel) return; const i = sel; msgBox(boardText(8), ['yes', 'no'], y => { if (y) send({ t: 'maildel', i }); }); };
@@ -593,9 +606,9 @@ const UI = (() => {
     el('xwclose').onclick = close; el('xwcancel').onclick = close;
     el('xwsend').onclick = () => {
       const title = el('xwtitle').value.trim(); if (!title) { msgBox(M0(25), ['ok']); return; }
-      send({ t: 'mailsend', title, text: el('xwbody').value, att: att.map(a => a && (a.money ? { money: 1, n: a.n } : { slot: a.slot, n: a.n })) });
+      send({ t: 'mailsend', title, text: el('xwbody').value, att: att.map(a => a && (a.money ? { money: 1, n: a.n } : a.tau ? { tau: 1, n: a.n } : { slot: a.slot, n: a.n })) });
     };
-    return { open, list, read, write, sent, item, del, attach, writing: () => mode === 'write' };
+    return { open, list, read, write, sent, item, del, attach, drop, writing: () => mode === 'write' };
   })();
   // 우편 알림 (패킷 0x1c1): Message.ctf 0/4 의 그 번호 줄
   function boardText(code, args) {
