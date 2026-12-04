@@ -166,12 +166,13 @@ n=24 Dispel: 명중하면 몬스터의 좋은·나쁜 효과를 모두 지움 (O
 
 몬스터 쪽은 n = 1·62 일 때 그림 86 (군단 경비) 몬스터의 체력을 채우는 것뿐 (0x454340~).
 
-## 아직 안 한 것
+## 전에 '아직' 이던 것 (지금은 넣음)
 
-- 몬스터 기술과 몬스터 쪽 효과(23 Mind Shield, 24 Red Halo, 52 가 막는 것), 주인공끼리 싸움에서만 쓰이는 갈래.
-- 51 Chain Reaction: 서버는 켜기만 한다 (0x423de8 `or [+0x402a], 8`). svMapServer·rm3944 어디서도 +0x402a 비트 8 이나 +0x4028 의 0x80000 을 읽지 않고(+0x402a 를 읽는 곳 0x41011c·0x410271 은 0x40 = 효과 54 만 본다), rm3944cl 에도 읽는 곳이 없다. 상태 그림 말고는 하는 일이 없다.
-- 효과 42 를 거는 기술, 효과 54·70·76 을 거는 경로.
-- 이동 기술 (Dimensional Gate, Recall, Warp, Teleport), 범위 효과(UseSkillRangeEffect), 몬스터 대상 약화 16·17·21·22·26·37·38·54·57·74.
+- 몬스터 기술·몬스터 쪽 효과 23·24·52: world.js mobSkill / mobSkillArea / mobEffect (docs/mob_skill_notes.md).
+- 51 Chain Reaction: 서버는 켜기만 한다 (0x423de8 `or [+0x402a], 8`). svMapServer·rm3944·rm3944cl 어디서도 읽지 않아(+0x402a 를 읽는 0x41011c·0x410271 은 0x40 = 효과 54 만 본다) 상태 그림 말고는 하는 일이 없다. 원작 그대로다.
+- 효과 42 를 거는 곳: 범위 효과 종류 53 (0x454131, world.js castRangeEffect)과 독립기념일 행사(0x40e327·0x40e48f, 날짜가 지나 일어나지 않음).
+- 효과 54 (종류 65 약화), 70·76 (rm3944 범위 효과 84·91).
+- 이동 기술(Gate·Recall·Teleport·Warp), 범위 효과(UseSkillRangeEffect), 몬스터 대상 약화 표.
 
 ## 50 Dysperse 꿰뚫기 (CMapServerServer::DoAttackThrough 0x46b170)
 효과 50 이 걸려 있고 총을 들었으면 일반 공격이 꿰뚫기가 된다 (ProcessUserAttack 0x43a849~0x43a8c8).
