@@ -7,7 +7,10 @@ const ANIM_MS = 50;            // 동작표 한 칸의 재생 시간
 const FONT = 'Gulim, GulimChe, 굴림, Dotum, "Malgun Gothic", sans-serif';   // 원작 글꼴은 굴림 쪽 (도움말 창 글꼴 높이 -12, 대화 줄 0x1000de8c)
 
 let map = null, ws = null, myId = 0, safeStr = '', stat = null;
-let zoom = innerHeight >= 1300 ? 2 : 1, runToggle = false, shift = false;
+let zoom = innerHeight >= 1300 ? 2 : 1, altHeld = false;
+// 달리기: 걷기를 시작할 때 ALT(VK_MENU 0x12)를 누르고 있고 기력이 0 보다 크면 (Main.dll 0x10011c07~0x10011c3f, 내 종류 0~9 일 때).
+//   기력 0 알림을 받으면 달리기를 끈다 (0x10024d53~0x10024d5c) → 서버도 기력 0 이면 걷게 한다
+const wantRun = () => { const me = ents.get(myId); return altHeld && !!stat && stat.sp > 0 && !!me && me.chr >= 0 && me.chr <= 9; };
 const ents = new Map();        // 주인공과 몬스터 전부 (id -> 개체)
 const images = { tle: new Map(), obj: new Map() };
 const chrSets = new Map();     // 캐릭터 그림 묶음 (번호 -> {def, img})
@@ -502,7 +505,7 @@ function frame() {
   drawBullets(now);
   for (const e of visible) { drawAuras(e, now); drawSt(e); drawLabels(e, now); }
   if (me) {
-    $('hud').innerHTML = `<b>${map.name}</b> (맵 ${map.id})${isSafe(me.x, me.y) ? ' · <span style="color:#8f8">안전지대</span>' : ''}<br>위치 ${me.x}, ${me.y}${me.z ? "" : "\u00b7"} · ${runToggle ? '달리기' : '걷기'}`;
+    $('hud').innerHTML = `<b>${map.name}</b> (맵 ${map.id})${isSafe(me.x, me.y) ? ' · <span style="color:#8f8">안전지대</span>' : ''}<br>위치 ${me.x}, ${me.y}${me.z ? "" : "\u00b7"} · ${wantRun() ? '달리기' : '걷기'}`;
   }
 }
 
@@ -631,15 +634,15 @@ function sendMove() {
   const x0 = Math.round(wx / map.tw), y0 = Math.round(wy / map.th), x1 = Math.floor(wx / map.tw), y1 = Math.floor(wy / map.th);
   const d0 = Math.abs(wx - x0 * map.tw) / 2 + Math.abs(wy - y0 * map.th), d1 = Math.abs(wx - (x1 + .5) * map.tw) / 2 + Math.abs(wy - (y1 + .5) * map.th);
   const [x, y, z] = d0 < d1 ? [x0, y0, 0] : [x1, y1, 1];
-  send({ t: 'move', x, y, z, run: runToggle !== shift }); targetId = 0;
-  send({ t: 'evc', name: runToggle !== shift ? 'Run' : 'Walk' });   // 이벤트 조건 Walk / Run
+  send({ t: 'move', x, y, z, run: wantRun() }); targetId = 0;
+  send({ t: 'evc', name: wantRun() ? 'Run' : 'Walk' });   // 이벤트 조건 Walk / Run
   marker = { x, y, z, until: performance.now() + 600 };
 }
 let iAmDead = false, lastAtkAt = -1e9;
 cv.addEventListener('pointerdown', e => { if (iAmDead) { send({ t: 'restart' }); return; } }, true);
 cv.addEventListener('pointerdown', e => {
   if (!map) return;
-  $('say').blur(); shift = e.shiftKey; clearInterval(holdTimer);
+  $('say').blur(); altHeld = e.altKey; clearInterval(holdTimer);
   const m = mobAt(e.clientX / zoom + camX, e.clientY / zoom + camY);
   // 오른쪽 단추: 고른 기술을 그 몬스터에게 쓴다. 왼쪽 단추: 일반 공격
   if (e.button === 2) {
@@ -653,13 +656,13 @@ cv.addEventListener('pointerdown', e => {
     }
     else if (useSk && UI.isSelfSkill(useSk)) useSelfSkill(useSk);
     else if (!m && useSk && UI.isAreaSkill(useSk)) useSelfSkill(useSk);     // 범위 기술을 빈 곳에: 내 자리가 중심
-    else if (m && useSk && wpnOk(useSk)) { targetId = m.id; send({ t: 'skill', sk: useSk, id: m.id, run: runToggle }); }
+    else if (m && useSk && wpnOk(useSk)) { targetId = m.id; send({ t: 'skill', sk: useSk, id: m.id, run: wantRun() }); }
     return;
   }
   // 일반 공격: 누를 때마다 한 번 (WM_LBUTTONDOWN 0x10010f00). 앞 공격과 250ms 이상 떨어져야 보낸다 (0x1002ad00, 0xf9 비교)
-  if (m) { targetId = m.id; const t = performance.now(); if (t - lastAtkAt > 0xf9) { lastAtkAt = t; send({ t: 'attack', id: m.id, run: runToggle !== shift }); } return; }
+  if (m) { targetId = m.id; const t = performance.now(); if (t - lastAtkAt > 0xf9) { lastAtkAt = t; send({ t: 'attack', id: m.id, run: wantRun() }); } return; }
   const nc = mobAt(e.clientX / zoom + camX, e.clientY / zoom + camY, true);
-  if (nc) { targetId = 0; send({ t: 'talk', id: nc.id, run: runToggle !== shift }); return; }
+  if (nc) { targetId = 0; send({ t: 'talk', id: nc.id, run: wantRun() }); return; }
   const gi = groundAt(e.clientX / zoom + camX, e.clientY / zoom + camY);
   if (gi) {                                                                    // 땅의 아이템 누르기 (WM_LBUTTONDOWN 0x100115c4~0x10011956)
     targetId = 0; pendPick = null;
@@ -668,7 +671,7 @@ cv.addEventListener('pointerdown', e => {
     if ((me && !me.moving && gi.x === me.x && gi.y === me.y && gi.z === me.z)) { if (pickOk(gi, me)) send({ t: 'pickup', id: gi.id }); return; }   // 효과 9 면 떨어진 곳도, 아니면 내 자리의 것만 바로 줍는다
     // 다른 자리면 그리로 걸어간다. 이동모드(+0x75dc0)면 표시(+0x75dc8)를 켜 두고, 닿았을 때 줍기모드면 줍는다 (0x100058d5)
     if (clickMove) pendPick = { x: gi.x, y: gi.y, z: gi.z };
-    send({ t: 'move', x: gi.x, y: gi.y, z: gi.z, run: runToggle !== shift }); send({ t: 'evc', name: runToggle !== shift ? 'Run' : 'Walk' });
+    send({ t: 'move', x: gi.x, y: gi.y, z: gi.z, run: wantRun() }); send({ t: 'evc', name: wantRun() ? 'Run' : 'Walk' });
     marker = { x: gi.x, y: gi.y, z: gi.z, until: performance.now() + 600 };
     if (!clickMove) { lastPtr = { x: e.clientX, y: e.clientY }; holdTimer = setInterval(sendMove, 300); }
     return;
@@ -677,10 +680,12 @@ cv.addEventListener('pointerdown', e => {
   if (ra) { send({ t: 'inform', ev: ra[0] }); return; }
   pendPick = null; lastPtr = { x: e.clientX, y: e.clientY }; sendMove(); if (clickMove) lastPtr = null; else holdTimer = setInterval(sendMove, 300);
 });
-cv.addEventListener('pointermove', e => { mouse = { x: e.clientX, y: e.clientY }; if (lastPtr) lastPtr = mouse; });
+cv.addEventListener('pointermove', e => { altHeld = e.altKey; mouse = { x: e.clientX, y: e.clientY }; if (lastPtr) lastPtr = mouse; });
+addEventListener('keyup', e => { if (e.key === 'Alt') { altHeld = false; e.preventDefault(); } });
 addEventListener('pointerup', () => { clearInterval(holdTimer); lastPtr = null; });
 cv.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('keydown', e => {
+  if (e.key === 'Alt') { altHeld = true; e.preventDefault(); }   // 브라우저 메뉴로 가지 않게
   if (e.key === 'F12') { document.body.classList.toggle('keyhelp'); e.preventDefault(); return; }   // 원작에 없는 조작 안내·위치 글 켜기/끄기
   const ae = document.activeElement; if (ae && ae !== $('say') && (ae.tagName === 'TEXTAREA' || (ae.tagName === 'INPUT' && !['nm', 'pw'].includes(ae.id)))) return;   // 우편·메시지 창 입력칸
   const typing = document.activeElement === $('say') || document.activeElement === $('nm') || document.activeElement === $('pw');
@@ -746,8 +751,7 @@ addEventListener('keydown', e => {
     const id = stat && stat.skills && stat.skills[SKILL_KEYS.indexOf(e.code[3].toLowerCase())];
     if (id) selectSkill(id);
   } else if (!typing) {
-    if (e.key === 'r' || e.key === 'R' || e.key === 'ㄱ') runToggle = !runToggle;
-    else if (e.key === 'i' || e.key === 'I' || e.key === 'ㅑ') UI.toggle('winInv');
+    if (e.key === 'i' || e.key === 'I' || e.key === 'ㅑ') UI.toggle('winInv');
     else if (e.key === 'm' || e.key === 'M' || e.key === 'ㅡ') log(Sound.toggle() ? '소리를 켭니다.' : '소리를 끕니다.', 'sys');
     else if (e.key === 'e' || e.key === 'E' || e.key === 'ㄷ') UI.toggle('winEq');
     else if (e.key === 'c' || e.key === 'C' || e.key === 'ㅊ') UI.toggle('winChr');
