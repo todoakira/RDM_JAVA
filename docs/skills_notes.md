@@ -221,3 +221,12 @@ n=24 Dispel: 명중하면 몬스터의 좋은·나쁜 효과를 모두 지움 (O
   - 분류 6: C/3 − 맞는 쪽 +0x18 + A + B (1 이상). 거기에 무기별 덤이 붙는다. 예: 80 은 +0x784 × +0x20 / 40.
 - 대상은 FirstInDistanceEntry 로 사람·몬스터를 훑는다. 69·70·145·146 은 같은 갈래다. 맞은 것들은 SendRectHitRectInfo (0x4702d0) 로 알린다.
 - +0x4330 은 반지름이 아니라 '준비됨' 표시다 (SendChangeMapPacket 0x43f395 에서 0, 2초 뒤 OnTimer 0x43e063 에서 1). 범위는 world.js rangeAttack 주석이 최신이다.
+
+## 되풀이 기술 (ProcessUseRecursiveSkill 0x43c680, 넣음 world.js recurAdd/recurTick)
+- 범위 기술 0x31 을 쓰면 4번, 0x133·0x13f(rm3944 NewMultiAttack)는 2번 더 대상 없이 쓴다 (UseSkill 0x45eb23~0x45ebd4, AddToCSAttackList 0x45fcd0).
+- 간격 500ms, 공격이 빠르면(효과 3·36, 이노큘레이터 64·65, IsNormalAttackSpeed 0x4400c0) 250ms (ProcessCSAttack 0x45fd90).
+- 되풀이는 준비됨·효과 39·59·요구 조건·효과 43(특수 아니면)·58 을 본다. 500ms 제한과 무게 검사는 없다.
+
+## 기술을 쓰면
+- 효과 39·59 면 못 쓴다. 너무 무거우면(+0x43b8) 0/2/0x180 (ProcessUseSkill 0x43c380). 일반 공격도 같다 (0x43a7e9, 범위 0x43a9cb).
+- 기술 0xd 가 아니면 효과 6 이 풀린다 (0x43c4f1).

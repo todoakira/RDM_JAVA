@@ -330,6 +330,7 @@ class World {
     if (G.dist(p, m) > R || [5, 16, 18, 39].some(e => this.fxOn(p, e, now))) { p.goal = { x: m.x, y: m.y, z: m.z }; p.run = !!run; return; }
     if (R !== 1 && !this.noObstacle(p, m)) { p.send({ t: 'm0', code: 0xb7 }); return; }
     if (!this.ready(p, now)) return;                             // +0x4330 (ProcessUserAttack 0x43a7dd)
+    if (p.heavy) { this.game.story.msg(p, 0x180); return; }      // 너무 무거움 (+0x43b8, 0x43a7e9 / 범위 0x43a9cb)
     p.goal = null;
     const d = G.direction(p, m); if (d !== 5) p.dir = d;
     if (this.weaponShot(p)) this.rangeAttack(p, m, now);                       // 무기 +0x56 이 있으면 범위 공격 패킷 0xd4 (Main.dll 0x1002af46)
@@ -351,9 +352,34 @@ class World {
     if (s.a === 1) { if (sid !== SK.SPECIAL[p.chr]) return false; if (p.dp < p.maxDp) return false; return true; }   // DP 가 모자라면 알림 없이 끝난다 (UseSkill 0x45e4f6 → 0x45f52c)
     return SK.list(p).includes(sid);
   }
+  // 기술을 쓰면 효과 6 이 풀린다 (기술 0xd 는 빼고, ProcessUseSkill 0x43c4f1 / ProcessUseRecursiveSkill 0x43c74a)
+  skillUsed(p, sid) { if (sid !== 0xd && this.fxOn(p, 6)) this.fxOff(p, 6); }
+  // 되풀이 기술 (UseSkill 0x45eb23~0x45ebd4, rm3944 NewCheckForMultiAttack 0x10002f19·NewMultiAttack 0x10002f39):
+  //   범위 기술 0x31 을 쓰면 4번, 0x133·0x13f 는 2번 더 대상 없이(내 자리 중심) 쓴다. 간격 500ms, 공격이 빠르면(효과 3·36, 이노큘레이터 64·65) 250ms
+  //   (ProcessCSAttack 0x45fd90, IsNormalAttackSpeed 0x4400c0). 되풀이는 ProcessUseRecursiveSkill 0x43c680 을 거친다 (500ms 제한·무게 검사 없음)
+  recurAdd(p, sid, now) {
+    const n = sid === 0x31 ? 4 : sid === 0x133 || sid === 0x13f ? 2 : 0;
+    if (n) (p.recur ||= []).push({ sid, left: n, at: now });
+  }
+  recurTick(p, now) {
+    if (!p.recur || !p.recur.length) return;
+    const fast = this.fxOn(p, 3, now) || this.fxOn(p, 36, now) || INOC.on(p, 0);
+    for (const r of [...p.recur]) {
+      if (r.left <= 0 || p.dead) { p.recur.splice(p.recur.indexOf(r), 1); continue; }
+      if (now - r.at <= (fast ? 250 : 500)) continue;
+      r.left--; r.at = now;
+      const s = SK.get(r.sid);
+      if (!s || !this.ready(p, now) || this.fxOn(p, 39) || this.fxOn(p, 59) || !this.skillReady(p, r.sid, s)) continue;
+      this.castArea(p, null, s, r.sid, now);
+      this.skillUsed(p, r.sid);
+    }
+  }
   skillCmd(p, sid, id, run) {
     const m = id ? this.mobs.get(id) : null, s = SK.get(sid);
-    if (p.dead || !s || !this.ready(p) || this.fxOn(p, 39) || !this.skillReady(p, sid, s) || !this.game.gm.canSkill(p)) return;   // 효과 39: 기술도 못 쓴다 (ProcessUseSkill 0x43c357)
+    if (p.dead || !s || !this.ready(p) || this.fxOn(p, 39) || this.fxOn(p, 59)) return;   // 효과 39·59: 기술도 못 쓴다 (ProcessUseSkill 0x43c357)
+    if (p.heavy) { this.game.story.msg(p, 0x180); return; }      // 너무 무거움 (+0x43b8, 0x43c380)
+    if (!this.skillReady(p, sid, s) || !this.game.gm.canSkill(p)) return;
+    this.skillUsed(p, sid);
     const area = s.l >= 10000;
     // 원작은 분기표에 없는 종류도 받는다 (한 대상: 0x451120 / 0x44c3be, 범위: 효과 없이 방향만). 그래서 사거리만 있으면 쓸 수 있다
     const ok = area || s.l > 0;
@@ -376,7 +402,7 @@ class World {
     if (!m) {                                                   // 대상 없이 쓰는 범위 기술은 내 자리가 중심
       if (!area) return;
       const now = Date.now(); if (now < (p.skillAt || 0)) return;
-      p.skillAt = now + SK.USE_MS; this.castArea(p, null, s, sid, now); return;
+      p.skillAt = now + SK.USE_MS; if (this.castArea(p, null, s, sid, now)) this.recurAdd(p, sid, now); return;
     }
     p.cast = { sid, id }; p.target = 0; p.run = !!run; p.pick = 0; p.talk = 0;
   }
@@ -463,7 +489,10 @@ class World {
   selfSkillCmd(p, sid) {
     const s = SK.get(sid), now = Date.now();
     if (s && s.l >= 10000) { this.skillCmd(p, sid, 0); return; }   // 범위 기술을 대상 없이
-    if (p.dead || !s || !this.ready(p) || !SK.list(p).includes(sid)) return;
+    if (p.dead || !s || !this.ready(p) || this.fxOn(p, 39) || this.fxOn(p, 59)) return;
+    if (p.heavy) { this.game.story.msg(p, 0x180); return; }      // 너무 무거움 (0x43c380)
+    if (!this.skillReady(p, sid, s)) return;
+    this.skillUsed(p, sid);
     if (s.l === 0 && [20, 23, 48].includes(s.n)) { this.moveSkillAsk(p, s); return; }
     if (s.l !== 0) return;
     const ev = this.eventAt(p.x, p.y); if (ev && ev[0] === 0x16) { p.send({ t: 'sys', code: 0x7e, args: [] }); return; }   // 이벤트 0x16 자리에서는 자기 기술을 못 쓴다 (UseSkill 0x45e9a6)
@@ -591,7 +620,7 @@ class World {
   castArea(p, target, s, sid, now) {
     const { rad } = SK.areaOf(sid, s, !!target);
     const center = target ? { x: target.x, y: target.y, z: target.z } : { x: p.x, y: p.y, z: p.z };
-    const cost = this.payForSkill(p, s); if (cost < 0) return;
+    const cost = this.payForSkill(p, s); if (cost < 0) return false;
     this.fxOff(p, 1); this.fxOff(p, 19);                                            // 위장이 풀린다 (0x454956)
     if (target) { const d = G.direction(p, target); if (d !== 5) p.dir = d; }
     this.near(p, { t: 'cast', id: p.id, sk: sid, x: center.x, y: center.y, z: center.z, r: rad });
@@ -617,6 +646,7 @@ class World {
       this.applyDamage(p, m, this.mobDamage(p, Math.max(1, dmg), now, m), now, { k: 2, sk: sid, area: 1 });
     }
     this.areaUsers(p, center, rad, s, sid, cost, now);
+    return true;
   }
   // 범위 기술이 사람을 치는 쪽 (UseSkillAttackRange 의 사람 고리 0x454a00~0x45b7b9).
   //   반경 안, 막힘 없고, 살아 있는 다른 사람마다: skillGate(같은 그룹 빼기) → 정당방위 → 효과 24 되돌림 → 종류별 처리
@@ -2056,6 +2086,7 @@ class World {
         else if (p.mp < p.maxMp) { const e = this.eventAt(p.x, p.y); p.mp = Math.min(p.maxMp, p.mp + F.mpRegen(p.maxMp, !!e && e[0] === F.EV_MP_REST)); this.game.sendStat(p); }
       }
       if (p.fx) { let ch = false, rc = false; for (const e in p.fx) if (p.fx[e] <= now) { delete p.fx[e]; ch = true; if (SK.RECALC_FX.has(+e)) rc = true; } if (rc) { this.game.recalc(p, false); this.game.sendStat(p); } if (ch) this.sendFx(p); }   // 효과 시간 끝 (OnSkillEffectExpired)
+      this.recurTick(p, now);
       if (p.cast) {
         const m = p.cast.user ? this.players.get(p.cast.id) : this.mobs.get(p.cast.id), s = SK.get(p.cast.sid);
         if (!m || !s || (p.cast.user && m.dead)) p.cast = null;
@@ -2064,7 +2095,7 @@ class World {
           if (now >= (p.skillAt || 0) && now >= p.nextAt && this.ready(p, now)) {
             const sid = p.cast.sid, toUser = !!p.cast.user; p.cast = null; p.skillAt = now + SK.USE_MS;
             if (toUser) { if (s.n === 36) this.castMovingUser(p, m, s, sid, now); else if (s.n in SK.USER_DEBUFF) this.castDebuffUser(p, m, s, sid, SK.USER_DEBUFF[s.n], now); else this.castSkillUser(p, m, s, sid, now); }
-            else if (s.l >= 10000) this.castArea(p, m, s, sid, now); else this.castSkill(p, m, s, sid, now);
+            else if (s.l >= 10000) { if (this.castArea(p, m, s, sid, now)) this.recurAdd(p, sid, now); } else this.castSkill(p, m, s, sid, now);
           }
         } else p.goal = { x: m.x, y: m.y, z: m.z };
       }
@@ -2302,6 +2333,8 @@ class Game {
     p.hp = heal ? p.maxHp : Math.min(p.hp, p.maxHp); p.mp = heal ? p.maxMp : Math.min(p.mp || 0, p.maxMp);
   }
   sendStat(p) { if (p.fx && p.fx[72] > Date.now()) p.sp = 0;
+    // 남은 무게 (InitializeRemainWeight 0x435230~0x435290): 넘치면 +0x43b8 = 1 과 0/2/0x180, 다시 들 수 있게 되면 0 과 0/2/0x181
+    if (p.world) { const over = p.world.weightOf(p) > F.weightMax(p.str); if (over !== !!p.heavy) { p.heavy = over; this.story.msg(p, over ? 0x180 : 0x181); } }
     const ft = fameTier(p.fame || 0); if (ft !== p.ftSent && p.world) { p.ftSent = ft; p.world.broadcast({ t: 'ftier', id: p.id, v: ft }); }   // 이름 색이 바뀜   // 효과 72 Diamond Skin: 기력은 늘 0 (rm3944 NewDskinEffect 0x10002cfc, SendSPInfo 0x439f13)
     if (p.group) this.groups.hpChanged(p); p.send({ t: 'stat', hp: p.hp, maxHp: p.maxHp, mp: p.mp, maxMp: p.maxMp, sp: p.sp, dp: p.dp, maxDp: p.maxDp, weight: this.weightOf(p), weightMax: F.weightMax(p.str), level: p.level, exp: p.exp, need: F.expTable[p.level], bonus: p.bonus + (p.bonus2 || 0) + (p.sbonus || 0), str: p.str, spi: p.spi, dex: p.dex, pow: p.pow, atk: p.atk, minPct: p.minPct, armor: p.armor, range: p.range, fame: p.fame, name: p.name, chr: p.chr, skills: SK.list(p), special: SK.SPECIAL[p.chr] }); }
   // ---------- 저장 ----------
