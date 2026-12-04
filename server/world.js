@@ -1692,8 +1692,11 @@ class World {
   // 몬스터 한 마리의 행동 (CMopServer::DoNextAction 0x47be90)
   mobAct(m, now) {
     const info = m.info, [act, u] = this.findNextAction(m), t200 = T200 * (this.fxOn(m, 55) ? 2 : 1), step = info.speed * t200, canMove = info.speed > 0;
-    // 패턴 2: 처음 본 대상을 기억해 두고 계속 그 대상을 쫓는다 (원작은 이때 외치는 말도 내보낸다)
-    if (m.pattern === 2 && act >= 2 && !m.targetName && u) m.targetName = u.name;
+    // 패턴 2: 처음 본 대상을 기억해 두고(+0x27c) 계속 그 대상을 쫓는다. 그때 0/7/153~157 중 하나(rand % 5)를 대상 이름을 넣어 둘레에 말한다 (DoNextAction 0x47bf10~0x47bfb0)
+    if (m.pattern === 2 && act >= 2 && !m.targetName && u) {
+      m.targetName = u.name;
+      const text = msgLine(153 + Math.floor(Math.random() * 5)); if (text) this.near(m, { t: 'chat', id: m.id, name: m.name, text: text.replace('%s', u.name), npc: 1 });
+    }
     // 모습 98: 남은 고치기 횟수가 5 보다 적고 지난번부터 60초가 넘었으면 5 로 (DoNextAction 0x47be90, +0x298)
     if (info.img === 98 && m.healCnt < 5 && now - (m.healAt || 0) > 60000) { m.healAt = now; m.healCnt = 5; }
     if (info.img === IMG_WARPER) {      // 3초 돌아다니고 근처로 순간이동하기를 세 번, 그다음 3초 멈춘 뒤 첫 기술을 범위로 쓴다
@@ -2398,10 +2401,16 @@ class Game {
   }
   bankPut(p, slot, n) {
     const it = p.inv[slot]; n = Math.floor(Number(n)); if (!this.bankOk(p) || !it || !(n >= 1)) return;
+    // ProcessAddBankItem 0x41ddc0: 개인 상점 중이면 0xa0, +0x4394 이면 0x182 (군단 금고와 같은 검사). 5/0x5c(사랑의 하트)는 맡기지 않고 없앤다.
+    //   한 칸은 40억까지 (넘치면 남는 만큼만 맡긴다)
+    if (this.game.army && this.game.army.safeBusy(p)) return;
+    if (it.k === 5 && it.i === 0x5c) { p.inv.splice(slot, 1); this.sendInv(p); this.save(p); return; }   // 가진 수 전부 (RemoveItem 에 아이템 수를 넘김)
     n = Math.min(n, it.n);
     const B = this.bankOf(p);
     let b = B.items.find(q => sameIIS(q, it));
-    if (!b) { if (B.items.length >= BANK_SLOTS) return; b = iisOf(it, 0); B.items.push(b); }   // 빈 칸이 없으면 아무 일 없음 (ProcessAddBankItem 0x41ddc0)
+    if (!b) { if (B.items.length >= BANK_SLOTS) return; b = iisOf(it, 0); B.items.push(b); }   // 빈 칸이 없으면 아무 일 없음
+    if (b.n > 4000000000) b.n = 1;
+    n = Math.min(n, 4000000000 - b.n); if (!(n > 0)) { if (!b.n) B.items.splice(B.items.indexOf(b), 1); return; }
     b.n += n; it.n -= n; if (it.n <= 0) p.inv.splice(slot, 1);
     this.sendInv(p); this.sendStat(p); this.sendBank(p); this.save(p);
   }
