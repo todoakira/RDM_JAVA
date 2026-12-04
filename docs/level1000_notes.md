@@ -30,7 +30,7 @@
 - 6/66 전설의 단약 (RMS_USEMYSTERYPILL): Bonus2 +4, STotalBonus +4.
 - 6/74 인공 단약 (RMS_USEARTIFICIALMYSTERYPILL): STotalBonus < 200 일 때만 +2/+2. 아이템은 어느 쪽이든 없어진다.
 - 6/67 극약: InitBonusPoint (0x428e10: 순수 능력치 모두 10, 보통 점수 = L/100 + 2L, RMS_INITBONUS2: Bonus2 = STotalBonus − SBonus 또는 0) 뒤 `Dead("+Poison+")` 로 죽는다.
-- (6/0x44 는 0x439930(100), 6/0xc3 은 0/2/0x183: 아직)
+- 6/0x44 는 명성 절댓값을 100 줄인다 (DecreaseAbsFame 0x439930(100)), 6/0xc3 은 0/2/0x183 만 (넣음, world.js 아이템 쓰기).
 
 ## 저장
 DB 의 SELECT 에 SubQuestKind·SubQuestDone·…·SubQuestTimer 칸이 있어 보조 퀘스트도 저장된다 (이번에 함께 저장하도록 고쳤다). Bonus2·SBonus·STotalBonus 도 저장한다.
