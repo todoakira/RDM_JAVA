@@ -10,7 +10,7 @@
 //   mobDmg (+0x4370): 몬스터에게 주는 피해 + 그 %  (CMopServer::DecreaseHP 0x478446)
 //   mobDef (+0x4374): 몬스터에게 받는 피해 − 그 % (CMapServerClient::DecreaseHP 0x4393d2, 최대 80)
 //   pvp    (+0x4378): 주인공끼리 싸움에서 쓰는 값 (최대 90, DecreaseHP 0x4394b1)
-// 서버 쪽 깃발 +0x368c (PK 서버 여부로 보임)는 0 으로 본다.
+// 서버 쪽 값 +0x368c 는 rmServer.ini [GameSetting] UserDefenceUp (0x442608, 기본 0). 원작 ini 에는 이 절이 주석이라 0 이다. +0x449c 는 서버 실행 인자 모드(-BattleServer 등)로 보통 0.
 
 const F = (v, d) => Math.floor(v / d);
 const { growthGrade } = require('./iis');
