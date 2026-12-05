@@ -77,9 +77,9 @@ const UI = (() => {
     const rows = Math.max(3, Math.ceil(inv.items.length / 4)); invTop = Math.max(0, Math.min(invTop, rows - 3));
     for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) {
       const slot = (invTop + r) * 4 + c, it = inv.items[slot], e = cell(it, 18 + c * 40, 18 + r * 40, slot === invSel);
-      if (it) { e.onclick = () => { invSel = slot; drawInvWin(); if (shop && shopMode === 'sell') { shopSel = slot; drawShop(); } }; e.ondblclick = ev => { if (trade) send({ t: 'tradeadd', where: 'inv', slot, n: it.n }); else if (shop) send({ t: 'sell', slot, n: 1 }); else send({ t: 'use', slot }); };
+      if (it) { e.onclick = () => { invSel = slot; drawInvWin(); if (shop && shopMode === 'sell') { shopSel = slot; drawShop(); } }; e.ondblclick = ev => { if (shop) send({ t: 'sell', slot, n: 1 }); else send({ t: 'use', slot }); };
         e.oncontextmenu = ev => { ev.preventDefault(); if (!bank && !shop) send({ t: 'qput', slot }); };
-        e.onpointerdown = ev => { if (ev.button === 0 && !trade && !shop) dragStart(ev, slot, it); }; }   // 오른쪽 클릭: 빠른 창으로 (1/1/119~122)
+        e.onpointerdown = ev => { if (ev.button === 0 && !shop) dragStart(ev, slot, it); }; }   // 오른쪽 클릭: 빠른 창으로 (1/1/119~122)
       box.appendChild(e);
     }
     arrow(box, 175, 12, () => { invTop--; drawInvWin(); }); arrow(box, 175, 118, () => { invTop++; drawInvWin(); });
@@ -110,15 +110,24 @@ const UI = (() => {
   setTimeout(() => {
     el('trok').onclick = () => send({ t: 'tradeok' });
     el('trcancel').onclick = () => send({ t: 'tradecancel' });
-    el('trmymoney').onclick = () => msgBox(M0(45), ['ok', 'cancel'], (y, v) => { const n = parseInt(v, 10); if (y && n > 0) send({ t: 'tradeadd', where: 'money', n }); }, true);
-    el('trmytau').onclick = () => msgBox(M0(437), ['ok', 'cancel'], (y, v) => { const n = parseInt(v, 10); if (y && n > 0) send({ t: 'tradeadd', where: 'tau', n }); }, true);
   });
+  // 거래 창에 올리기 (0x1406): 캐릭터 창 돈(4) → 내 돈 칸(0xf, (19,43)-(117,59)), 시그(0x13) → 내 시그 칸(0x15, (19,60)-(117,76)) 은 0/0/0xcd,
+  //   아이템 창·빠른 창(1·3) → 내 아이템 판(0x10, (23,83)-(98,198)) 은 0/0/0xce. 최대값은 가진 수, 0 이거나 넘으면 0/0/0x2a (메시지 창 종류 0x38·0x39)
+  function tradeDrop(under, d) {
+    if (!trade || !el('winTrade').contains(under)) return false;
+    const r = el('winTrade').getBoundingClientRect(), x = tradeDrop.x - r.left, y = tradeDrop.y - r.top, inR = (a, b, c, e) => x >= a && x < c && y >= b && y < e;
+    if (d.slot === 'money' && inR(19, 43, 117, 59)) askAmt(0xcd, inv.money >>> 0, n => send({ t: 'tradeadd', where: 'money', n }));
+    else if (d.slot === 'tau' && inR(19, 60, 117, 76)) askAmt(0xcd, (inv.tau || 0) >>> 0, n => send({ t: 'tradeadd', where: 'tau', n }));
+    else if ((typeof d.slot === 'number' || d.q !== undefined) && inR(23, 83, 98, 198)) askAmt(0xce, d.it.n || 1, n => send(d.q !== undefined ? { t: 'tradeadd', where: 'quick', slot: d.q, n } : { t: 'tradeadd', where: 'inv', slot: d.slot, n }));
+    return true;
+  }
   // 빠른 창 (Quick, iw-qi-ba 479×64, 원작 위치 136,4, Main.dll 0x100909d0): 아이템 칸 여덟 (19+41k, 15) 35×35, 기술 칸 둘 (351,15)·(409,15) 50×35
   function drawQuick() {
     const box = el('qkcells'); if (!box || !inv) return; box.innerHTML = '';
     for (let k = 0; k < 8; k++) {
       const it = (inv.quick || [])[k], e = cell(it, 19 + k * 41, 15, false);
-      if (it) { e.ondblclick = () => send(trade ? { t: 'tradeadd', where: 'quick', slot: k, n: it.n } : { t: 'quse', q: k }); e.oncontextmenu = ev => { ev.preventDefault(); send({ t: 'qget', q: k }); }; }
+      if (it) { e.ondblclick = () => send({ t: 'quse', q: k }); e.oncontextmenu = ev => { ev.preventDefault(); send({ t: 'qget', q: k }); };
+        e.onpointerdown = ev => { if (ev.button === 0 && trade) dragStart(ev, 'q' + k, it, k); }; }   // 빠른 창(종류 3) 에서 거래 창으로 끌기
       box.appendChild(e);
     }
   }
@@ -297,16 +306,19 @@ const UI = (() => {
   //  게임 화면이 받으면 (0x10019fd0) 그 자리에 사람이 있으면 건네기, 없으면 그 칸에 버리기. 언제나 수를 묻는다:
   //  버리기 0/0/17 아이템·19 돈·436 시그, 건네기 18·20·437. 0 이하이거나 가진 것보다 많으면 0/0/42 (0x10088667, 0x1008877f)
   let drag = null;
-  function dragStart(ev, slot, it) {
+  function dragStart(ev, slot, it, q) {
     const sx = ev.clientX, sy = ev.clientY;
     const move = e => {
       if (!drag && Math.hypot(e.clientX - sx, e.clientY - sy) < 6) return;
-      if (!drag) { drag = { slot, it }; window.cursorDrag && window.cursorDrag(it); }   // 끄는 동안 커서 종류 6 과 아이템 그림 (0x100987b6)
+      if (!drag) { drag = { slot, it, q }; window.cursorDrag && window.cursorDrag(it); }   // 끄는 동안 커서 종류 6 과 아이템 그림 (0x100987b6)
     };
     const up = e => {
       removeEventListener('pointermove', move); removeEventListener('pointerup', up);
       if (!drag) return; const d = drag; drag = null; window.cursorDrag && window.cursorDrag(null);
       const under = document.elementFromPoint(e.clientX, e.clientY);
+      tradeDrop.x = e.clientX; tradeDrop.y = e.clientY;
+      if (under && tradeDrop(under, d)) return;
+      if (typeof d.slot === 'string' && d.slot[0] === 'q') return;
       if (under && bankOut(under, d)) return;
       if (under && bankDrop(under, d)) return;
       if (under && window.safeDrop && window.safeDrop(under, d)) return;
@@ -327,7 +339,7 @@ const UI = (() => {
     addEventListener('pointermove', move); addEventListener('pointerup', up);
   }
   // 돈·Tau 도 끌어 놓을 수 있다 (원작 창 종류 4 돈, 0x13 시그)
-  for (const [id, what] of [['cmoney', 'money'], ['ctau', 'tau']]) { const e = el(id); if (e) { e.style.pointerEvents = 'auto'; e.style.cursor = 'grab'; e.onpointerdown = ev => { if (ev.button === 0 && inv && !trade && !shop && !exch && (what === 'money' ? inv.money : inv.tau) > 0) dragStart(ev, what, { k: 5, i: what === 'money' ? 0 : 2, n: 1, icon: 0, name: '' }); }; } }
+  for (const [id, what] of [['cmoney', 'money'], ['ctau', 'tau']]) { const e = el(id); if (e) { e.style.pointerEvents = 'auto'; e.style.cursor = 'grab'; e.onpointerdown = ev => { if (ev.button === 0 && inv && !shop && !exch && (what === 'money' ? inv.money : inv.tau) > 0) dragStart(ev, what, { k: 5, i: what === 'money' ? 0 : 2, n: 1, icon: 0, name: '' }); }; } }
   function ask(msg, max, cb) { msgBox(msg, ['ok', 'cancel'], (y, v) => { const n = Math.floor(Number(v)); if (y && n >= 1) cb(Math.min(n, max)); }, true); el('msgin').value = String(max); el('msgin').select(); }
   // 창고 수 묻기: 입력칸은 비어서 열리고 (0x100879ba~), OK 에서 0 이거나 최대보다 크면 0/0/0x2a (0x100885a0 종류 0x14~0x17)
   function askAmt(code, max, cb) { msgBox(M0(code), ['ok', 'cancel'], (y, v) => { if (!y) return; const n = parseInt(v, 10) >>> 0; if (!n || n > max) { msgBox(M0(0x2a), ['ok']); return; } cb(n); }, true); }
