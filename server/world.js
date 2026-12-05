@@ -1176,7 +1176,7 @@ class World {
     this.after(GROUND_ITEM_MS, () => { if (this.keepItems) return; if (this.ground.delete(g.id)) this.broadcast({ t: 'gdel', id: g.id }); });
   }
   // 버리기 (ProcessDropItem 0x42f210, CMapServerClient::DropItem 0x433760)
-  //  - 거래 중이면 0/2/0xa0, 성장 창이 열려 있으면 0x182 (성장 창은 아직 없음).
+  //  - 거래 중이면 0/2/0xa0, 성장 창이 열려 있으면 0x182.
   //  - 이벤트 18 칸(공격 금지 칸) 위에서는 버릴 수 없다 (아무 말 없이 무시).
   //  - what: 'money' | 'tau' | 소지품 칸 번호. 돈은 가진 것보다 많이 달라면 가진 만큼.
   //  - 클라이언트가 고른 칸(화면에서 놓은 자리)에 떨어뜨린다. 거리는 보지 않고, 사람이 설 수 있는 칸이어야 한다 (AddItem 0x462380 GetUserCanExistPIS).
@@ -1184,6 +1184,7 @@ class World {
   dropCmd(p, what, n, at) {
     n = Math.floor(Number(n)); if (p.dead || !(n > 0)) return;
     if (p.trade) return p.send({ t: 'sys', code: 0xa0, args: [] });
+    if (p.growing) return p.send({ t: 'sys', code: 0x182, args: [] });
     const e = this.eventAt(p.x, p.y); if (e && e[0] === EV_NO_ATTACK) return;
     const pos = at && Number.isInteger(at.x) && Number.isInteger(at.y) ? { x: at.x, y: at.y, z: at.z ? 1 : 0 } : { x: p.x, y: p.y, z: p.z };
     if (!this.canUser(pos)) return;
@@ -2748,7 +2749,7 @@ class Game {
     for (let k = 0; k < 2; k++) if (q[k]) p.send({ t: 'qskill', slot: k, id: q[k] });
   }
   storyWindowOpen(p) { return this.story.windowOpen(p); }
-  // 분류 5의 0번은 돈이다. 원작에 화폐 단위 이름은 없고 그냥 '돈'이다 (DB 칸 Money). 시그너스에서 쓰는 돈은 따로 있다 (DB 칸 SigMoney, 아직 없음)
+  // 분류 5의 0번은 돈이다. 원작에 화폐 단위 이름은 없고 그냥 '돈'이다 (DB 칸 Money). 시그너스에서 쓰는 돈은 Tau (5/2, DB 칸 SigMoney, docs/tau_notes.md)
   itemInfo(k, i) { return k === 5 && i === 0 ? { name: '돈', icon: 0, money: true } : k === 5 && i === 2 ? { name: 'Tau', icon: 0, tau: true } : (this.items[k] && this.items[k][i]) || null; }
   sendInv(p) {
     const view = e => { const f = this.itemInfo(e.k, e.i); return { k: e.k, i: e.i, n: e.n || 1, g: e.g, name: f.name, desc: f.desc || '', icon: f.icon, hp: f.hp || 0, mp: f.mp || 0, atk: f.atk || 0, def: f.def || 0, v: f.v || [], req: f.req || 0, reqStat: f.reqStat || [], cls: f.cls || 0, weight: f.weight || 0, wear: f.type !== undefined && f.type !== 14 ? 1 : 0 }; };
