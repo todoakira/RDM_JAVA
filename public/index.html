@@ -84,7 +84,7 @@
   .stb { position: absolute; top: 141px; width: 52px; height: 51px; background-position: 0 0; } .stb.can { cursor: pointer; background-position: 0 -51px; }
   #msg { margin-top: 14px; color: #f88; font-size: 13px; min-height: 18px; }
   .skc { position: absolute; width: 50px; height: 35px; cursor: pointer; }
-  .ska { position: absolute; width: 22px; height: 35px; cursor: pointer; }
+  .ska { position: absolute; width: 18px; height: 35px; cursor: pointer; background-position: 0 0; } .ska:active { background-position: 0 -35px; }
   .grp .who { color: #8fd8ff; }
   #winAsk { display: none; position: fixed; width: 471px; height: 170px; background: url(assets/int/356.png); z-index: 20; font-size: 12px; }
   .askopt { position: absolute; left: 17px; width: 436px; height: 25px; box-sizing: border-box; padding: 5px 8px; color: #fff; cursor: pointer; background: url(assets/int/357.png) 0 0; white-space: nowrap; overflow: hidden; }
@@ -196,7 +196,7 @@
   <div id="cweight" style="position:absolute;left:107px;top:265px;width:119px;height:13px;background:url(assets/int/190.png)"><div id="cweightbar" style="height:13px;width:0;background:url(assets/int/191.png)"></div></div>
   <div class="cv" id="cmoney" style="left:107px;top:294px;width:119px"></div><div class="cv" id="ctau" style="left:107px;top:323px;width:119px"></div>
 </div>
-<div id="winSk" class="win o" style="--x:565px;--y:4px;width:232px;height:200px;background:url(assets/int/80.png)"><div class="x" data-close="winSk"></div><div id="skcells"></div><div id="sktxt" class="txt" style="left:14px;top:128px;width:204px;height:64px"></div></div>
+<div id="winSk" class="win o" style="--x:565px;--y:4px;width:232px;height:200px;background:url(assets/int/80.png)"><div class="clb" data-close="winSk" style="left:208px;top:0"></div><div id="skcells"></div><div id="skT0" class="sht" style="position:absolute;left:11px;top:126px;width:207px;height:15px;color:#ff0"></div><div id="skT1" class="sht" style="position:absolute;left:11px;top:140px;width:207px;height:49px;color:#c8c8c8;white-space:pre-wrap"></div></div>
 <!-- 성장 창 (Main.dll 0x10010020·0x10080e80): 자리 (282,239) 235×121, 바탕 bl-gr-ba(648). 아이템 칸 (100,19)-(134,54),
      글 (18,67)-(220,80) 색 0x9cf0, OK n-ia-ok-bu (63,88)-(110,108), 취소 n-ia-cl-bu (110,88)-(170,108) -->
 <div id="winGrowth" class="win o" style="--x:282px;--y:239px;width:235px;height:121px;background:url(assets/int/648.png)">
