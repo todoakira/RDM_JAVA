@@ -2604,7 +2604,7 @@ class Game {
   bankOf(p) { return isSignus(p.world.mapId) ? (p.sigBank ||= { money: 0, items: [] }) : p.bank; }
   openBank(p, npc) { p.bankNpc = npc.id; this.sendBank(p, npc.name); }
   sendBank(p, name) {
-    const view = e => { const f = this.itemInfo(e.k, e.i); return { k: e.k, i: e.i, n: e.n || 1, name: f ? f.name : '?', desc: f ? f.desc || '' : '', icon: f ? f.icon : 0 }; };
+    const view = e => { const f = this.itemInfo(e.k, e.i); return { k: e.k, i: e.i, n: e.n || 1, g: e.g, b8: durOf(e), name: f ? f.name : '?', desc: f ? f.desc || '' : '', icon: f ? f.icon : 0 }; };
     const B = this.bankOf(p); p.send({ t: 'bank', name, money: B.money, tau: cur(p) === 'tau' ? 1 : 0, items: B.items.map(view) });
   }
   bankOk(p) {

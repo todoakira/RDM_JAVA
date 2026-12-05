@@ -1,5 +1,5 @@
 'use strict';
-const { sameIIS, iisOf } = require('./iis');
+const { sameIIS, iisOf, durOf } = require('./iis');
 // 우편. 원작 서버(svMapServer.exe)와 DB(tblMail1) 그대로:
 //  - 우편은 받는 사람마다 쌓인다. DB 칸은 Time, Recipient, Sender, ReadOrNot, Title, Line, Content, Item (RMS_SENDMAIL)
 //  - 우체통 (CMapServerServer::IsExistExtraEvent 0x447370, 종류 4): 맵마다 한 곳. 맵 1·3·21·29·37·38 은 서버에 박힌 칸이고 (0x4460e7~),
@@ -84,7 +84,7 @@ class Mail {
   view(e) {
     if (!e) return null;
     const f = this.game.itemInfo(e.k, e.i);
-    return { k: e.k, i: e.i, n: e.n, g: e.g, name: f ? f.name : '?', icon: f ? f.icon : 0, desc: f ? f.desc || '' : '', money: f && f.money ? 1 : 0 };
+    return { k: e.k, i: e.i, n: e.n, g: e.g, b8: durOf(e), name: f ? f.name : '?', icon: f ? f.icon : 0, desc: f ? f.desc || '' : '', money: f && f.money ? 1 : 0 };
   }
   read(p, i) {
     const box = this.list(p.name), m = box[i - 1]; if (!m) return;
