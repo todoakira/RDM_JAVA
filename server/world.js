@@ -2053,7 +2053,8 @@ class World {
     if (a && !a.mob && dmg > 0 && (a.eqFlag4358 || this.fxOn(a, 82, now) || this.fxOn(a, 83, now))) {
       const sec = Math.floor((a.base.pow || 0) / 100);
       if (d.mob ? d.hp > (d.maxHp >>> 1) && rnd(2) === 1 : before >= Math.floor(a.maxHp / 10) && rnd(2) === 1) {
-        if (d.mob) this.mobEffect(d, 27, sec, a, now); else this.userEffect(d, 27, sec, now, a);
+        if (d.mob) this.mobEffect(d, 27, sec, a, now);
+        else { const pk = this.game.pk; d.stunKind = pk.warPair(this, pk.armyOf(a), pk.armyOf(d)) ? 2 : 0; this.userEffect(d, 27, sec, now, a); }   // 전쟁 상대면 DoSkillEffect(0x1b, 초, 2) → +0x4244 = 2 (0x439660, 0x42c10b)
       }
     }
     if (!d.mob && d.hp < before) {
@@ -2092,7 +2093,10 @@ class World {
     //   PK 모드 끔 (SetPKModeOff·SendChangePKMode 0x43ab8f), 살아남기 끝, 거래 취소, 성장 창 닫기 (+0x4394 → ProcessCancelItemGrowth)
     d.fx = {}; d.fxSk = {}; this.sendFx(d);
     d.unhideUntil = 0; d.deadAt = Date.now();
-    if (this.mapId === 131) d.armyDeath = 1;                          // 군단 기지에서 죽으면 +0x455c = 1 (CMapServerClient_Dead 0x43ac60, IsArmyBase)
+    // +0x455c = 1: 군단 기지에서 죽음 (CMapServerClient_Dead 0x43ac60, IsArmyBase), 전쟁 중인 군단원에게 맞아 죽음 (DoAttack 0x469dd0 의 IsWar → DecreaseHP 0x4394a0 다섯째 인자),
+    //   사람에게 죽었는데 전쟁 상대에게 받은 기절(효과 27, +0x4244 = 2)이 남아 있음 (Dead 0x43ade3)
+    const pk = this.game.pk, byUser = killer && !killer.mob;
+    if (this.mapId === 131 || (byUser && (pk.warPair(this, pk.armyOf(killer), pk.armyOf(d)) || d.stunKind === 2))) d.armyDeath = 1;
     if (d.pkState) { d.pkState = 0; d.pkArmAt = 0; this.game.pk.send(d); }
     this.game.gm.dead(d);
     if (d.growing) this.game.growthCancel(d);
