@@ -465,7 +465,7 @@ function frame() {
   }
   if (mouse) { const h = mobAt(mouse.x / zoom + camX, mouse.y / zoom + camY); const hn = h ? null : mobAt(mouse.x / zoom + camX, mouse.y / zoom + camY, true); hoverId = h ? h.id : 0; const gi = h || hn ? null : groundAt(mouse.x / zoom + camX, mouse.y / zoom + camY); hoverItem = gi ? gi.id : 0;
     // 이름을 보일 캐릭터 (WM_MOUSEMOVE 0x1001e700~0x1001e801): 마우스 아래 가장 앞의 다른 캐릭터, 없고 아이템도 없으면 내 몸 위일 때 나
-    { const wx = mouse.x / zoom + camX, wy = mouse.y / zoom + camY, o = bodyAt(wx, wy), me = ents.get(myId); nameId = o ? o.id : gi ? 0 : me && inBody(me, wx, wy) ? myId : 0; } cv.style.cursor = h || gi || hn || rectAt(mouse.x / zoom + camX, mouse.y / zoom + camY) ? 'pointer' : 'crosshair'; }
+    { const wx = mouse.x / zoom + camX, wy = mouse.y / zoom + camY, o = bodyAt(wx, wy), me = ents.get(myId); nameId = o ? o.id : gi ? 0 : me && inBody(me, wx, wy) ? myId : 0; } }
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height);
   ctx.setTransform(zoom, 0, 0, zoom, -camX * zoom, -camY * zoom); ctx.imageSmoothingEnabled = false;
 
@@ -600,6 +600,64 @@ function drawBulFrame(s, b, fi) {
 // ---------- 입력 ----------
 let holdTimer = null, lastPtr = null;
 const send = m => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); };
+// ---------- 마우스 커서 (Main.dll: 읽기 0x10039550, 고르기 0x10039a80, 그리기 0x10039880, 맵 위 판정 0x1001e560) ----------
+//  종류: 0 보통 cs_nor (-12,-10), 1 공격 cs_atk (-8,-4), 2 이벤트 cs_evt (-6,-9), 3 넘어가기 cs_map (-28,-30), 4 줍기 cs_get (-10,-30),
+//   5 아이템 칸 cs_sel (-16,-18), 6 끌기 cs_grp (-12,-10). 그림은 마우스 + 그 값 + 그림 자체의 (ox,oy) 에 그린다.
+//  애니메이션(CtPump)은 그 종류를 보일 때 화면 한 장(50ms)마다 한 칸: 보통 0×7·1×7, 공격 0,0,0,1,1,1,2,2,2,3,3,3, 넘어가기 0~4 를 셋씩, 줍기 0×5·1×5
+const CURS = [
+  { off: [-12, -10], img: ['cs_nor00', 'cs_nor01'], seq: [0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1] },
+  { off: [-8, -4], img: ['cs_atk00', 'cs_atk01', 'cs_atk02', 'cs_atk03'], seq: [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3] },
+  { off: [-6, -9], img: ['cs_evt00'] },
+  { off: [-28, -30], img: ['cs_map00', 'cs_map01', 'cs_map02', 'cs_map03', 'cs_map04'], seq: [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4] },
+  { off: [-10, -30], img: ['cs_get00', 'cs_get01'], seq: [0, 0, 0, 0, 0, 1, 1, 1, 1, 1] },
+  { off: [-16, -18], img: ['cs_sel00'] },
+  { off: [-12, -10], img: ['cs_grp00'] },
+];
+const curStep = [0, 0, 0, 0, 0, 0, 0]; let curPos = null, curOver = null, curDrag = null, linkSet = null, linkMap = null;
+document.addEventListener('pointermove', e => { curPos = { x: e.clientX, y: e.clientY }; curOver = e.target; }, true);
+// 화면 점 → 칸 (0x10004fa0): 48×24 마름모
+function tileOfPx(wx, wy) {
+  let x = Math.floor(wx / 48), y = Math.floor(wy / 24); const rx = ((wx % 48) + 48) % 48, ry = (((wy % 24) + 24) % 24) * 2;
+  if (24 - rx < ry) { if (rx - 24 < ry) { if (rx + 24 < ry) y++; else if (72 - rx < ry) { x++; y++; } } else x++; }
+  return { x, y };
+}
+// 맵 위 (0x1001e560): 마우스 아래 다른 캐릭터가 있으면 이벤트 캐릭터(+0xa8)는 2, 몬스터(8)나 사람(2, PK 켬 +0xbeed0)이 사거리 안이면 1, 아니면 0.
+//   없으면 땅의 아이템 4, 내 몸 위 0, 클릭 영역 2, 넘어가기 칸(+0x74 표) 3, 그 밖 0. 화면 y 568 이상(아래 막대)은 0
+function mapCursor() {
+  if (!map || !myId || !curPos) return 0;
+  const sx = curPos.x / zoom, sy = curPos.y / zoom; if (sy > 0x237 && innerHeight <= 600) return 0;
+  const wx = sx + camX, wy = sy + camY, me = ents.get(myId), o = bodyAt(wx, wy);
+  if (o) {
+    if (o.npc) return 2;
+    if (me && (o.mob || myPk === 2) && !o.dead && !o.deadAt) {
+      let R = (stat && stat.range) || 1; if (stat && stat.gun && fxOn(11)) R += 2; if (stat && stat.gun && fxOn(34)) R = 25;   // 사거리: 무기 +0x55, 총이면 효과 11 +2, 효과 34 면 25 (0x1001e5ff~0x1001e664)
+      if (tileDist(me, o) <= R) return 1;
+    }
+    return 0;
+  }
+  if (groundAt(wx, wy)) return 4;
+  if (me && inBody(me, wx, wy)) return 0;
+  if (rectAt(wx, wy)) return 2;
+  if (linkMap !== map) { linkMap = map; linkSet = new Set((map.links || []).map(([x, y]) => x * 65536 + y)); }
+  const t = tileOfPx(wx, wy); return linkSet.has(t.x * 65536 + t.y) ? 3 : 0;
+}
+// 두 칸 사이 거리 (0x10005280 = 서버와 같은 식)
+function tileDist(a, b) { const d = Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)); if (a.z === b.z) return d; if (!a.z && b.x > a.x && b.y > a.y) return d + 1; if (!b.z && a.x > b.x && a.y > b.y) return d + 1; return d; }
+function cursorKind() {
+  if (curDrag) return 6;
+  if (!curOver) return 0;
+  if (curOver === cv) return mapCursor();
+  return curOver.classList && curOver.classList.contains('cell') && curOver.dataset.it ? 5 : 0;   // 아이템이 있는 칸 (WM_MOUSEMOVE 0x10098d40)
+}
+window.cursorDrag = it => { curDrag = it || null; const d = $('mdrag'); d.style.display = it ? 'block' : 'none'; if (!it) return; const g = d.getContext('2d'); g.clearRect(0, 0, 50, 35); const c = UI.cell(it, 0, 0); g.drawImage(c, 0, 0); };
+setInterval(() => {
+  const k = cursorKind(), c = CURS[k], f = c.seq ? c.seq[curStep[k]++ % c.seq.length] : 0, name = c.img[f], id = INTIDX_BY_NAME[name], m = $('mcur');
+  if (!curPos || id === undefined) { m.style.left = '-99px'; return; }
+  const ix = INTIDX[id] || [name, 0, 0];
+  if (m.dataset.id !== String(id)) { m.src = `assets/int/${id}.png`; m.dataset.id = id; }
+  m.style.left = (curPos.x + c.off[0] + ix[1]) + 'px'; m.style.top = (curPos.y + c.off[1] + ix[2]) + 'px';
+  if (curDrag) { const d = $('mdrag'); d.style.left = (curPos.x - 12) + 'px'; d.style.top = (curPos.y - 10) + 'px'; }   // 끄는 아이템은 마우스 − (12,10) 에 50×35 (0x10039880)
+}, ANIM_MS);
 // 맵의 클릭 영역 (.rmm 머리, tools/map_rects.js). 누르면 그 이벤트 번호를 서버에 알린다 (게시판 1, 우체통 2 등)
 function rectAt(wx, wy) { return ((map && map.rects) || []).find(r => wx >= r[1] && wx < r[3] && wy >= r[2] && wy < r[4]) || null; }
 let moveLocked = false;

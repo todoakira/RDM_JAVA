@@ -35,6 +35,7 @@ const UI = (() => {
   function cell(it, x, y, sel) {
     const c = document.createElement('canvas'); c.width = 35; c.height = 35; c.className = 'cell' + (sel ? ' sel' : ''); c.style.left = x + 'px'; c.style.top = y + 'px';
     if (it) {
+      c.dataset.it = '1';
       const g = c.getContext('2d'), s = icoSet(it.k), f = s && icoFrame(s, it.icon, false);
       if (f) g.drawImage(s.img, f[1], f[2], f[3], f[4], Math.round((35 - f[3]) / 2), Math.round((35 - f[4]) / 2), f[3], f[4]);
       if (it.n > 1) { g.font = '10px sans-serif'; g.textAlign = 'right'; g.lineWidth = 3; g.strokeStyle = '#000'; g.strokeText(it.n, 34, 33); g.fillStyle = '#fff'; g.fillText(it.n, 34, 33); }
@@ -270,12 +271,11 @@ const UI = (() => {
     const sx = ev.clientX, sy = ev.clientY;
     const move = e => {
       if (!drag && Math.hypot(e.clientX - sx, e.clientY - sy) < 6) return;
-      if (!drag) { drag = { slot, it, g: cell(it, 0, 0) }; drag.g.style.cssText += ';position:fixed;pointer-events:none;z-index:99;opacity:.85'; document.body.appendChild(drag.g); }
-      drag.g.style.left = (e.clientX - 17) + 'px'; drag.g.style.top = (e.clientY - 17) + 'px';
+      if (!drag) { drag = { slot, it }; window.cursorDrag && window.cursorDrag(it); }   // 끄는 동안 커서 종류 6 과 아이템 그림 (0x100987b6)
     };
     const up = e => {
       removeEventListener('pointermove', move); removeEventListener('pointerup', up);
-      if (!drag) return; const d = drag; drag = null; d.g.remove();
+      if (!drag) return; const d = drag; drag = null; window.cursorDrag && window.cursorDrag(null);
       const under = document.elementFromPoint(e.clientX, e.clientY);
       if (under && window.safeDrop && window.safeDrop(under, d)) return;
       if (under && window.xsDrop && window.xsDrop(under, d)) return;
