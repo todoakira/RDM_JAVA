@@ -848,14 +848,6 @@ function log(html, cls, force) {
 const esc = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 
 // ---------- 소지품 창 ----------
-const STAT_KR = ['근력', '정신력', '민첩성', '기골'];
-const CLASS_KR = ['필라르', '아즐라', '사다드', '데스티노', '박진희', '캐논', '한지화', '루나레나', '라비타'];
-function itemTip(it) {
-  const pct = v => v >= 1900000000 ? (v - 1900000000) + '%' : v;
-  return `${it.name}${it.n > 1 ? ' ×' + it.n : ''}\n${it.desc}` + (it.hp ? `\n체력 회복 ${pct(it.hp)}` : '') + (it.mp ? `\n마력 회복 ${pct(it.mp)}` : '') +
-    (it.atk ? `\n공격 ${it.atk}` : '') + (it.def ? `\n방어 ${it.def}` : '') + (it.v || []).map((v, q) => v ? `\n${STAT_KR[q]} +${v}` : '').join('') + (it.wear && it.req ? `\n요구 레벨 ${it.req}` : '') + (it.reqStat || []).map((v, q) => v ? `\n요구 ${STAT_KR[q]} ${v}` : '').join('') +
-    (it.wear && it.cls ? `\n착용 직업: ${CLASS_KR.filter((_, c) => it.cls & (1 << c)).join(', ')}` : '') + (it.weight ? `\n무게 ${it.weight}` : '');
-}
 function drawInv() { if (typeof UI !== 'undefined') UI.inv(); }
 
 // ---------- 서버 통신 ----------
@@ -1163,7 +1155,7 @@ function connect(id, pw, create) {
   };
 }
 // 직업 고르기: 얼굴은 원작 만들기 화면의 if-fa-* 단추 (두 칸: 보통·고름)
-$('classes').innerHTML = CLASS_KR.map((n, i) => `<div class="cf" title="${n}" style="left:${CF_POS[i][0]}px;top:${CF_POS[i][1]}px;background-image:url(assets/int/${FA[i]}.png)"></div>`).join('');
+$('classes').innerHTML = FA.map((_, i) => `<div class="cf" style="left:${CF_POS[i][0]}px;top:${CF_POS[i][1]}px;background-image:url(assets/int/${FA[i]}.png)"></div>`).join('');
 $('classes').querySelectorAll('.cf').forEach((e, i) => e.onclick = () => pickClass(i));
 $('restart').addEventListener('click', () => send({ t: 'restart' }));
 const showDlg = id => { for (const d of ['dlgLogin', 'dlgNew']) $(d).style.display = d === id ? 'block' : 'none'; if (id) $(id === 'dlgLogin' ? 'nm' : 'nid').focus(); };

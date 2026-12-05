@@ -75,8 +75,8 @@ const UI = (() => {
     el('trmytau').textContent = (trade.mine.tau || 0).toLocaleString(); el('trthtau').textContent = (trade.theirs.tau || 0).toLocaleString();
     el('trok').classList.toggle('done', !!trade.mine.ok);
     const box = el('trcells'); box.innerHTML = '';
-    trade.mine.items.forEach((it, k) => { const c = cell(it, TR_MINE[k][0] + 1, TR_MINE[k][1] + 1, false); if (it) c.title = itemTip(it); box.appendChild(c); });
-    trade.theirs.items.forEach((it, k) => { const c = cell(it, TR_THEIRS[k][0] + 1, TR_THEIRS[k][1] + 1, false); if (it) { c.title = itemTip(it); if (trade.theirs.ok) c.classList.add('okd'); } box.appendChild(c); });
+    trade.mine.items.forEach((it, k) => { const c = cell(it, TR_MINE[k][0] + 1, TR_MINE[k][1] + 1, false); box.appendChild(c); });
+    trade.theirs.items.forEach((it, k) => { const c = cell(it, TR_THEIRS[k][0] + 1, TR_THEIRS[k][1] + 1, false); if (it && trade.theirs.ok) c.classList.add('okd'); box.appendChild(c); });
   }
   setTimeout(() => {
     el('trok').onclick = () => send({ t: 'tradeok' });
@@ -89,21 +89,20 @@ const UI = (() => {
     const box = el('qkcells'); if (!box || !inv) return; box.innerHTML = '';
     for (let k = 0; k < 8; k++) {
       const it = (inv.quick || [])[k], e = cell(it, 19 + k * 41, 15, false);
-      if (it) { e.title = `CTRL+${k + 1}\n` + itemTip(it); e.ondblclick = () => send(trade ? { t: 'tradeadd', where: 'quick', slot: k, n: it.n } : { t: 'quse', q: k }); e.oncontextmenu = ev => { ev.preventDefault(); send({ t: 'qget', q: k }); }; }
+      if (it) { e.ondblclick = () => send(trade ? { t: 'tradeadd', where: 'quick', slot: k, n: it.n } : { t: 'quse', q: k }); e.oncontextmenu = ev => { ev.preventDefault(); send({ t: 'qget', q: k }); }; }
       box.appendChild(e);
     }
   }
   function drawEq() {
     if (el('winEq').style.display !== 'block' || !inv) return;
     const box = el('eqcells'); box.innerHTML = '';
-    (inv.equip || []).forEach((it, slot) => { if (!it || !EQ_POS[slot]) return; const e = cell(it, EQ_POS[slot][0], EQ_POS[slot][1]); e.title = itemTip(it); e.ondblclick = () => send({ t: 'unequip', slot }); box.appendChild(e); });
+    (inv.equip || []).forEach((it, slot) => { if (!it || !EQ_POS[slot]) return; const e = cell(it, EQ_POS[slot][0], EQ_POS[slot][1]); e.ondblclick = () => send({ t: 'unequip', slot }); box.appendChild(e); });
   }
   function drawChr() {
     if (!stat) return;
     // 상태 막대 (n-iw-hm-ba, Main.dll 0x10095960): 값은 % 로 (0x10095f80 등). 막대 너비 HP·MP 154, SP·DP 111, 경험치 276
     const bar = (id, v, max, w) => { el(id).style.width = Math.round(w * Math.min(100, max ? Math.floor(Math.max(0, v) * 100 / max) : 0) / 100) + 'px'; };
     bar('gh', stat.hp, stat.maxHp, 154); bar('gm', stat.mp, stat.maxMp, 154); bar('gs', stat.sp, 2000, 111); bar('gd', stat.dp || 0, stat.maxDp || 0, 111); bar('ge', stat.exp, stat.need, 276);
-    el('gauge').title = `체력 ${stat.hp} / ${stat.maxHp}\n마력 ${stat.mp} / ${stat.maxMp}\n기력 ${stat.sp} / 2000\n위험 점수(DP) ${stat.dp || 0} / ${stat.maxDp || 0}\n경험치 ${stat.exp} / ${stat.need}`;
     if (el('winChr').style.display !== 'block') return;
     el('cface').style.background = `url(assets/int/${FACE[stat.chr] || 114}.png)`;
     el('cname').textContent = stat.name; el('clevel').textContent = `Level : ${stat.level}`;   // +0xc8 이름, +0x1e4 "Level : %d" (0x10074e00)
@@ -113,7 +112,7 @@ const UI = (() => {
     el('cweightbar').style.width = Math.round(119 * (stat.weightMax ? Math.min(100, Math.floor(stat.weight * 100 / stat.weightMax)) : 0) / 100) + 'px';
     el('cmoney').textContent = inv ? String(inv.money) : '';
     el('ctau').textContent = inv ? String(inv.tau || 0) : '';   // 물방울 칸: Tau (시그너스 돈)
-    for (const b of document.querySelectorAll('.stb')) { b.classList.toggle('can', stat.bonus > 0); b.title = STAT_KR[['str', 'spi', 'dex', 'pow'].indexOf(b.dataset.s)] + ' ' + stat[b.dataset.s]; }
+    for (const b of document.querySelectorAll('.stb')) { b.classList.toggle('can', stat.bonus > 0); }
   }
   for (const b of document.querySelectorAll('.stb')) b.onclick = () => { if (stat && stat.bonus > 0) send({ t: 'bonus', stat: b.dataset.s }); };
   setInterval(drawChr, 250);
@@ -260,7 +259,7 @@ const UI = (() => {
   function drawBank() {
     if (!bank) return;
     const box = el('bankcells'); box.innerHTML = ''; el('bankmoney').textContent = bank.money.toLocaleString();
-    bank.items.forEach((it, slot) => { const e = cell(it, 34 + (slot % 5) * 40, 69 + Math.floor(slot / 5) * 40); e.title = it.name + (it.desc ? '\n' + it.desc : ''); e.ondblclick = ev => send({ t: 'bankget', slot, n: ev.shiftKey ? it.n : 1 }); box.appendChild(e); });
+    bank.items.forEach((it, slot) => { const e = cell(it, 34 + (slot % 5) * 40, 69 + Math.floor(slot / 5) * 40); e.ondblclick = ev => send({ t: 'bankget', slot, n: ev.shiftKey ? it.n : 1 }); box.appendChild(e); });
   }
   // 수·금액 묻기: 원작 메시지 창(입력칸) 으로. 처음 값은 최대값
   // 끌어 화면에 놓기 (원작 Main.dll): 아이템 창에서 누른 채 끌어 놓으면 창이 놓은 자리의 창에 메시지 0x1710 을 보낸다 (0x100988ce).
@@ -418,7 +417,6 @@ const UI = (() => {
     for (let k = 0; k < 2; k++) {
       const id = typeof qsk !== 'undefined' ? qsk[k] : 0, c = el('qksk' + k); if (!c) continue;
       c.style.cssText = `position:absolute;left:${351 + 58 * k}px;top:15px;width:50px;height:35px;` + (id ? skIcon(id, skBlock(id) ? 2 : 0) : '');
-      c.title = id ? skText(id).name + (k ? ' (SHIFT + 오른쪽 단추)' : ' (오른쪽 단추)') : '';
     }
   }
 
@@ -597,7 +595,7 @@ const UI = (() => {
     el('qtext').textContent = tx(quest.lines[1]);
     el('qtime').textContent = quest.time || '';                        // 남은 분 ("%13u %s", 0/7/0xf4)
     const cs = el('qcells'); cs.innerHTML = '';
-    (quest.items || []).forEach((it, k) => { const c = cell(it, 67 + k * 41, 159, false); if (it) c.title = it.name + (it.desc ? '\n' + it.desc : ''); cs.appendChild(c); });
+    (quest.items || []).forEach((it, k) => { const c = cell(it, 67 + k * 41, 159, false); cs.appendChild(c); });
   }
   // 우편함 창 (Post, iw-px-ba 500×282, 원작 위치 150,140, Main.dll 0x1008ca10): 목록 (18,36)~(463,236), 막대 (465,36),
   //   Write (298,244) 61×20, Read (360,245) 60×18, Delete (421,245) 60×18, 닫기 (477,0).
@@ -630,7 +628,6 @@ const UI = (() => {
       const items = mode === 'read' ? cur.items : att.map(a => a && a.view);
       for (let k = 0; k < 5; k++) {
         const it = items[k] || null, c = cell(it, 16 + 42 * k, 247, false);
-        if (it) c.title = it.money ? `${it.n.toLocaleString()}` : itemTip(it);
         c.onclick = () => {
           if (mode === 'read') { if (it) send({ t: 'mailget', i: cur.i, slot: k }); return; }
           if (att[k]) { att[k] = null; drawCells(); return; }           // 붙인 것을 다시 떼기
