@@ -66,8 +66,8 @@
   #chatbar { display: none; position: fixed; width: 479px; height: 64px; background: url(assets/int/53.png); z-index: 15; }   /* 대화 입력줄 iw-ct-ba, 원작 위치 160,531 */
   #chatbar .cb { position: absolute; top: 38px; height: 16px; cursor: pointer; background-position: 0 0; } #chatbar .cb:hover, #chatbar .cb.on { background-position: 0 -16px; }
   #winHist .htab { position: absolute; top: 220px; height: 18px; cursor: pointer; background-position: 0 0; } #winHist .htab.on { background-position: 0 -18px; }
-  #helptitle { position: absolute; left: 20px; top: 47px; width: 326px; height: 22px; font-size: 12px; color: #ffff00; text-align: center; line-height: 22px; }
-  #helptext { position: absolute; left: 20px; top: 70px; width: 326px; height: 185px; overflow: hidden; font-size: 12px; line-height: 15px; color: #ffd791; white-space: pre; }
+  #helptitle { position: absolute; left: 20px; top: 47px; width: 326px; height: 22px; font-size: 12px; font-weight: 100; color: #ffff00; line-height: 14px; white-space: pre; overflow: hidden; }
+  #helptext { position: absolute; left: 20px; top: 70px; width: 326px; height: 185px; overflow: hidden; font-size: 12px; font-weight: 100; line-height: 15px; color: #ffd791; white-space: pre; }
   #histtext { position: absolute; left: 23px; top: 12px; width: 335px; height: 203px; overflow-y: auto; font-size: 12px; color: #fff; text-shadow: 0 0 2px #000; }
   #histtext .sys { color: #9fd0ff; } #trok.done { box-shadow: inset 0 0 0 2px #ffd27a; } .cell.okd { outline: 1px solid #ffd27a; } #histtext .shout { color: #ff9a6a; } #histtext .whisper { color: #e3a0ff; } #histtext .grp { color: #8fd8ff; } #histtext .who { color: #ffd27a; }
   .win { display: none; position: fixed; font-size: 12px; color: #e8e2b8; user-select: none; }
@@ -117,10 +117,10 @@
   <div id="qcells"></div></div>
 <!-- 메시지 창: iw-me-ba 300×100, 입력칸 me-in-ba, 단추 me-ok/ye/ca/no-bu (Main.dll 0x10086e20) -->
 <div id="winMsg" style="display:none;position:fixed;left:calc(50% - 150px);top:calc(100% - 600px + 230px);width:300px;height:100px;background:url(assets/int/73.png);z-index:22;font-size:12px;color:#fff">
-  <div id="msgtext" class="txt" style="left:14px;top:14px;width:270px;height:54px;text-align:center"></div>
+  <div id="msgtext" class="sht" style="position:absolute;left:14px;top:14px;width:270px;height:54px;color:#ff0"></div>
   <input id="msgin" style="position:absolute;left:18px;top:75px;width:173px;height:13px;border:0;padding:0 2px;background:url(assets/int/86.png);color:#fff;font-size:11px;display:none">
   <div id="msgb1" class="mbtn" style="left:196px;top:74px"></div><div id="msgb2" class="mbtn" style="left:238px;top:74px"></div></div>
-<!-- 메시지 창 자리 (Main.dll 0x10086e20): 글 (14,14)~(284,68), 입력칸 (18,75)~(195,90), 단추 (196,74)~(237,90)·(238,74)~(283,90) -->
+<!-- 메시지 창 자리 (Main.dll 0x10086e20): 글 (14,14)~(284,68) 0xffff 왼쪽 맞춤 (CxDXCStatic, 0x10088560 이 그대로 넣는다), 입력칸 (18,75)~(195,90), 단추 (196,74)~(237,90)·(238,74)~(283,90) -->
 <!-- 우편함 창 (Post, iw-px-ba 500×282, 원작 위치 150,140, Main.dll 0x1008ca10) -->
 <div id="winPost" class="win o" style="--x:150px;--y:140px;width:500px;height:282px;background:url(assets/int/164.png);z-index:20">
   <div class="clb" data-close="winPost" style="left:477px;top:0"></div>
@@ -159,15 +159,15 @@
 <div id="winQuick" class="win o" style="--x:136px;--y:4px;width:479px;height:64px;background:url(assets/int/76.png)"><div id="qkcells"></div><div id="qksk0"></div><div id="qksk1"></div></div>
 <!-- 거래 창 (Trade, ia-z26-ba 263×246, 원작 위치 268,175, Main.dll 0x100963b0): 내 돈 (40,46), 상대 돈 (164,69), 칸 여섯씩, OK·CANCEL -->
 <div id="winTrade" class="win o" style="--x:268px;--y:175px;width:263px;height:246px;background:url(assets/int/456.png)">
-  <div id="trmymoney" class="txt" style="left:40px;top:46px;width:73px;height:12px;color:#ff0;text-align:right;cursor:pointer;pointer-events:auto"></div>
-  <div id="trmytau" class="txt" style="left:40px;top:63px;width:73px;height:12px;color:#ff0;text-align:right;cursor:pointer;pointer-events:auto">0</div>
-  <div id="trthmoney" class="txt" style="left:164px;top:69px;width:79px;height:12px;color:#ff0;text-align:right"></div>
-  <div id="trthtau" class="txt" style="left:164px;top:85px;width:79px;height:14px;color:#ff0;text-align:right">0</div>
+  <div id="trmymoney" class="sht" style="position:absolute;left:40px;top:46px;width:73px;height:12px;color:#ff0;cursor:pointer;pointer-events:auto"></div>
+  <div id="trmytau" class="sht" style="position:absolute;left:40px;top:63px;width:73px;height:12px;color:#ff0;cursor:pointer;pointer-events:auto">         0</div>
+  <div id="trthmoney" class="sht" style="position:absolute;left:164px;top:69px;width:79px;height:12px;color:#ff0"></div>
+  <div id="trthtau" class="sht" style="position:absolute;left:164px;top:85px;width:79px;height:14px;color:#ff0">         0</div>
   <div id="trcells"></div>
   <!-- OK ia-ok1-bu (23,213)~(82,234), CANCEL n-ia-aa-bu (83,213)~(144,234), 60×20 그림 두 칸: 보통·누름 (0x10096a20, 0x10096bd5) -->
   <div id="trok" class="pbtn" style="left:23px;top:213px;width:60px;height:20px;background-image:url(assets/int/455.png)"></div>
   <div id="trcancel" class="pbtn" style="left:83px;top:213px;width:60px;height:20px;background-image:url(assets/int/457.png)"></div></div>
-<!-- 도움말 창 (Main.dll 0x10081900): 바탕 ge-wr-ba 383×297, 닫기 ge-cl-bu (304,263), 제목 (20,47)~(346,69), 글 (20,70)~(346,255), 스크롤 (349,45) 17×209 -->
+<!-- 도움말 창 (Main.dll 0x10081900): 바탕 ge-wr-ba 383×297, 닫기 ge-cl-bu (304,263), 제목 CxDXCEdit (20,47)~(346,69) 0xffff 왼쪽 위 맞춤, 글 MultiEdit (20,70)~(346,255) 0x91d7ff, 글꼴 12 굵기 100, 스크롤 (349,45) 17×209 -->
 <div id="winHelp" class="win o" style="z-index:1000;--x:208px;--y:130px;width:383px;height:297px;background:url(assets/int/137.png)">
   <div id="helpcl" class="pbtn" style="left:304px;top:263px;width:62px;height:20px;background-image:url(assets/int/136.png)"></div>
   <div id="helptitle"></div><div id="helptext"></div>
@@ -197,12 +197,12 @@
   <div id="cweight" style="position:absolute;left:107px;top:265px;width:119px;height:13px;background:url(assets/int/190.png)"><div id="cweightbar" style="height:13px;width:0;background:url(assets/int/191.png)"></div></div>
   <div class="cv" id="cmoney" style="left:107px;top:294px;width:119px"></div><div class="cv" id="ctau" style="left:107px;top:323px;width:119px"></div>
 </div>
-<div id="winSk" class="win o" style="--x:565px;--y:4px;width:232px;height:200px;background:url(assets/int/80.png)"><div class="clb" data-close="winSk" style="left:208px;top:0"></div><div id="skcells"></div><div id="skT0" class="sht" style="position:absolute;left:11px;top:126px;width:207px;height:15px;color:#ff0"></div><div id="skT1" class="sht" style="position:absolute;left:11px;top:140px;width:207px;height:49px;color:#c8c8c8;white-space:pre-wrap"></div></div>
+<div id="winSk" class="win o" style="--x:565px;--y:4px;width:232px;height:200px;background:url(assets/int/80.png)"><div class="clb" data-close="winSk" style="left:208px;top:0"></div><div id="skcells"></div><div id="skT0" class="sht" style="font-weight:300;position:absolute;left:11px;top:126px;width:207px;height:15px;color:#ff0"></div><div id="skT1" class="sht" style="font-weight:300;position:absolute;left:11px;top:140px;width:207px;height:49px;color:#c8c8c8"></div></div>
 <!-- 성장 창 (Main.dll 0x10010020·0x10080e80): 자리 (282,239) 235×121, 바탕 bl-gr-ba(648). 아이템 칸 (100,19)-(134,54),
-     글 (18,67)-(220,80) 색 0x9cf0, OK n-ia-ok-bu (63,88)-(110,108), 취소 n-ia-cl-bu (110,88)-(170,108) -->
+     글 (18,67)-(220,80) 색 0x9cf0 (CxDXCStatic: 왼쪽 맞춤), OK n-ia-ok-bu (63,88)-(110,108), 취소 n-ia-cl-bu (110,88)-(170,108) -->
 <div id="winGrowth" class="win o" style="--x:282px;--y:239px;width:235px;height:121px;background:url(assets/int/648.png)">
   <div id="grslot" style="position:absolute;left:100px;top:19px;width:34px;height:35px;pointer-events:auto"></div>
-  <div id="grtext" style="position:absolute;left:18px;top:67px;width:202px;height:13px;color:#f09c00;font:bold 12px var(--uf);text-align:center;white-space:nowrap;overflow:hidden"></div>
+  <div id="grtext" class="sht" style="position:absolute;left:18px;top:67px;width:202px;height:13px;color:#f09c00"></div>
   <div id="grok" style="position:absolute;left:63px;top:88px;width:47px;height:20px;background:url(assets/int/560.png);cursor:pointer;pointer-events:auto"></div>
   <div id="grno" style="position:absolute;left:110px;top:88px;width:60px;height:20px;background:url(assets/int/553.png);cursor:pointer;pointer-events:auto"></div>
 </div>

@@ -98,8 +98,10 @@ const UI = (() => {
   }
   function drawTrade() {
     if (!trade) return;
-    el('trmymoney').textContent = trade.mine.money.toLocaleString(); el('trthmoney').textContent = trade.theirs.money.toLocaleString();
-    el('trmytau').textContent = (trade.mine.tau || 0).toLocaleString(); el('trthtau').textContent = (trade.theirs.tau || 0).toLocaleString();
+    // 돈·시그 글 칸 넷은 "%10u" (0x10096e7b·0x10096fdb), 왼쪽 맞춤
+    const u10 = v => String((v || 0) >>> 0).padStart(10);
+    el('trmymoney').textContent = u10(trade.mine.money); el('trthmoney').textContent = u10(trade.theirs.money);
+    el('trmytau').textContent = u10(trade.mine.tau); el('trthtau').textContent = u10(trade.theirs.tau);
     el('trok').classList.toggle('done', !!trade.mine.ok);
     const box = el('trcells'); box.innerHTML = '';
     trade.mine.items.forEach((it, k) => { const c = cell(it, TR_MINE[k][0] + 1, TR_MINE[k][1] + 1, false); box.appendChild(c); });
