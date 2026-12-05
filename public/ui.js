@@ -56,7 +56,9 @@ const UI = (() => {
       box.appendChild(e);
     }
     arrow(box, 175, 12, () => { invTop--; drawInvWin(); }); arrow(box, 175, 118, () => { invTop++; drawInvWin(); });
-    const it = inv.items[invSel]; el('invtxt').textContent = it ? itemTip(it) : '';
+    // 고른 물건 (0x10085430): +0x7bc 이름(글자 12, 0xffff), +0x9f4 요건(0x4d, 글자 9 돋움체, 0x9cf0), +0x8d8 능력치(0x4c, 0xffff00)
+    const it = inv.items[invSel];
+    el('invT0').textContent = it ? it.name : ''; el('invT1').textContent = it ? invReqText(it) : ''; el('invT2').textContent = it ? statText(it, true) : '';
   }
   // 거래 창 (Main.dll 0x100963b0): 칸 판 둘 — 내 것 (23,83)~(98,198), 상대 (162,107)~(237,222). 칸은 35×35, 40 간격 2×3 (0x100967a0~0x10096a00).
   //   cell() 이 +1 을 더하므로 1 을 뺀 값
@@ -480,9 +482,10 @@ const UI = (() => {
   // 상점(0x10092ca0)·교환소(0x1007c610) 창의 능력치 줄. 분류 6 의 100~194 는 성장 바이트 (0x1d7), 그 밖의 6 은 0xcc,
   //   분류 5 의 0x6f~0x78·0x94·0x95 는 지속 5분, 0x79~0x82·0x96·0x97 은 10분 (0x1cc), 나머지는 0x52 에 여덟 값.
   //   값마다 (v ≥ 0 ? '+' : ' '), |v| (1,900,000,000 을 넘으면 부호 × (|v| − 1,900,000,000)), (그 경우 '%', 아니면 v < 10000 ? ' ' : ''), (v < 0 ? '?' : v < 10000 ? ' ' : '')
-  function statText(it) {
+  //   소지품 창(0x10085430)은 같은 규칙에 0x1d6·0xcb·0x4c (네 줄)
+  function statText(it, inv) {
     const k = it.k, i = it.i;
-    if (k === 6) { const g = it.g || []; return i >= 100 && i <= 0xc2 ? fmtC(M0(0x1d7), g[0] | 0, g[1] | 0, g[2] | 0, g[3] | 0, g[4] | 0) : M0(0xcc); }
+    if (k === 6) { const g = it.g || []; return i >= 100 && i <= 0xc2 ? fmtC(M0(inv ? 0x1d6 : 0x1d7), g[0] | 0, g[1] | 0, g[2] | 0, g[3] | 0, g[4] | 0) : M0(inv ? 0xcb : 0xcc); }
     if (k === 5 && ((i >= 0x6f && i <= 0x78) || i === 0x94 || i === 0x95)) return fmtC(M0(0x1cc), M0(0x1cd));
     if (k === 5 && ((i >= 0x79 && i <= 0x82) || i === 0x96 || i === 0x97)) return fmtC(M0(0x1cc), M0(0x1ce));
     const a = [];
@@ -490,9 +493,22 @@ const UI = (() => {
       const ab = Math.abs(v), big = ab > 1900000000;
       a.push(v >= 0 ? '+' : ' ', big ? Math.sign(v) * (ab - 1900000000) : ab, big ? '%' : v < 10000 ? ' ' : '', v < 0 ? '?' : v < 10000 ? ' ' : '');
     }
-    return fmtC(M0(0x52), ...a);
+    return fmtC(M0(inv ? 0x4c : 0x52), ...a);
   }
   // 요건 줄 (0x10093740 → 0x53): 쓸 수 있는 캐릭터(0x10093830: 비트 9개 모두거나 0 이면 0x54, 아니면 Message 5/k 를 ',' 로), 레벨, 무게, 근력·정신·민첩·기골
+  // 소지품 창 요건 (0x10085dd0 → 0x4d): 캐릭터 글(0x10085ec0)은 비트 0,1,2,3,7,5,6,4,8 순서로 ',' 를 넣고 넷째 앞에 줄바꿈, 끝에 '용'(0x55),
+  //   셋 이하면 줄바꿈 하나 더. 비트가 없거나 모두면 0x54 + 줄바꿈
+  function invReqText(it) {
+    const c = it.cls | 0; let t = '';
+    if (!c || (c & 0x1ff) === 0x1ff) t = M0(0x54) + '\n';
+    else {
+      let n = 0;
+      for (const b of [0, 1, 2, 3, 7, 5, 6, 4, 8]) if (c & (1 << b)) { if (t) t += ','; if (n === 3) t += '\n'; t += msgs && msgs[0] && msgs[0][5] && msgs[0][5][b] || ''; n++; }
+      t += M0(0x55); if (n <= 3) t += '\n';
+    }
+    const r = it.reqStat || [];
+    return fmtC(M0(0x4d), t, it.req | 0, it.weight | 0, r[0] | 0, r[1] | 0, r[2] | 0, r[3] | 0);
+  }
   function reqText(it) {
     const c = it.cls | 0, names = [];
     for (let b = 0; b < 9; b++) if (c & (1 << b)) names.push(msgs && msgs[0] && msgs[0][5] && msgs[0][5][b] || '');
