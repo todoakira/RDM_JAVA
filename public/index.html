@@ -75,6 +75,7 @@
   .win .x { position: absolute; right: 2px; top: 2px; width: 20px; height: 20px; cursor: pointer; }
   .cell { position: absolute; width: 35px; height: 35px; cursor: pointer; image-rendering: pixelated; }
   .cell.sel { outline: 1px solid #ffd27a; }
+  .cv { position: absolute; height: 15px; line-height: 15px; font-size: 12px; color: #ff0; text-align: right; white-space: pre; overflow: hidden; }
   .val { position: absolute; left: 107px; width: 118px; height: 17px; line-height: 17px; text-align: right; color: #fff; white-space: nowrap; }
   .txt { position: absolute; overflow: hidden; line-height: 1.35; white-space: pre-wrap; text-shadow: 0 0 2px #000, 0 0 2px #000; }
   .sht { font-size: 12px; line-height: 14px; white-space: pre; overflow: hidden; }
@@ -179,11 +180,17 @@
 <div id="winInv" class="win o" style="--x:4px;--y:4px;width:350px;height:150px;background:url(assets/int/66.png)"><div class="x" data-close="winInv"></div><div id="invcells"></div><div id="invtxt" class="txt" style="left:200px;top:16px;width:136px;height:120px"></div></div>
 <div id="winEq" class="win o" style="--x:4px;--y:146px;width:234px;height:317px;background:url(assets/int/56.png)"><div class="x" data-close="winEq"></div><div id="eqcells"></div></div>
 <div id="winChr" class="win o" style="--x:547px;--y:125px;width:250px;height:353px;background:url(assets/int/50.png)"><div class="x" data-close="winChr"></div>
-  <div id="cface" style="position:absolute;left:19px;top:19px;width:70px;height:70px"></div><div id="cname" class="txt" style="left:96px;top:26px;width:140px;height:60px;color:#fff"></div>
-  <div class="val" id="cexp" style="top:96px"></div><div class="val" id="cnext" style="top:119px"></div>
+  <!-- 캐릭터 창 (Main.dll 0x10073500): 얼굴 ch-fa-* (20,19) 70×70 (0x100748c0). 글 칸 (글자 12, 색 COLORREF): 이름 (95,25)-(231,40) 0xff8000,
+       "Level : %d" (95,40)-(231,55) 0xffff, 나머지는 모두 0xffff. 경험치 %13u (108,97)·(108,119), 능력치 %5u 네 칸, 보너스 %10u, 명성 %10d,
+       돈·Tau "     %10u". 무게는 막대 iw-ch-b0/b1 (107,265) 119×13, 무게×100/최대 (0x10074db0) -->
+  <div id="cface" style="position:absolute;left:20px;top:19px;width:70px;height:70px"></div>
+  <div id="cname" class="cv" style="left:95px;top:25px;width:136px;color:#0080ff;text-align:left"></div><div id="clevel" class="cv" style="left:95px;top:40px;width:136px;text-align:left"></div>
+  <div class="cv" id="cexp" style="left:108px;top:97px;width:119px"></div><div class="cv" id="cnext" style="left:108px;top:119px;width:119px"></div>
   <div class="stb" data-s="str" style="left:20px;background-image:url(assets/int/75.png)"></div><div class="stb" data-s="spi" style="left:73px;background-image:url(assets/int/65.png)"></div><div class="stb" data-s="dex" style="left:126px;background-image:url(assets/int/54.png)"></div><div class="stb" data-s="pow" style="left:179px;background-image:url(assets/int/48.png)"></div>
-  <div id="cstats" style="position:absolute;left:21px;top:193px;width:208px;height:17px;line-height:17px;display:flex;color:#fff"></div>
-  <div class="val" id="cbonus" style="top:213px"></div><div class="val" id="cfame" style="top:238px"></div><div class="val" id="cweight" style="top:263px"></div><div class="val" id="cmoney" style="top:292px"></div><div class="val" id="ctau" style="top:322px"></div>
+  <div class="cv" id="cst0" style="left:20px;top:193px;width:51px"></div><div class="cv" id="cst1" style="left:72px;top:193px;width:52px"></div><div class="cv" id="cst2" style="left:125px;top:193px;width:52px"></div><div class="cv" id="cst3" style="left:178px;top:193px;width:53px"></div>
+  <div class="cv" id="cbonus" style="left:107px;top:214px;width:119px"></div><div class="cv" id="cfame" style="left:107px;top:239px;width:119px"></div>
+  <div id="cweight" style="position:absolute;left:107px;top:265px;width:119px;height:13px;background:url(assets/int/190.png)"><div id="cweightbar" style="height:13px;width:0;background:url(assets/int/191.png)"></div></div>
+  <div class="cv" id="cmoney" style="left:107px;top:294px;width:119px"></div><div class="cv" id="ctau" style="left:107px;top:323px;width:119px"></div>
 </div>
 <div id="winSk" class="win o" style="--x:565px;--y:4px;width:232px;height:200px;background:url(assets/int/80.png)"><div class="x" data-close="winSk"></div><div id="skcells"></div><div id="sktxt" class="txt" style="left:14px;top:128px;width:204px;height:64px"></div></div>
 <!-- 성장 창 (Main.dll 0x10010020·0x10080e80): 자리 (282,239) 235×121, 바탕 bl-gr-ba(648). 아이템 칸 (100,19)-(134,54),

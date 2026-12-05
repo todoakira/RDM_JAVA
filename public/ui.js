@@ -104,12 +104,13 @@ const UI = (() => {
     el('gauge').title = `체력 ${stat.hp} / ${stat.maxHp}\n마력 ${stat.mp} / ${stat.maxMp}\n기력 ${stat.sp} / 2000\n위험 점수(DP) ${stat.dp || 0} / ${stat.maxDp || 0}\n경험치 ${stat.exp} / ${stat.need}`;
     if (el('winChr').style.display !== 'block') return;
     el('cface').style.background = `url(assets/int/${FACE[stat.chr] || 114}.png)`;
-    el('cname').textContent = `${stat.name}\n${CLASS_KR[stat.chr] || ''}  Lv.${stat.level}\n공격 ${Math.floor(stat.atk * stat.minPct / 100)}~${stat.atk}  방어 ${stat.armor}`;
-    el('cexp').textContent = stat.exp.toLocaleString(); el('cnext').textContent = stat.need.toLocaleString();
-    el('cstats').innerHTML = ['str', 'spi', 'dex', 'pow'].map(k => `<span style="flex:1;text-align:center">${stat[k]}</span>`).join('');
-    el('cbonus').textContent = stat.bonus; el('cfame').textContent = stat.fame || 0; el('cweight').textContent = `${stat.weight} / ${stat.weightMax}`;
-    el('cmoney').textContent = inv ? inv.money.toLocaleString() : '';
-    el('ctau').textContent = inv ? (inv.tau || 0).toLocaleString() : '';   // 물방울 칸: Tau (시그너스 돈)
+    el('cname').textContent = stat.name; el('clevel').textContent = `Level : ${stat.level}`;   // +0xc8 이름, +0x1e4 "Level : %d" (0x10074e00)
+    el('cexp').textContent = String(stat.exp); el('cnext').textContent = String(stat.need);     // %13u (0x10074ce0)
+    ['str', 'spi', 'dex', 'pow'].forEach((k, q) => { el('cst' + q).textContent = String(stat[k]); });   // %5u
+    el('cbonus').textContent = String(stat.bonus); el('cfame').textContent = String(stat.fame || 0);
+    el('cweightbar').style.width = Math.round(119 * (stat.weightMax ? Math.min(100, Math.floor(stat.weight * 100 / stat.weightMax)) : 0) / 100) + 'px';
+    el('cmoney').textContent = inv ? String(inv.money) : '';
+    el('ctau').textContent = inv ? String(inv.tau || 0) : '';   // 물방울 칸: Tau (시그너스 돈)
     for (const b of document.querySelectorAll('.stb')) { b.classList.toggle('can', stat.bonus > 0); b.title = STAT_KR[['str', 'spi', 'dex', 'pow'].indexOf(b.dataset.s)] + ' ' + stat[b.dataset.s]; }
   }
   for (const b of document.querySelectorAll('.stb')) b.onclick = () => { if (stat && stat.bonus > 0) send({ t: 'bonus', stat: b.dataset.s }); };
