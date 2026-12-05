@@ -1198,7 +1198,7 @@ function connect(id, pw, create) {
       for (const q of m.npcs || []) addEnt(q);
       for (const q of m.objs || []) addEnt(q);
       for (const g of m.gates || []) handlers.gate({ ...g, on: 1 });
-      $('dead').style.display = 'none'; iAmDead = false;
+      iAmDead = false;
       myId = m.id; $('login').style.display = 'none'; UI.show(first);
       // 원작은 맵에 들어올 때 대화 줄에 글을 쓰지 않는다
       return;
@@ -1218,7 +1218,6 @@ function connect(id, pw, create) {
 // 직업 고르기: 얼굴은 원작 만들기 화면의 if-fa-* 단추 (두 칸: 보통·고름)
 $('classes').innerHTML = FA.map((_, i) => `<div class="cf" style="left:${CF_POS[i][0]}px;top:${CF_POS[i][1]}px;background-image:url(assets/int/${FA[i]}.png)"></div>`).join('');
 $('classes').querySelectorAll('.cf').forEach((e, i) => e.onclick = () => pickClass(i));
-$('restart').addEventListener('click', () => send({ t: 'restart' }));
 const showDlg = id => { for (const d of ['dlgLogin', 'dlgNew']) $(d).style.display = d === id ? 'block' : 'none'; if (id) $(id === 'dlgLogin' ? 'nm' : 'nid').focus(); };
 const doLogin = () => { const id = $('nm').value.trim(); if (!id) return; $('msg').textContent = '접속 중...'; connect(id, $('pw').value, false); };
 const doNew = () => {
