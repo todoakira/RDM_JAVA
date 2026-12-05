@@ -500,13 +500,15 @@ const UI = (() => {
     return fmtC(M0(0x53), who, it.req | 0, it.weight | 0, r[0] | 0, r[1] | 0, r[2] | 0, r[3] | 0);
   }
   const BTN = { ok: [88, 41], yes: [89, 41], cancel: [85, 45], no: [87, 45] };
-  function msgBox(text, kinds, cb, input) {
-    const box = el('winMsg'); el('msgtext').textContent = text;
+  let msgPick = false;
+  // pick: 사람을 눌러 이름을 넣을 수 있는 상자 (메시지 상자 종류 8·0x3e)
+  function msgBox(text, kinds, cb, input, pick) {
+    const box = el('winMsg'); el('msgtext').textContent = text; msgPick = !!pick;
     const inp = el('msgin'); inp.style.display = input ? 'block' : 'none'; inp.value = ''; inp.type = 'text';
     [el('msgb1'), el('msgb2')].forEach((b, k) => {
       const kd = kinds[k]; b.style.display = kd ? 'block' : 'none'; if (!kd) return;
       b.style.width = BTN[kd][1] + 'px'; b.style.backgroundImage = `url(assets/int/${BTN[kd][0]}.png)`;
-      b.onclick = () => { box.style.display = 'none'; cb && cb(k === 0, inp.value.trim()); };
+      b.onclick = () => { box.style.display = 'none'; msgPick = false; cb && cb(k === 0, inp.value.trim()); };
     });
     box.style.display = 'block'; if (input) setTimeout(() => inp.focus());
     inp.onkeydown = e => { if (e.key === 'Enter') { e.stopPropagation(); el('msgb1').onclick(); } };
@@ -556,7 +558,7 @@ const UI = (() => {
       });
       if (lead && m.name === me) btn(5, 132, () => {
         if (grp.members.length >= 5) { msgBox(M0(32), ['ok']); return; }
-        msgBox(M0(33), ['ok', 'cancel'], (y, v) => { if (y && v) send({ t: 'ginvite', name: v }); }, true);
+        msgBox(M0(33), ['ok', 'cancel'], (y, v) => { if (y && v) send({ t: 'ginvite', name: v }); }, true, true);   // 종류 8 (0x10080c8d)
       });
       box.appendChild(d);
     });
@@ -706,5 +708,7 @@ const UI = (() => {
       paint();
     }).catch(() => {});
   }
-  return { cell, dragStart, askNum: ask, growth: growthMsg, web: openWeb, help: openHelp, msg: (g, sec, c) => (msgs && msgs[g] && msgs[g][sec] && msgs[g][sec][c] || '').replace(/\\n/g, '\n'), trade: setTrade, M0, hist, group: setGroup, groupInvite, msgBox, sysText, quest: setQuest, post, boardText, sysLine: t => { if (t) log(esc(t), 'sys'); }, ask: askChoice, open: openWin, close: closeWin, skillBul: id => (skInfo && skInfo[id] && skInfo[id].e) || 0, skN: id => (skInfo && skInfo[id] ? skInfo[id].n : -1), skM: id => (skInfo && skInfo[id] ? skInfo[id].m : 0), skAct: id => (skInfo && skInfo[id] && skInfo[id].g) || 0, isAreaSkill, isSelfSkill, skBlockMsg, fx: drawFx, menu, exch: openExch, closeExch, exchList, exchItem, exchAsk, bank: openBank, closeBank, toggle, show, inv() { drawInvWin(); drawQuick(); drawEq(); drawChr(); if (shop) drawShop(); if (exch) drawExch(); }, stat() { drawChr(); drawSk(); drawQuickSkill(); }, skills() { drawSk(); drawQuickSkill(); }, skText, skName: id => skText(id).name.replace(skInfo && skInfo[id] && skInfo[id].m ? M0(0x58) : '\u0000', ''), shop: openShop, closeShop };
+  // 상자가 떠 있고 이름을 받는 종류면 이름을 넣는다 (0x1008af70)
+  const pickName = n => { if (!msgPick || el('winMsg').style.display !== 'block') { msgPick = false; return false; } el('msgin').value = n; return true; };
+  return { pickName, cell, dragStart, askNum: ask, growth: growthMsg, web: openWeb, help: openHelp, msg: (g, sec, c) => (msgs && msgs[g] && msgs[g][sec] && msgs[g][sec][c] || '').replace(/\\n/g, '\n'), trade: setTrade, M0, hist, group: setGroup, groupInvite, msgBox, sysText, quest: setQuest, post, boardText, sysLine: t => { if (t) log(esc(t), 'sys'); }, ask: askChoice, open: openWin, close: closeWin, skillBul: id => (skInfo && skInfo[id] && skInfo[id].e) || 0, skN: id => (skInfo && skInfo[id] ? skInfo[id].n : -1), skM: id => (skInfo && skInfo[id] ? skInfo[id].m : 0), skAct: id => (skInfo && skInfo[id] && skInfo[id].g) || 0, isAreaSkill, isSelfSkill, skBlockMsg, fx: drawFx, menu, exch: openExch, closeExch, exchList, exchItem, exchAsk, bank: openBank, closeBank, toggle, show, inv() { drawInvWin(); drawQuick(); drawEq(); drawChr(); if (shop) drawShop(); if (exch) drawExch(); }, stat() { drawChr(); drawSk(); drawQuickSkill(); }, skills() { drawSk(); drawQuickSkill(); }, skText, skName: id => skText(id).name.replace(skInfo && skInfo[id] && skInfo[id].m ? M0(0x58) : '\u0000', ''), shop: openShop, closeShop };
 })();

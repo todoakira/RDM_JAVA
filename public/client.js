@@ -674,6 +674,8 @@ cv.addEventListener('pointerdown', e => {
     const wx = e.clientX / zoom + camX, wy = e.clientY / zoom + camY;
     send({ t: 'turn', x: Math.floor(wx / map.tw), y: Math.floor(wy / map.th), z: 1 }); return;
   }
+  // 이름을 받는 메시지 상자(종류 8 그룹 초대·0x3e: +0xc28f8 = 1, 0x10087a60·0x100883a4)가 떠 있으면 사람을 눌러 이름을 넣는다 (0x1001139f~0x100113e7, 누른 일은 거기서 끝)
+  if (e.button === 0) { const pc = bodyAt(e.clientX / zoom + camX, e.clientY / zoom + camY); if (pc && !pc.mob && !pc.npc && !pc.obj && UI.pickName(pc.name)) return; }
   const m = mobAt(e.clientX / zoom + camX, e.clientY / zoom + camY);
   // 오른쪽 단추: 고른 기술을 그 몬스터에게 쓴다. 왼쪽 단추: 일반 공격
   if (e.button === 2) {
