@@ -143,6 +143,7 @@ CIS +0x26 명성 단계(서버 UpdateCIS 0x463c3d: 명성 > 0 → ⌊(명성−1
 - 군단 기지(맵 131)에서 죽으면 +0x455c = 1 (CMapServerClient_Dead 0x43ac60). 군단원이면 5초 뒤 저절로 다시 선다 (OnTimer 0x43de03). 다시 설 자리는 아지트 (5,15) 또는 기지 (50,15) (ResetUserData 0x43ba05~0x43bb40, world.js armyRespawn).
 - 전쟁 중인 군단원에게 맞아 죽어도 +0x455c = 1 (DoAttack 0x469dd0 의 IsWar(공격자 군단, 맞는 쪽 군단) → DoAttackUser 아홉째 → ApplyAttack 아홉째 → DecreaseHP 0x4394a0 다섯째 인자).
 - 전쟁 상대의 기절(효과 27)은 DoSkillEffect(0x1b, 초, 2) 로 +0x4244 = 2 (0x439660, 0x42c10b). 그 뒤 사람에게 죽으면 +0x455c = 1 (Dead 0x43ade3).
+- 전쟁이 아니면 DecreaseHP 넷째 인자(DoAttack 0x46ae3c: 전쟁 아님이고 맞는 쪽 칸이 싸움터가 아니면 1, 아니면 0)가 0 일 때 +0x4244 = 1, 1 이면 0. 곧 싸움터 칸에서 맞은 기절은 1 이다.
 
 ## 죽음 벌칙 (CMapServerClient_Dead 0x43adf6~0x43af46, world.js deathPenalty)
 - 셋째 인자: 0 몬스터 등, 1 사람 (사람 공격 ApplyAttack → DecreaseHP, +PoisonSkill+), 3 극약 6/67 (+Poison+, 0x430fa5).
@@ -153,4 +154,9 @@ CIS +0x26 명성 단계(서버 UpdateCIS 0x463c3d: 명성 > 0 → ⌊(명성−1
 - 끝으로 아이템가드가 없으면 낀 특수 아이템 내구도를 깎는다 (DecreaseEquipedSpecialItemDurability 0x4332f0 → rmDB → 저장 프로시저 RMS_DECREASESPECIALITEMDURABILITY, redmoon_Data.MDF 0x1824bf):
   - 대상: 분류 6, 성장(100~194) 아님, 개수 0 아님. 내구(IIS +8) 4 이상 50%, 3 40%, 2 30%, 1 20%, 0 10% 로 하나 줄고, −1 이면 50% 로 tblSpecialItem1 에서 지운다.
   - 맵에 생기는 특수 아이템은 내구 4 (GenerateAndAddSpecialItem 0x462600; 2002년 행사 기간·특정 맵 조건이면 −1).
+  - 내구를 정하는 곳 전부 (svMapServer 의 CSpecialItem::InsertItem 0x48f58c 는 0x46275a 한 곳, 나머지는 저장 프로시저):
+    맵 생성 4 (몬스터가 떨어뜨림 0x478bee·0x478f36), RMS_SENDPOISONMAIL 6/67 4, RMS_SENDBATTLEPRIZETMAIL 6/74 4 (배틀리그, 뺌),
+    RMS_ARMY_SENDARMYBASEGAIN·SENDARMYSHOPGAIN 6/1·10·15·26… 4 (군단), RMS_SHOP_BUYSPECIALITEM 은 특수 상점 표 값 (화폐 6/200 이 우리 자료에 없어 해당 없음),
+    RMS_TRYMAKEMYSTERYPILL·USEMYSTERYPILL 6/66 은 내구 칸을 넣지 않는다 (먹는 것이라 깎기 대상이 아님). 일반 상점(shops.json)에는 분류 6 이 없다.
+    그래서 우리는 내구가 없으면 4 로 둔다 (iis.js durOf).
   - 지워진 것은 서버 메모리에 남고 다음 접속에서 빠진다 (CSpecialItem::GetUserItem). 우리는 e.gone 으로 표시하고 읽을 때 뺀다.

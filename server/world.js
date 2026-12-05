@@ -2055,7 +2055,9 @@ class World {
       const sec = Math.floor((a.base.pow || 0) / 100);
       if (d.mob ? d.hp > (d.maxHp >>> 1) && rnd(2) === 1 : before >= Math.floor(a.maxHp / 10) && rnd(2) === 1) {
         if (d.mob) this.mobEffect(d, 27, sec, a, now);
-        else { const pk = this.game.pk; d.stunKind = pk.warPair(this, pk.armyOf(a), pk.armyOf(d)) ? 2 : 0; this.userEffect(d, 27, sec, now, a); }   // 전쟁 상대면 DoSkillEffect(0x1b, 초, 2) → +0x4244 = 2 (0x439660, 0x42c10b)
+        else { const pk = this.game.pk; d.stunKind = pk.warPair(this, pk.armyOf(a), pk.armyOf(d)) ? 2 : pk.fight(this, d.x, d.y) ? 1 : 0; this.userEffect(d, 27, sec, now, a); }
+        // DoSkillEffect(0x1b, 초, 값) → +0x4244 = 값 (0x439660, 0x42c10b): 전쟁 상대면 2, 아니면 DecreaseHP 넷째 인자가 0 일 때 1.
+        //   넷째 인자 = DoAttack 0x46ae3c 의 (전쟁 아님 && 맞는 쪽 칸이 싸움터 아님(IsFightTile 0x46ace0)) ? 1 : 0 → 싸움터면 1
       }
     }
     if (!d.mob && d.hp < before) {

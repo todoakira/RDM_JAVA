@@ -630,7 +630,8 @@ function mapCursor() {
   if (o) {
     if (o.event) return 2;                                          // +0xa8 = 캐릭터 정보 +0x22 (0x1003174a): NPC 의 이벤트 번호
     if (o.npc) return 0;
-    if (me && (o.mob || myPk === 2) && !o.dead && !o.deadAt) {
+    // 사람은 PK 켬이거나 깃발 0x10 (모습 번호 50~99, AddCharacter 0x100339cf) 일 때 공격 커서
+    if (me && (o.mob || myPk === 2 || (o.chr >= 50 && o.chr <= 99)) && !o.dead && !o.deadAt) {
       let R = (stat && stat.range) || 1; if (stat && stat.gun && fxOn(11)) R += 2; if (stat && stat.gun && fxOn(34)) R = 25;   // 사거리: 무기 +0x55, 총이면 효과 11 +2, 효과 34 면 25 (0x1001e5ff~0x1001e664)
       if (tileDist(me, o) <= R) return 1;
     }
