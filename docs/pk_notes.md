@@ -143,3 +143,14 @@ CIS +0x26 명성 단계(서버 UpdateCIS 0x463c3d: 명성 > 0 → ⌊(명성−1
 - 군단 기지(맵 131)에서 죽으면 +0x455c = 1 (CMapServerClient_Dead 0x43ac60). 군단원이면 5초 뒤 저절로 다시 선다 (OnTimer 0x43de03). 다시 설 자리는 아지트 (5,15) 또는 기지 (50,15) (ResetUserData 0x43ba05~0x43bb40, world.js armyRespawn).
 - 전쟁 중인 군단원에게 맞아 죽어도 +0x455c = 1 (DoAttack 0x469dd0 의 IsWar(공격자 군단, 맞는 쪽 군단) → DoAttackUser 아홉째 → ApplyAttack 아홉째 → DecreaseHP 0x4394a0 다섯째 인자).
 - 전쟁 상대의 기절(효과 27)은 DoSkillEffect(0x1b, 초, 2) 로 +0x4244 = 2 (0x439660, 0x42c10b). 그 뒤 사람에게 죽으면 +0x455c = 1 (Dead 0x43ade3).
+
+## 죽음 벌칙 (CMapServerClient_Dead 0x43adf6~0x43af46, world.js deathPenalty)
+- 셋째 인자: 0 몬스터 등, 1 사람 (사람 공격 ApplyAttack → DecreaseHP, +PoisonSkill+), 3 극약 6/67 (+Poison+, 0x430fa5).
+- 3 이면 아무것도 없다. [GameSetting] NoDeathPenalty (IsNoDeathPenaltyMap 0x4736e0) 는 원작 ini 에서 주석이라 늘 0.
+- 사람에게 죽었는데 +0x4244(기절 값)가 있거나, 군단 기지(131)면 경험치·떨어뜨림을 건너뛴다.
+- 경험치: g = 곁(관리 네모 안)의 살아 있는 그룹원 수 + 1 (GetGroupExperienceState 0x461b50). exp < 1억이면 (g+4)×exp/10, 아니면 exp/10×(g+4).
+- 떨어뜨림: 사람에게 죽은 게 아니고 레벨 16 이상, 아이템가드(이노큘레이터 12 = +0x402e & 0x300) 없음. 확률 GetItemDropPercentage 0x43b4e0 = 레벨/25 (500 이상 20) + PK 횟수(+0x415c, 최대 17)×6, 최대 100. g > 1 이면 × (6−g)/5.
+- 끝으로 아이템가드가 없으면 낀 특수 아이템 내구도를 깎는다 (DecreaseEquipedSpecialItemDurability 0x4332f0 → rmDB → 저장 프로시저 RMS_DECREASESPECIALITEMDURABILITY, redmoon_Data.MDF 0x1824bf):
+  - 대상: 분류 6, 성장(100~194) 아님, 개수 0 아님. 내구(IIS +8) 4 이상 50%, 3 40%, 2 30%, 1 20%, 0 10% 로 하나 줄고, −1 이면 50% 로 tblSpecialItem1 에서 지운다.
+  - 맵에 생기는 특수 아이템은 내구 4 (GenerateAndAddSpecialItem 0x462600; 2002년 행사 기간·특정 맵 조건이면 −1).
+  - 지워진 것은 서버 메모리에 남고 다음 접속에서 빠진다 (CSpecialItem::GetUserItem). 우리는 e.gone 으로 표시하고 읽을 때 뺀다.

@@ -49,7 +49,7 @@ const crypto = require('crypto');
 const G = require('./grid');
 const SK = require('./skills');
 const { Events, line: msgLine } = require('./events');
-const { sameIIS, iisOf, iisX, growthGrade, isGrowth } = require('./iis');
+const { sameIIS, iisOf, iisX, growthGrade, isGrowth, durOf } = require('./iis');
 const EQUIP = require('./equip');
 const SUBQ = require('./subquest');
 const SHIP = require('./spaceship');
@@ -2087,7 +2087,8 @@ class World {
     } else this.killPlayer(d, false, a);
   }
   // 사람이 죽음 (CMapServerClient::Dead)
-  killPlayer(d, announce = true, killer = null) {
+  // kind: 0 몬스터 등, 1 사람(+PoisonSkill+ 도), 3 극약 6/67 (+Poison+) — CMapServerClient_Dead 0x43ac60 의 셋째 인자
+  killPlayer(d, announce = true, killer = null, kind = killer && !killer.mob ? 1 : 0) {
     if (announce) this.broadcast({ t: 'die', id: d.id });
     this.game.pk.killed(d, killer);                                    // 벌칙 (Dead 0x43b2ab)
     // ProcessDead 0x43ab40: 나쁜·좋은 효과와 TLE 를 모두 끝내고(0x43ab66~0x43ab75) 효과 29 끔, +0x4354 = 0,
@@ -2104,7 +2105,7 @@ class World {
     if (killer && !killer.mob) this.game.army.killScore(killer, d);     // 전쟁 점수 (IncreaseWarScoreIfWar: DoSkillAttackUser 0x45f6b7, ApplyAttack 0x46f343)
     if (d.trade) this.game.trades.cancel(d);
     d.hp = 0; d.dead = true; d.target = 0; d.cast = null; d.goal = null; d.pick = 0; d.talk = 0;
-    this.game.deathPenalty(d);
+    this.game.deathPenalty(d, kind);
   }
 
   // 50ms마다 호출
@@ -2332,19 +2333,46 @@ class Game {
     return w.mapId === F.RESPAWN.map ? { world: w, x: F.RESPAWN.x, y: F.RESPAWN.y } : { world: w, x: w.spawn[0], y: w.spawn[1] };
   }
   // 죽었을 때: 경험치 절반, 레벨 16부터는 칸마다 확률로 아이템·장비·돈을 떨어뜨린다
-  deathPenalty(p) {
-    p.exp = F.expAfterDeath(p.exp);
-    // 아이템가드 (이노큘레이터 12) 가 켜져 있으면 아이템·돈을 떨어뜨리지 않는다 (Dead 0x43b01b·0x43b124·0x43b244)
-    const pct = INOC.on(p, 12) ? 0 : F.deathDropPct(p.level), w = p.world, roll = () => Math.floor(Math.random() * 100) < pct;
-    if (pct > 0) {
-      for (let s = p.inv.length - 1; s >= 0; s--) { const e = p.inv[s]; if (e.k !== 6 && roll()) { p.inv.splice(s, 1); w.dropItem(p, [e.k, e.i, e.n]); } }
-      p.equip.forEach((e, s) => { if (e && e.k !== 6 && roll()) { p.equip[s] = null; w.dropItem(p, [e.k, e.i, 1]); } });
-      (p.quick || []).forEach((e, s) => { if (e && e.k !== 6 && roll()) { p.quick[s] = null; w.dropItem(p, [e.k, e.i, e.n]); } });   // DropAllQuickItem 0x433490
-      if (p.money > 0 && roll()) { w.dropItem(p, [5, 0, p.money]); p.money = 0; }
-      if (p.tau > 0 && roll()) { w.dropItem(p, [5, 2, p.tau]); p.tau = 0; }   // DropSigMoney 0x433610
-      this.recalc(p, false);
+  // 죽음 벌칙 (CMapServerClient_Dead 0x43adf6~0x43af46). [GameSetting] NoDeathPenalty 는 원작 ini 에 없어 늘 0.
+  //  극약(3)은 아무것도 없다. 사람에게 죽었는데 기절 값(+0x4244)이 있거나, 군단 기지면 경험치·떨어뜨림을 건너뛴다.
+  //  경험치는 (곁의 살아 있는 그룹원 수 + 1 + 4)/10 만 남긴다 (GetGroupExperienceState 0x461b50, 1억 이상은 /10 먼저).
+  //  사람에게 죽은 게 아니고 레벨 16 이상이고 아이템가드(이노큘레이터 12, +0x402e & 0x300)가 없으면 떨어뜨린다:
+  //   확률 = GetItemDropPercentage 0x43b4e0 (레벨/25, 500 이상 20, + PK 횟수(최대 17)×6, 최대 100), 그룹이면 × (6 − g)/5.
+  //  끝으로 아이템가드가 없으면 낀 특수 아이템의 내구도를 깎는다 (DecreaseEquipedSpecialItemDurability 0x4332f0)
+  deathPenalty(p, kind = 0) {
+    if (kind === 3) { this.sendInv(p); this.sendStat(p); return; }
+    const guard = INOC.on(p, 12), w = p.world;
+    if (kind !== 4 && w.mapId !== 131 && !(kind === 1 && p.stunKind)) {
+      let g = 1;
+      if (p.group) { const G = this.groups.of(p); if (G) g = this.groups.players(G).filter(q => q !== p && q.world === w && !q.dead && w.inMgmt(p, q)).length + 1; }
+      p.exp = p.exp < 100000000 ? Math.floor((g + 4) * p.exp / 10) : Math.floor(p.exp / 10) * (g + 4);
+      if (kind !== 1 && p.level > 15 && !guard) {
+        let pct = Math.min(100, (p.level < 500 ? Math.floor(p.level / 25) : 20) + Math.min(17, p.pkCount || 0) * 6);
+        if (g > 1) pct = Math.floor((6 - g) * pct / 5);
+        const roll = () => Math.floor(Math.random() * 100) < pct;
+        if (pct > 0) {
+          for (let s = p.inv.length - 1; s >= 0; s--) { const e = p.inv[s]; if (e.k !== 6 && roll()) { p.inv.splice(s, 1); w.dropItem(p, [e.k, e.i, e.n]); } }
+          p.equip.forEach((e, s) => { if (e && e.k !== 6 && roll()) { p.equip[s] = null; w.dropItem(p, [e.k, e.i, 1]); } });
+          (p.quick || []).forEach((e, s) => { if (e && e.k !== 6 && roll()) { p.quick[s] = null; w.dropItem(p, [e.k, e.i, e.n]); } });   // DropAllQuickItem 0x433490
+          if (p.money > 0 && roll()) { w.dropItem(p, [5, 0, p.money]); p.money = 0; }
+          if (p.tau > 0 && roll()) { w.dropItem(p, [5, 2, p.tau]); p.tau = 0; }   // DropSigMoney 0x433610
+          this.recalc(p, false);
+        }
+      }
     }
+    if (!guard) this.wearDown(p);
     this.sendInv(p); this.sendStat(p);
+  }
+  // 낀 특수 아이템(분류 6, 성장 100~194 빼고, 개수 0 아님)의 내구도 (RMS_DECREASESPECIALITEMDURABILITY, 원작 DB 저장 프로시저):
+  //   내구 4 이상 50%, 3 40%, 2 30%, 1 20%, 0 10% 로 하나 줄고, −1 이면 50% 로 tblSpecialItem1 에서 지운다.
+  //   맵 서버는 DB 에서 다시 읽어 바뀐 값을 보낸다 (UpdateSpecialItemInfo 0x431fe0). 지워진 것은 메모리에 남고 다음 접속에서 빠진다
+  wearDown(p) {
+    for (const e of p.equip) {
+      if (!e || e.k !== 6 || (e.i >= 100 && e.i <= 0xc2) || e.n === 0 || e.gone) continue;
+      const d = e.d ?? 4, r = Math.floor(Math.random() * 100);
+      if (d >= 0) { if (r < (d >= 4 ? 50 : [10, 20, 30, 40][d])) e.d = d - 1; }
+      else if (r < 50) e.gone = 1;
+    }
   }
   // 다시 시작: 죽은 뒤 접속자가 요청하면 체력·마력·기력을 가득 채워 부활 지점으로 보낸다 (ProcessRestart 0x43b7c0, ResetUserData 0x43bf96)
   // ProcessRestart 0x43b7c0 → ResetUserData 0x43b950: 효과를 모두 끝내고, 그 맵의 병원(GetHospitalMapNumber) (8,14,1) 로,
@@ -2459,7 +2487,7 @@ class Game {
       if (!d.dyeV) { if (!p.hairColor) p.hairColor = 255; if (!p.clothColor) p.clothColor = 255; }   // 예전 저장은 0 이 '염색 안 함'이었다. 원작 기본값은 255 (tblGameID Color1·Color2 DEFAULT 255)
       if (d.sigBank) p.sigBank = d.sigBank;
       if (d.subq && d.subq.state) p.subq = d.subq;
-      if (Array.isArray(d.equip)) p.equip = d.equip.concat(new Array(EQUIP_SLOTS).fill(null)).slice(0, EQUIP_SLOTS);
+      if (Array.isArray(d.equip)) p.equip = d.equip.concat(new Array(EQUIP_SLOTS).fill(null)).slice(0, EQUIP_SLOTS).map(e => e && e.gone ? null : e);   // 내구가 다해 DB 에서 지워진 특수 아이템은 다음 접속에서 빠진다 (CSpecialItem::GetUserItem)
       if (d.bank) p.bank = d.bank;
       p.quick = Array.isArray(d.quick) ? d.quick : null;
       p.story = d.story >>> 0 || 0; p.qitems = Array.isArray(d.qitems) ? d.qitems : null; p.mails = Array.isArray(d.mails) ? d.mails : [];
@@ -2621,7 +2649,7 @@ class Game {
     if (--e.n <= 0) p.inv.splice(slot, 1);
     if (e.i === 66) { p.bonus2 = (p.bonus2 || 0) + 4; p.stotal = (p.stotal || 0) + 4; this.pills.used(); }
     else if (e.i === 74) { if ((p.stotal || 0) < 200) { p.bonus2 = (p.bonus2 || 0) + 2; p.stotal = (p.stotal || 0) + 2; } }
-    else if (e.i === 67) { this.initBonusPoint(p); this.sendInv(p); p.hp = 0; p.world.killPlayer(p); return; }
+    else if (e.i === 67) { this.initBonusPoint(p); this.sendInv(p); p.hp = 0; p.world.killPlayer(p, true, null, 3); return; }
     this.sendInv(p); this.sendStat(p);
   }
   // InitBonusPoint 0x428e10: 순수 능력치를 모두 10 으로, 보통 점수 = 레벨/100 + 레벨×2, Bonus2 = STotalBonus − SBonus (RMS_INITBONUS2)
@@ -2752,7 +2780,7 @@ class Game {
   // 분류 5의 0번은 돈이다. 원작에 화폐 단위 이름은 없고 그냥 '돈'이다 (DB 칸 Money). 시그너스에서 쓰는 돈은 Tau (5/2, DB 칸 SigMoney, docs/tau_notes.md)
   itemInfo(k, i) { return k === 5 && i === 0 ? { name: '돈', icon: 0, money: true } : k === 5 && i === 2 ? { name: 'Tau', icon: 0, tau: true } : (this.items[k] && this.items[k][i]) || null; }
   sendInv(p) {
-    const view = e => { const f = this.itemInfo(e.k, e.i); return { k: e.k, i: e.i, n: e.n || 1, g: e.g, name: f.name, desc: f.desc || '', icon: f.icon, hp: f.hp || 0, mp: f.mp || 0, atk: f.atk || 0, def: f.def || 0, v: f.v || [], req: f.req || 0, reqStat: f.reqStat || [], cls: f.cls || 0, weight: f.weight || 0, wear: f.type !== undefined && f.type !== 14 ? 1 : 0 }; };
+    const view = e => { const f = this.itemInfo(e.k, e.i); return { k: e.k, i: e.i, n: e.n || 1, g: e.g, b8: durOf(e), name: f.name, desc: f.desc || '', icon: f.icon, hp: f.hp || 0, mp: f.mp || 0, atk: f.atk || 0, def: f.def || 0, v: f.v || [], req: f.req || 0, reqStat: f.reqStat || [], cls: f.cls || 0, weight: f.weight || 0, wear: f.type !== undefined && f.type !== 14 ? 1 : 0 }; };
     p.send({ t: 'inv', money: p.money, tau: p.tau || 0, items: p.inv.map(view), quick: (p.quick || []).map(e => e ? view(e) : null), equip: p.equip.map((e, s) => e ? { ...view(e), slot: SLOT_NAMES[s] } : null) });
   }
   // 넣을 수 있는 만큼만 넣고 넣은 개수를 돌려준다. 같은 아이템은 종류에 상관없이 한 칸에 겹쳐 쌓인다 (GetAvailableItemIndex 0x431b4b)

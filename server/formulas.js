@@ -90,10 +90,6 @@ const runCost = dex => fl(2000 / (Math.sqrt(Math.max(1, dex)) * 8) + 0.5);
 const hpRegen = (maxHp, cls) => fl(maxHp / 10) * (cls === 0 ? 2 : 1);
 const mpRegen = (maxMp, onRestTile) => fl(maxMp / 10) * (onRestTile ? 2 : 1);
 const EV_MP_REST = 21;                                  // 이 이벤트 칸 위에서는 마력 회복 2배. OnTimer (0x43e5c2)
-// 몬스터에게 죽으면 경험치가 절반이 된다. CMapServerClient::Dead (0x43ae9a)
-const expAfterDeath = exp => fl(exp * 5 / 10);
-// 죽을 때 칸마다 아이템을 떨어뜨릴 확률(%): 레벨 15 이하는 0, 그 위는 레벨÷25 (500 이상은 20). GetItemDropPercentage (0x43b4e0), Dead (0x43aebc)
-const deathDropPct = lv => lv <= 15 ? 0 : Math.min(100, lv < 500 ? fl(lv / 25) : 20);
 const RESPAWN = { map: 21, x: 100, y: 100 };           // 부활 위치: 맵 21 (100,100). ResetUserData (0x43bf56)
 
-module.exports = { dpMax, INV_SLOTS, MONEY_MAX, weightMax, REGEN_MS, SP_MAX, spRegen, runCost, hpRegen, mpRegen, EV_MP_REST, expAfterDeath, deathDropPct, RESPAWN, hpMax, mpMax, attack, minPct, hitPct, critPct, rollDamage, rand100, expTable, classGain, BASE_STAT, bonusForLevelUp, bonusTotal, EXP_CAP_DIV, MAX_LEVEL, MOB_STEP_MS, mobStats };
+module.exports = { dpMax, INV_SLOTS, MONEY_MAX, weightMax, REGEN_MS, SP_MAX, spRegen, runCost, hpRegen, mpRegen, EV_MP_REST, RESPAWN, hpMax, mpMax, attack, minPct, hitPct, critPct, rollDamage, rand100, expTable, classGain, BASE_STAT, bonusForLevelUp, bonusTotal, EXP_CAP_DIV, MAX_LEVEL, MOB_STEP_MS, mobStats };
