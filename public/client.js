@@ -628,7 +628,8 @@ function mapCursor() {
   const sx = curPos.x / zoom, sy = curPos.y / zoom; if (sy > 0x237 && innerHeight <= 600) return 0;
   const wx = sx + camX, wy = sy + camY, me = ents.get(myId), o = bodyAt(wx, wy);
   if (o) {
-    if (o.npc) return 2;
+    if (o.event) return 2;                                          // +0xa8 = 캐릭터 정보 +0x22 (0x1003174a): NPC 의 이벤트 번호
+    if (o.npc) return 0;
     if (me && (o.mob || myPk === 2) && !o.dead && !o.deadAt) {
       let R = (stat && stat.range) || 1; if (stat && stat.gun && fxOn(11)) R += 2; if (stat && stat.gun && fxOn(34)) R = 25;   // 사거리: 무기 +0x55, 총이면 효과 11 +2, 효과 34 면 25 (0x1001e5ff~0x1001e664)
       if (tileDist(me, o) <= R) return 1;
