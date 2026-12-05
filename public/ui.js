@@ -38,11 +38,35 @@ const UI = (() => {
     const c = document.createElement('canvas'); c.width = 35; c.height = 35; c.className = 'cell' + (sel ? ' sel' : ''); c.style.left = x + 'px'; c.style.top = y + 'px';
     if (it) {
       c.dataset.it = '1';
+      c.addEventListener('mouseenter', () => itemTag(c, it)); c.addEventListener('mouseleave', () => itemTag(null));
       const g = c.getContext('2d'), s = icoSet(it.k), f = s && icoFrame(s, it.icon, false);
       if (f) g.drawImage(s.img, f[1], f[2], f[3], f[4], Math.round((35 - f[3]) / 2), Math.round((35 - f[4]) / 2), f[3], f[4]);
       if (!noCount && it.n !== undefined) { g.font = `12px ${FONT}`; g.textBaseline = 'top'; g.fillStyle = '#ff0'; g.fillText(String(it.n), 0, 1); }
     }
     return c;
+  }
+  // 칸 위에 마우스가 있으면 이름 글을 칸 위에 띄운다 (칸 그리기 0x10098c2b~0x10098ce9, 글 만들기 0x100985aa·0x1002eaf0).
+  //   색: IIS +8 이 -1 #c36969, 0 흰색, 1 #cdcdeb, 2 #9b9bd7, 3 #6969c3, 4 #3737af (COLORREF 0x6969c3 …), 분류 6 의 0x45~0x49·0xc3~0xc7 흰색, 100~194 #f09c00.
+  //   글 넓이 = 바이트 수 × 7 + 10 (최소 30), 자리는 (칸 + 15 − 바이트 수 × 7 / 2, 칸 − 26 − 5). 성장 아이템은 이름을 14 위로 올리고 그 아래에 성장 글 0x1db.
+  //   끄는 동안(커서 종류 6)은 띄우지 않는다
+  const GRADE_COL = { '-1': '#c36969', 0: '#fff', 1: '#cdcdeb', 2: '#9b9bd7', 3: '#6969c3', 4: '#3737af' };
+  const bytesOf = t => [...String(t)].reduce((n, ch) => n + (ch.charCodeAt(0) > 0x7f ? 2 : 1), 0);
+  function itemTag(c, it) {
+    const box = el('itag'); if (!box) return;
+    window.tagCell = c;
+    if (!c || !it || window.cursorDragging) { box.style.display = 'none'; return; }
+    const r = c.getBoundingClientRect(), gr = it.k === 6 && it.i >= 100 && it.i <= 0xc2;
+    let col = GRADE_COL[it.b8 | 0] || '#fff';
+    if (it.k === 6 && ((it.i >= 0x45 && it.i <= 0x49) || (it.i >= 0xc3 && it.i <= 0xc7))) col = '#fff'; else if (gr) col = '#f09c00';
+    const lines = [[it.name, col, gr ? -40 : -26]];
+    if (gr) { const g = it.g || []; lines.push([fmtC(M0(0x1db), g[0] | 0, g[1] | 0, g[2] | 0, g[3] | 0, g[4] | 0), '#f09c00', -26]); }
+    box.innerHTML = '';
+    for (const [t, cc, dy] of lines) {
+      const d = document.createElement('div'), n = bytesOf(t);
+      d.textContent = t; d.style.cssText = `position:fixed;left:${r.left + 15 - Math.floor(n * 7 / 2)}px;top:${r.top + dy - 5}px;color:${cc}`;
+      box.appendChild(d);
+    }
+    box.style.display = 'block';
   }
   const arrow = (box, x, y, fn) => { const a = document.createElement('div'); a.style.cssText = `position:absolute;left:${x}px;top:${y}px;width:20px;height:20px;cursor:pointer`; a.onclick = fn; box.appendChild(a); };
 
