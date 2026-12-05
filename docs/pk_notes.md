@@ -140,4 +140,5 @@ CIS +0x26 명성 단계(서버 UpdateCIS 0x463c3d: 명성 > 0 → ⌊(명성−1
 ## 죽음과 다시 시작
 - ProcessDead 0x43ab40: 나쁜·좋은 효과와 TLE 를 모두 끝내고 효과 29 끔, +0x4354 = 0, PK 모드 끔, 살아남기 끝, 거래 취소, 성장 창 닫기.
 - ProcessRestart 0x43b7c0 → ResetUserData 0x43b950: 효과를 모두 끝내고 그 맵의 병원(GetHospitalMapNumber) (8,14,1), 체력·마력 가득, 기력 2000, DP 0.
-- 군단 전쟁 중 죽은 군단원(+0x455c)은 5초 뒤 저절로 다시 시작해 아지트·기지 (5,15)/(50,15) 로 간다 (OnTimer 0x43de03, ResetUserData 0x43ba05~). 군단 쪽이라 아직 안 함.
+- 군단 기지(맵 131)에서 죽으면 +0x455c = 1 (CMapServerClient_Dead 0x43ac60). 군단원이면 5초 뒤 저절로 다시 선다 (OnTimer 0x43de03). 다시 설 자리는 아지트 (5,15) 또는 기지 (50,15) (ResetUserData 0x43ba05~0x43bb40, world.js armyRespawn).
+- Dead 0x43ade3: 사람에게 죽고 +0x4244 == 2 여도 +0x455c = 1. +0x4244 는 효과 27 을 걸 때 넘어온 값 (DoSkillEffect 0x42c10b) 인데, 그 값을 넘기는 쪽은 아직 안 함.

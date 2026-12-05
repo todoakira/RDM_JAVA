@@ -2091,7 +2091,8 @@ class World {
     // ProcessDead 0x43ab40: 나쁜·좋은 효과와 TLE 를 모두 끝내고(0x43ab66~0x43ab75) 효과 29 끔, +0x4354 = 0,
     //   PK 모드 끔 (SetPKModeOff·SendChangePKMode 0x43ab8f), 살아남기 끝, 거래 취소, 성장 창 닫기 (+0x4394 → ProcessCancelItemGrowth)
     d.fx = {}; d.fxSk = {}; this.sendFx(d);
-    d.unhideUntil = 0;
+    d.unhideUntil = 0; d.deadAt = Date.now();
+    if (this.mapId === 131) d.armyDeath = 1;                          // 군단 기지에서 죽으면 +0x455c = 1 (CMapServerClient_Dead 0x43ac60, IsArmyBase)
     if (d.pkState) { d.pkState = 0; d.pkArmAt = 0; this.game.pk.send(d); }
     this.game.gm.dead(d);
     if (d.growing) this.game.growthCancel(d);
@@ -2126,6 +2127,8 @@ class World {
       if (p.inoc) { const ch = INOC.tick(p, dt); if (ch.length) this.game.inocChanged(p, ch); }   // 이노큘레이터 남은 시간 (OnTimer 0x42e450)
       if (p.subq && p.subq.state) this.game.subq.tick(p, dt);
       this.game.pk.tick(p, now, dt);                                     // PK 모드 켜기, 정당방위, 벌칙 시간
+      // 군단 기지에서 죽은 군단원(+0x455c)은 5초 뒤 저절로 다시 선다 (OnTimer 0x43ddf5~0x43de44: 군단 id > 0, 죽은 상태, +0x453c ≥ 5000 → ProcessRestart)
+      if (p.dead && p.armyDeath && now - p.deadAt >= 5000 && this.game.army.idOf(p.name, true) > 0) { this.game.restart(p); continue; }
       if (p.dead) continue;
       this.script.tickPlayer(p, now); if (p.world !== this) continue;
       // 자연 회복: 10초마다. 기력이 덜 찼으면 기력만, 가득 찼으면 체력, 그다음 마력
@@ -2345,8 +2348,25 @@ class Game {
     if (!p.dead) return;
     p.dead = false; p.hp = p.maxHp; p.mp = p.maxMp; p.sp = F.SP_MAX; p.dp = 0; p.dir = 2; p.unhideUntil = 0;
     p.fx = {}; p.fxSk = {}; p.world.sendFx(p);
-    this.gotoMap(p, hospitalMap(p, p.world.mapId), 8, 14);
+    const a = p.armyDeath ? this.armyRespawn(p) : null; p.armyDeath = 0;
+    if (a) this.gotoMap(p, a[0], a[1], a[2]); else this.gotoMap(p, hospitalMap(p, p.world.mapId), 8, 14);
     this.sendStat(p);
+  }
+  // +0x455c 인 군단원이 다시 설 자리 (ResetUserData 0x43ba05~0x43bb40). 전쟁(상태 1·3) 중이면 상점·기지 전쟁(종류 2·6)은 전쟁 자리,
+  //   기지(100)는 기지 주인만. 그 밖의 전쟁은 군단의 첫 아지트(GetArmyMainAgitNumber, 기지 주인이면 100). 전쟁이 아니면 기지 주인은 기지, 아니면 첫 아지트.
+  //   기지는 (50,15), 아지트는 (5,15). 자리가 없으면 병원
+  armyRespawn(p) {
+    const A = this.army, id = A.idOf(p.name, true); if (!(id > 0)) return null;
+    const main = () => A.isBaseOwner(id) ? 100 : Math.min(...Object.keys(A.db.agits).filter(k => A.db.agits[k].army === id).map(Number));
+    const w = A.warOf(id); let n = 0, base = false;
+    if (w && (w.state === 1 || w.state === 3)) {
+      if (w.kind === 2 || w.kind === 6) { n = w.place; if (n === 100 && A.isBaseOwner(id)) base = true; }
+      else { n = main(); if (n === 100) base = true; }
+    } else if (A.isBaseOwner(id)) base = true;
+    else { n = main(); if (n === 100) base = true; }
+    if (base) return [131, 50, 15];
+    const m = n > 0 && n !== 100 ? A.agitMap(n) : -1;
+    return m >= 0 ? [m, 5, 15] : null;
   }
   weightOf(p) {
     let w = 0; const add = (e, n) => { const f = e && this.itemInfo(e.k, e.i); if (f && f.weight) w += f.weight * n; };
