@@ -92,7 +92,7 @@
   .clb { position: absolute; width: 21px; height: 21px; background: url(assets/int/52.png) 0 0; cursor: pointer; } .clb:hover { background-position: 0 -21px; }
   .pbtn { position: absolute; cursor: pointer; background-position: 0 0; } .pbtn:active { background-position: 0 100%; }
   .pxl { cursor: pointer; height: 14px; } .pxl.on { background: #fff; color: #142418; }
-  .xwin { position: absolute; box-sizing: border-box; border: 0; padding: 0 2px; background: transparent; color: #fff; font: 12px var(--uf); outline: none; }
+  .xwin { position: absolute; box-sizing: border-box; border: 0; padding: 0; background: transparent; color: #fff; font: 100 12px var(--uf); outline: none; }
   .mbtn { position: absolute; height: 15px; cursor: pointer; } .mbtn:hover { background-position: 0 -15px !important; }
   .gslot { position: absolute; left: 0; width: 60px; height: 60px; background: url(assets/int/59.png); }
   .gslot .face { position: absolute; left: 5px; top: 5px; width: 50px; height: 50px; }
@@ -128,13 +128,15 @@
   <div id="pxwrite" class="pbtn" style="left:298px;top:244px;width:61px;height:20px;background-image:url(assets/int/170.png)"></div>
   <div id="pxread" class="pbtn" style="left:360px;top:245px;width:60px;height:18px;background-image:url(assets/int/169.png)"></div>
   <div id="pxdel" class="pbtn" style="left:421px;top:245px;width:60px;height:18px;background-image:url(assets/int/168.png)"></div></div>
-<!-- 우편 창 (PostItem, iw-xw-ba 400×300, 원작 위치 200,130, Main.dll 0x1008e6b0): 읽기와 쓰기 -->
+<!-- 우편 창 (PostItem, iw-xw-ba 400×300, 원작 위치 200,130, Main.dll 0x1008e6b0): 읽기와 쓰기. 글꼴 12 굵기 100.
+     본문 MultiEdit (18,75)-(363,239) 흰색, 제목 Edit (82,46)-(290,64) 흰색, 이름 Edit (82,20)-(178,38) 0xffff, 글 칸 From/To (27,20)-(75,39)·Title (27,46)-(75,65) 0xffff,
+     아이템 목록 종류 6(쓸 때)·7(읽을 때) (16,247)-(219,282), 칸 x 0·42·84·126·168 (0x1008f17b~0x1008f4f9) -->
 <div id="winPost2" class="win o" style="--x:200px;--y:130px;width:400px;height:300px;background:url(assets/int/166.png);z-index:21">
-  <div id="xwlabel" class="txt" style="left:27px;top:20px;width:48px;height:19px;color:#fff;line-height:19px"></div>
-  <div class="txt" style="left:27px;top:46px;width:48px;height:19px;color:#fff;line-height:19px">Title</div>
-  <input id="xwname" readonly class="xwin" style="left:82px;top:20px;width:96px;height:18px">
+  <div id="xwlabel" class="sht" style="position:absolute;left:27px;top:20px;width:48px;height:19px;color:#ff0;font-weight:100"></div>
+  <div class="sht" style="position:absolute;left:27px;top:46px;width:48px;height:19px;color:#ff0;font-weight:100">Title</div>
+  <input id="xwname" readonly class="xwin" style="left:82px;top:20px;width:96px;height:18px;color:#ff0">
   <input id="xwtitle" maxlength="80" class="xwin" style="left:82px;top:46px;width:208px;height:18px">
-  <textarea id="xwbody" maxlength="1000" class="xwin" style="left:18px;top:75px;width:346px;height:164px;resize:none;line-height:16px"></textarea>
+  <textarea id="xwbody" maxlength="1000" class="xwin" style="left:18px;top:75px;width:345px;height:164px;resize:none;line-height:14px;white-space:pre;overflow-x:hidden"></textarea>
   <div id="xwcells"></div>
   <div id="xwsend" class="pbtn" style="left:260px;top:263px;width:60px;height:18px;background-image:url(assets/int/173.png)"></div>
   <div id="xwcancel" class="pbtn" style="left:321px;top:263px;width:60px;height:18px;background-image:url(assets/int/172.png)"></div>
