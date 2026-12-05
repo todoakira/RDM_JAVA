@@ -529,17 +529,32 @@ const UI = (() => {
   function openWin(id) { id = WINID(id); if (id && el(id) && el(id).style.display !== 'block') toggle(id); }
   // 선택지 창 ("Choose" 164,315 · 471×170, Main.dll 0x10007d52): 바탕 im-qs-ba, 줄 다섯은 단추 im-qs-bu (보통 0~25, 눌림 25~50).
   //   줄 사각형 (17,18)-(453,43), (17,45)-(453,69), (17,71)-(453,97), (17,99)-(453,123), (17,125)-(453,151) (0x10079876~0x10079b4f)
-  // 대화 기록 창 (History, iw-hi-ba 400×250, 원작 위치 397,317, Main.dll 0x10082870): 글 칸 (23,12)~(358,215),
-  // 아래 단추 System (36) Shout (96) Whisper (147) Group (216) Army (272), 위 220 높이 17. 단추를 누르면 그 종류의 글을 보이거나 감춘다
-  const HIST = [], HSHOW = { sys: 1, shout: 1, whisper: 1, grp: 1, army: 1 };
-  function hist(html, cls) { HIST.push([html, cls || '']); if (HIST.length > 300) HIST.shift(); if (el('winHist').style.display === 'block') drawHist(); }
+  // 대화 기록 창 (History, iw-hi-ba 400×250, 원작 위치 397,317, Main.dll 0x10082870): 글 칸 (23,12)~(358,215) 은 MultiEdit 여섯 개가 겹쳐 있고
+  //   한 번에 하나만 보인다 (0x10084260). 종류마다 한 칸, 한 색: 1·7 일반 흰색, 2 외침 0xffff, 3 귓속말 0xff8000, 4 그룹 0xff00, 5 군단 0x99ff, 6 시스템 0xff.
+  //   아래 단추 System iw-sy-bu (36,220) → 6, Shout iw-so-bu (96) → 2, Whisper iw-ws-bu (147) → 3, Group iw-go-bu (216) → 4, Army iw-am-bu (272) → 5.
+  //   눌린 단추를 다시 누르면 일반(1) 로 돌아간다 (0x10083d80~). 막대 (360,13)-(376,214) iw-hi-s3.
+  //   한 줄에 335 / 'A' 폭 바이트까지, 남는 글은 다음 줄에 앞에 빈칸 8 개 (시스템은 빈칸 없음) (0x10083fa0)
+  const HKIND = { shout: 2, whisper: 3, grp: 4, army: 5, sys: 6 }, HCOLOR = { 1: '#fff', 2: '#ff0', 3: '#0080ff', 4: '#0f0', 5: '#f90', 6: '#f00' };
+  const HIST = { 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] }; let histMode = 1;
+  const HIST_W = Math.floor(335 / 6);
+  function cutBytes(t, n) { let b = 0, i = 0; for (const ch of t) { const w = ch.charCodeAt(0) > 0x7f ? 2 : 1; if (b + w > n) break; b += w; i += ch.length; } return i; }
+  function hist(html, cls) {
+    const k = HKIND[String(cls || '').split(' ')[0]] || 1, tmp = document.createElement('div'); tmp.innerHTML = html;
+    for (const line of tmp.textContent.split('\n')) {
+      const i = cutBytes(line, HIST_W), L = HIST[k]; L.push(line.slice(0, i)); if (i < line.length) L.push((k === 6 ? '' : '        ') + line.slice(i));
+      while (L.length > 300) L.shift();
+    }
+    if (el('winHist').style.display === 'block' && k === histMode) drawHist();
+  }
   function drawHist() {
     const box = el('histtext'); if (!box) return;
-    box.innerHTML = HIST.filter(([, c]) => !c || HSHOW[c] !== 0).map(([h, c]) => `<div class="${c}">${h}</div>`).join('');
-    box.scrollTop = box.scrollHeight;
-    for (const b of document.querySelectorAll('#winHist .htab')) b.classList.toggle('on', !!HSHOW[b.dataset.k]);
+    const end = box.scrollTop >= box.scrollHeight - box.clientHeight - 2;
+    box.style.color = HCOLOR[histMode]; box.textContent = HIST[histMode].join('\n');
+    if (end) box.scrollTop = box.scrollHeight;
+    for (const b of document.querySelectorAll('#winHist .htab')) b.classList.toggle('on', Number(b.dataset.k) === histMode);
   }
-  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#winHist .htab'); if (b) { HSHOW[b.dataset.k] = HSHOW[b.dataset.k] ? 0 : 1; drawHist(); } });
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#winHist .htab'); if (b) { const k = Number(b.dataset.k); histMode = histMode === k ? 1 : k; el('histtext').scrollTop = 1e9; drawHist(); } });
+  setTimeout(() => imgScroll(el('winHist'), el('histtext'), 360, 13, 201, 61));
   // 원작 메시지 창 (iw-me-ba, Main.dll 0x10086e20): 글, 입력칸(선택), 단추 둘 (예/아니오, 확인/취소)
   const M0 = c => (msgs && msgs[0] && msgs[0][0] && msgs[0][0][c] || '').replace(/\\n/g, '\n');
   const fmtC = (t, ...a) => { let k = 0; return t.replace(/%[uds]/g, () => String(a[k] !== undefined ? a[k++] : '')); };
