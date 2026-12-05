@@ -6,7 +6,7 @@
 <title>레드문 JS</title>
 <link rel="icon" href="data:,">
 <style>
-  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; --uf: Gulim, GulimChe, 굴림, Dotum, "Malgun Gothic", sans-serif; font-family: var(--uf); font-size: 12px; color: #eee; }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; --uf: GulimChe, 굴림체, Gulim, 굴림, Dotum, "Malgun Gothic", monospace; font-family: var(--uf); font-size: 12px; color: #eee; }
   canvas { display: block; width: 100vw; height: 100vh; image-rendering: pixelated; cursor: crosshair; touch-action: none; }
   #hud { position: fixed; top: 8px; left: 10px; font-size: 13px; text-shadow: 0 0 3px #000, 0 0 3px #000; pointer-events: none; line-height: 1.5; }
   #hud b { color: #ffd27a; }
@@ -25,7 +25,7 @@
   #log > div { height: 17px; white-space: nowrap; overflow: hidden; text-shadow: 1px 0 #0a0a0a, -1px 0 #0a0a0a, 0 1px #0a0a0a, 0 -1px #0a0a0a; }
   /* 종류별 색 (0x1001c097 표, COLORREF 를 RGB 로): 일반 흰색, 외침 노랑, 귓속말 #0080ff, 그룹 초록, 군단 #f09c00, 시스템 빨강, 7번 #ffc800 */
   #log .sys { color: #ff0000; } #log .shout { color: #ffff00 !important; } #log .whisper { color: #0080ff !important; } #log .grp { color: #00ff00 !important; } #log .army { color: #f09c00; } #log .k7 { color: #ffc800; } #log .world { color: #5cd3e9 !important; } #log .ally { color: #f906ff !important; } #log .who { color: inherit !important; }
-  #say { position: absolute; left: 15px; top: 12px; width: 452px; height: 20px; box-sizing: border-box; padding: 0 4px; background: transparent; border: 0; color: #fff; font: inherit; font-size: 13px; outline: none; }   /* 입력칸 (15,12)~(467,32), Main.dll 0x10076203 */
+  #say { position: absolute; left: 12px; top: 15px; width: 455px; height: 17px; box-sizing: border-box; padding: 0; background: transparent; border: 0; color: #808080; font: 300 13px var(--uf); outline: none; }   /* 입력칸 CxDXCEdit (12,15)~(467,32), 글자 0x808080, 글꼴 13 굵기 300 (Main.dll 0x10075960 → 0x10076203) */
   #login { position: fixed; inset: 0; background: #000; display: flex; align-items: center; justify-content: center; }
   #ls { position: relative; width: 800px; height: 600px; transform-origin: center; }
   #ls .scr { position: absolute; inset: 0; background-repeat: no-repeat; }
@@ -64,11 +64,11 @@
   #gauge { display: none; position: fixed; width: 291px; height: 29px; background: url(assets/int/463.png); }   /* 상태 막대 n-iw-hm-ba, 원작 위치 505,540 */
   #gauge b { position: absolute; height: 8px; } #gauge i { position: absolute; left: 0; top: 0; height: 8px; }
   #chatbar { display: none; position: fixed; width: 479px; height: 64px; background: url(assets/int/53.png); z-index: 15; }   /* 대화 입력줄 iw-ct-ba, 원작 위치 160,531 */
-  #chatbar .cb { position: absolute; top: 38px; height: 16px; cursor: pointer; background-position: 0 0; } #chatbar .cb:hover, #chatbar .cb.on { background-position: 0 -16px; }
+  #chatbar .cb { position: absolute; top: 38px; height: 16px; cursor: pointer; background-position: 0 0; } #chatbar .cb:hover { background-position: 0 -16px; } #chatbar .cb:active, #chatbar .cb.on { background-position: 0 -32px; }   /* 그림 세 칸: 보통 0, 마우스 위 16, 누름·켜짐 32 (0x10075960 단추 그림 다섯) */
   #winHist .htab { position: absolute; top: 220px; height: 18px; cursor: pointer; background-position: 0 0; } #winHist .htab.on { background-position: 0 -18px; }
   #helptitle { position: absolute; left: 20px; top: 47px; width: 326px; height: 22px; font-size: 12px; font-weight: 100; color: #ffff00; line-height: 14px; white-space: pre; overflow: hidden; }
-  #helptext { position: absolute; left: 20px; top: 70px; width: 326px; height: 185px; overflow: hidden; font-size: 12px; font-weight: 100; line-height: 15px; color: #ffd791; white-space: pre; }
-  #histtext { position: absolute; left: 23px; top: 12px; width: 335px; height: 203px; overflow-y: auto; scrollbar-width: none; font-size: 12px; line-height: 15px; white-space: pre; color: #fff; pointer-events: auto; }
+  #helptext { position: absolute; left: 20px; top: 70px; width: 326px; height: 185px; overflow: hidden; font-size: 12px; font-weight: 100; line-height: 14px; color: #ffd791; white-space: pre; }
+  #histtext { position: absolute; left: 23px; top: 12px; width: 335px; height: 203px; overflow-y: auto; scrollbar-width: none; font-size: 12px; font-weight: 100; line-height: 14px; white-space: pre; color: #fff; pointer-events: auto; }
   #trok.done { box-shadow: inset 0 0 0 2px #ffd27a; } .cell.okd { outline: 1px solid #ffd27a; }
   .win { display: none; position: fixed; font-size: 12px; color: #e8e2b8; user-select: none; }
   *, *::before, *::after { cursor: none !important; }   /* 원작은 커서를 손수 그린다 (0x10039880) */
@@ -91,7 +91,7 @@
   .askopt:hover { background-position: 0 -25px; }
   .clb { position: absolute; width: 21px; height: 21px; background: url(assets/int/52.png) 0 0; cursor: pointer; } .clb:hover { background-position: 0 -21px; }
   .pbtn { position: absolute; cursor: pointer; background-position: 0 0; } .pbtn:active { background-position: 0 100%; }
-  .pxl { cursor: pointer; padding-left: 2px; } .pxl.on { background: rgba(255, 210, 122, .3); }
+  .pxl { cursor: pointer; height: 14px; } .pxl.on { background: #fff; color: #142418; }
   .xwin { position: absolute; box-sizing: border-box; border: 0; padding: 0 2px; background: transparent; color: #fff; font: 12px var(--uf); outline: none; }
   .mbtn { position: absolute; height: 15px; cursor: pointer; } .mbtn:hover { background-position: 0 -15px !important; }
   .gslot { position: absolute; left: 0; width: 60px; height: 60px; background: url(assets/int/59.png); }
@@ -124,7 +124,7 @@
 <!-- 우편함 창 (Post, iw-px-ba 500×282, 원작 위치 150,140, Main.dll 0x1008ca10) -->
 <div id="winPost" class="win o" style="--x:150px;--y:140px;width:500px;height:282px;background:url(assets/int/164.png);z-index:20">
   <div class="clb" data-close="winPost" style="left:477px;top:0"></div>
-  <div id="pxlist" style="position:absolute;left:18px;top:36px;width:447px;height:200px;overflow-y:auto;overflow-x:hidden;font:12px/16px monospace;color:#fff;white-space:pre"></div>
+  <div id="pxlist" style="position:absolute;left:18px;top:36px;width:445px;height:200px;overflow-y:auto;overflow-x:hidden;font:100 12px/14px var(--uf);color:#fff;white-space:pre"></div>
   <div id="pxwrite" class="pbtn" style="left:298px;top:244px;width:61px;height:20px;background-image:url(assets/int/170.png)"></div>
   <div id="pxread" class="pbtn" style="left:360px;top:245px;width:60px;height:18px;background-image:url(assets/int/169.png)"></div>
   <div id="pxdel" class="pbtn" style="left:421px;top:245px;width:60px;height:18px;background-image:url(assets/int/168.png)"></div></div>

@@ -511,7 +511,7 @@ const UI = (() => {
     for (let i = 1; g[i] !== undefined && g[i] !== ':EOF'; i++) helpLines.push(g[i]);
     helpTop = 0; drawHelp(); const w = el('winHelp'); w.style.display = 'block'; marks();
   }
-  const HELP_ROWS = 12;
+  const HELP_ROWS = 13;   // MultiEdit 줄 수: 글꼴 높이 12, 줄 사이 2 → 12 + 14k ≤ 185 (ExStage CxDXCMultiEdit::Create 0x10013810)
   function drawHelp() {
     helpTop = Math.max(0, Math.min(helpTop, helpLines.length - HELP_ROWS));
     el('helptext').textContent = helpLines.slice(helpTop, helpTop + HELP_ROWS).join('\n');
