@@ -84,7 +84,7 @@
   .stb { position: absolute; top: 141px; width: 52px; height: 51px; background-position: 0 0; } .stb.can { cursor: pointer; background-position: 0 -51px; }
   #msg { margin-top: 14px; color: #f88; font-size: 13px; min-height: 18px; }
   .skc { position: absolute; width: 50px; height: 35px; cursor: pointer; }
-  .ska { position: absolute; width: 18px; height: 35px; cursor: pointer; background-position: 0 0; } .ska:active { background-position: 0 -35px; }
+  .ska { position: absolute; width: 18px; height: 35px; cursor: pointer; background-position: 0 0; } .ska:hover { background-position: 0 -35px; } .ska:active { background-position: 0 0; }
   .grp .who { color: #8fd8ff; }
   #winAsk { display: none; position: fixed; width: 471px; height: 170px; background: url(assets/int/356.png); z-index: 20; font-size: 12px; }
   .askopt { position: absolute; left: 17px; width: 436px; height: 25px; box-sizing: border-box; padding: 5px 8px; color: #fff; cursor: pointer; background: url(assets/int/357.png) 0 0; white-space: nowrap; overflow: hidden; }
@@ -98,7 +98,7 @@
   .gslot .face { position: absolute; left: 5px; top: 5px; width: 50px; height: 50px; }
   .gslot .blank { position: absolute; left: 5px; width: 50px; background: url(assets/int/131.png) 0 0; opacity: .5; }
   .gslot .gbtn { position: absolute; width: 7px; height: 7px; cursor: pointer; }
-  .gslot .gtip { display: none; position: absolute; right: 64px; top: 0; white-space: nowrap; text-align: right; text-shadow: 0 0 2px #000, 0 0 2px #000; }
+  .gslot .gtip { display: none; position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 12px; line-height: 14px; z-index: 1; pointer-events: none; }
   .gslot:hover .gtip { display: block; }
 </style>
 </head>
@@ -107,12 +107,13 @@
 <div id="winAsk" class="o" style="--x:164px;--y:315px"></div>
 <!-- 그룹 창 (Group, 원작 위치 737,147): 멤버마다 60×60 칸 iw-gr-ba, 얼굴 gr-fa-* (Main.dll 0x1007f100, 그리기 0x10080220) -->
 <div id="winGroup" class="win o" style="--x:737px;--y:147px;width:60px"></div>
-<!-- 퀘스트 창 (Quest, 원작 위치 4,154): im-qe-ba 343×211 (Main.dll 0x100900f0) -->
+<!-- 퀘스트 창 (Quest, 원작 위치 4,154): im-qe-ba 343×211 (Main.dll 0x100900f0). 글 칸은 CxDXCStatic: 왼쪽 맞춤, 줄바꿈은 \n 에서만, 줄 간격 글꼴 높이 + 2 (ExStage 0x10015460).
+     제목 (16,33)-(326,53) 0x9cf0, 할 일 (16,74)-(326,109) 흰색, 남은 시간 (153,123)-(285,142) 빨강 "%13u %s" (0x10027c0a) -->
 <div id="winQuest" class="win o" style="--x:4px;--y:154px;width:343px;height:211px;background:url(assets/int/354.png)">
   <div class="clb" data-close="winQuest" style="left:319px;top:0"></div>
-  <div id="qtitle" class="txt" style="left:16px;top:33px;width:310px;height:20px;color:#f09c00;text-align:center"></div>
-  <div id="qtext" class="txt" style="left:16px;top:74px;width:310px;height:35px;color:#fff;text-align:center"></div>
-  <div id="qtime" class="txt" style="left:153px;top:123px;width:132px;height:19px;color:#f00;text-align:center"></div>
+  <div id="qtitle" class="sht" style="position:absolute;left:16px;top:33px;width:310px;height:20px;color:#f09c00"></div>
+  <div id="qtext" class="sht" style="position:absolute;left:16px;top:74px;width:310px;height:35px;color:#fff"></div>
+  <div id="qtime" class="sht" style="position:absolute;left:153px;top:123px;width:132px;height:19px;color:#f00"></div>
   <div id="qcells"></div></div>
 <!-- 메시지 창: iw-me-ba 300×100, 입력칸 me-in-ba, 단추 me-ok/ye/ca/no-bu (Main.dll 0x10086e20) -->
 <div id="winMsg" style="display:none;position:fixed;left:calc(50% - 150px);top:calc(100% - 600px + 230px);width:300px;height:100px;background:url(assets/int/73.png);z-index:22;font-size:12px;color:#fff">
@@ -205,9 +206,11 @@
   <div id="grok" style="position:absolute;left:63px;top:88px;width:47px;height:20px;background:url(assets/int/560.png);cursor:pointer;pointer-events:auto"></div>
   <div id="grno" style="position:absolute;left:110px;top:88px;width:60px;height:20px;background:url(assets/int/553.png);cursor:pointer;pointer-events:auto"></div>
 </div>
-<div id="winBank" class="win o" style="--x:268px;--y:169px;width:264px;height:261px;background:url(assets/int/193.png)"><div class="x" data-close="winBank"></div>
-  <div id="bankput" style="position:absolute;left:30px;top:32px;width:46px;height:24px;cursor:pointer"></div>
-  <div id="bankmoney" style="position:absolute;left:80px;top:37px;width:170px;height:17px;line-height:17px;text-align:right;color:#fff;cursor:pointer"></div><div id="bankcells"></div></div>
+<!-- 창고 창 (Main.dll 0x1006bf40): iw-ba-ba 264×261, 닫기 iw-cl-bu (240,0)-(262,22). 돈 칸 = 아이템 목록 종류 8 (53,38)-(225,65) 한 칸 172×26,
+     그 위 글 칸 (100,41)-(228,57) 0xffff "     %10u" (0x1006c70b). 아이템 = 목록 종류 9 (34,69)-(229,264), 5×5 칸 (40c,40r) 35×35 -->
+<div id="winBank" class="win o" style="--x:268px;--y:169px;width:264px;height:261px;background:url(assets/int/193.png)"><div class="clb" data-close="winBank" style="left:240px;top:0"></div>
+  <div id="bankmcell" style="position:absolute;left:53px;top:38px;width:172px;height:26px;pointer-events:auto"></div>
+  <div id="bankmoney" class="sht" style="position:absolute;left:100px;top:41px;width:128px;height:16px;color:#ff0;pointer-events:none"></div><div id="bankcells" style="position:absolute;left:34px;top:69px;width:195px;height:195px;pointer-events:auto"></div></div>
 <!-- 상점·교환소 첫 메뉴 (원작 기본 위치 ShopTop·ExchangeTop 367,260): iw-bs-ba 66×58 BUY·SELL·Cancel, iw-bt-ba 66×76 BUY·SELL·REPAY·Cancel.
      교환소 팔기 창 (ExchangeSell 269,230): iw-bu-ba 262×132 -->
 <div id="winTop" class="win o" style="--x:367px;--y:260px;width:66px;height:58px;z-index:21"></div>

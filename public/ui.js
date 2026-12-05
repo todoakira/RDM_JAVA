@@ -77,9 +77,9 @@ const UI = (() => {
     const rows = Math.max(3, Math.ceil(inv.items.length / 4)); invTop = Math.max(0, Math.min(invTop, rows - 3));
     for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) {
       const slot = (invTop + r) * 4 + c, it = inv.items[slot], e = cell(it, 18 + c * 40, 18 + r * 40, slot === invSel);
-      if (it) { e.onclick = () => { invSel = slot; drawInvWin(); if (shop && shopMode === 'sell') { shopSel = slot; drawShop(); } }; e.ondblclick = ev => { if (trade) send({ t: 'tradeadd', where: 'inv', slot, n: it.n }); else if (bank) send({ t: 'bankput', slot, n: ev.shiftKey ? it.n : 1 }); else if (shop) send({ t: 'sell', slot, n: 1 }); else send({ t: 'use', slot }); };
+      if (it) { e.onclick = () => { invSel = slot; drawInvWin(); if (shop && shopMode === 'sell') { shopSel = slot; drawShop(); } }; e.ondblclick = ev => { if (trade) send({ t: 'tradeadd', where: 'inv', slot, n: it.n }); else if (shop) send({ t: 'sell', slot, n: 1 }); else send({ t: 'use', slot }); };
         e.oncontextmenu = ev => { ev.preventDefault(); if (!bank && !shop) send({ t: 'qput', slot }); };
-        e.onpointerdown = ev => { if (ev.button === 0 && !trade && !bank && !shop) dragStart(ev, slot, it); }; }   // 오른쪽 클릭: 빠른 창으로 (1/1/119~122)
+        e.onpointerdown = ev => { if (ev.button === 0 && !trade && !shop) dragStart(ev, slot, it); }; }   // 오른쪽 클릭: 빠른 창으로 (1/1/119~122)
       box.appendChild(e);
     }
     arrow(box, 175, 12, () => { invTop--; drawInvWin(); }); arrow(box, 175, 118, () => { invTop++; drawInvWin(); });
@@ -285,8 +285,10 @@ const UI = (() => {
   // 은행 창: 다섯 칸 × 네 줄(스무 칸)과 맡긴 돈
   function drawBank() {
     if (!bank) return;
-    const box = el('bankcells'); box.innerHTML = ''; el('bankmoney').textContent = bank.money.toLocaleString();
-    bank.items.forEach((it, slot) => { const e = cell(it, 34 + (slot % 5) * 40, 69 + Math.floor(slot / 5) * 40); e.ondblclick = ev => send({ t: 'bankget', slot, n: ev.shiftKey ? it.n : 1 }); box.appendChild(e); });
+    const box = el('bankcells'); box.innerHTML = ''; el('bankmoney').textContent = '     ' + String(bank.money >>> 0).padStart(10);
+    // 칸 두 번 누르기(0x1402 종류 9) 또는 아이템 창으로 끌기(0x1406 9 → 1·3): 0/0/0x46 "몇 개를 찾으시겠습니까 ?" (메시지 창 종류 0x16)
+    bank.items.forEach((it, slot) => { if (!it) return; const e = cell(it, (slot % 5) * 40, Math.floor(slot / 5) * 40); e.ondblclick = () => bankGetAsk(slot);
+      e.onpointerdown = ev => { if (ev.button === 0) dragStart(ev, 'b' + slot, it); }; box.appendChild(e); });
   }
   // 수·금액 묻기: 원작 메시지 창(입력칸) 으로. 처음 값은 최대값
   // 끌어 화면에 놓기 (원작 Main.dll): 아이템 창에서 누른 채 끌어 놓으면 창이 놓은 자리의 창에 메시지 0x1710 을 보낸다 (0x100988ce).
@@ -303,6 +305,8 @@ const UI = (() => {
       removeEventListener('pointermove', move); removeEventListener('pointerup', up);
       if (!drag) return; const d = drag; drag = null; window.cursorDrag && window.cursorDrag(null);
       const under = document.elementFromPoint(e.clientX, e.clientY);
+      if (under && bankOut(under, d)) return;
+      if (under && bankDrop(under, d)) return;
       if (under && window.safeDrop && window.safeDrop(under, d)) return;
       if (under && window.xsDrop && window.xsDrop(under, d)) return;
       if (under && el('winPost2').contains(under) && post.drop(d)) return;
@@ -321,10 +325,28 @@ const UI = (() => {
     addEventListener('pointermove', move); addEventListener('pointerup', up);
   }
   // 돈·Tau 도 끌어 놓을 수 있다 (원작 창 종류 4 돈, 0x13 시그)
-  for (const [id, what] of [['cmoney', 'money'], ['ctau', 'tau']]) { const e = el(id); if (e) { e.style.pointerEvents = 'auto'; e.style.cursor = 'grab'; e.onpointerdown = ev => { if (ev.button === 0 && inv && !trade && !bank && !shop && !exch && (what === 'money' ? inv.money : inv.tau) > 0) dragStart(ev, what, { k: 5, i: what === 'money' ? 0 : 2, n: 1, icon: 0, name: '' }); }; } }
+  for (const [id, what] of [['cmoney', 'money'], ['ctau', 'tau']]) { const e = el(id); if (e) { e.style.pointerEvents = 'auto'; e.style.cursor = 'grab'; e.onpointerdown = ev => { if (ev.button === 0 && inv && !trade && !shop && !exch && (what === 'money' ? inv.money : inv.tau) > 0) dragStart(ev, what, { k: 5, i: what === 'money' ? 0 : 2, n: 1, icon: 0, name: '' }); }; } }
   function ask(msg, max, cb) { msgBox(msg, ['ok', 'cancel'], (y, v) => { const n = Math.floor(Number(v)); if (y && n >= 1) cb(Math.min(n, max)); }, true); el('msgin').value = String(max); el('msgin').select(); }
-  el('bankput').onclick = () => { if (bank && inv && inv.money) ask(M0(45), inv.money, n => send({ t: 'bankmoney', n, put: 1 })); };
-  el('bankmoney').onclick = () => { if (bank && bank.money) ask(M0(69), bank.money, n => send({ t: 'bankmoney', n, put: 0 })); };
+  // 창고 수 묻기: 입력칸은 비어서 열리고 (0x100879ba~), OK 에서 0 이거나 최대보다 크면 0/0/0x2a (0x100885a0 종류 0x14~0x17)
+  function askAmt(code, max, cb) { msgBox(M0(code), ['ok', 'cancel'], (y, v) => { if (!y) return; const n = parseInt(v, 10) >>> 0; if (!n || n > max) { msgBox(M0(0x2a), ['ok']); return; } cb(n); }, true); }
+  function bankGetAsk(slot) { const it = bank && bank.items[slot]; if (it) askAmt(0x46, it.n || 1, n => send({ t: 'bankget', slot, n })); }
+  function bankMoneyGetAsk() { if (bank) askAmt(0x45, bank.money >>> 0, n => send({ t: 'bankmoney', n, put: 0 })); }
+  // 돈 칸 두 번 누르기(0x1402 종류 8) 또는 캐릭터 창 돈 칸으로 끌기(0x1406 8 → 4): 0/0/0x45 (종류 0x14)
+  el('bankmcell').ondblclick = bankMoneyGetAsk;
+  el('bankmcell').onpointerdown = ev => { if (ev.button === 0 && bank) dragStart(ev, 'bmoney', { k: 5, i: 0, n: 1, icon: 0, name: '' }); };
+  // 창고로 놓기 (0x1406): 캐릭터 창 돈(4) → 돈 칸(8) 0/0/0x43 (종류 0x15), 아이템 창(1·3) → 아이템 칸(9) 0/0/0x44 (종류 0x17)
+  function bankDrop(under, d) {
+    if (!bank || !el('winBank').contains(under)) return false;
+    if (d.slot === 'money' && el('bankmcell').contains(under)) { askAmt(0x43, inv.money >>> 0, n => send({ t: 'bankmoney', n, put: 1 })); return true; }
+    if (typeof d.slot === 'number' && el('bankcells').contains(under)) { const slot = d.slot; askAmt(0x44, d.it.n || 1, n => send({ t: 'bankput', slot, n })); return true; }
+    return true;
+  }
+  function bankOut(under, d) {
+    if (!bank) return false;
+    if (d.slot === 'bmoney') { if (el('cmoney') && el('cmoney').contains(under)) bankMoneyGetAsk(); return true; }
+    if (typeof d.slot === 'string' && d.slot[0] === 'b') { if (el('winInv').contains(under)) bankGetAsk(Number(d.slot.slice(1))); return true; }
+    return false;
+  }
   function openBank(m) { bank = { ...m, name: m.name || (bank && bank.name) }; el('winBank').style.display = 'block'; if (el('winInv').style.display !== 'block') toggle('winInv'); drawBank(); }
   function closeBank(tell) { if (bank && tell) send({ t: 'bankclose' }); bank = null; el('winBank').style.display = 'none'; }
 
@@ -356,7 +378,7 @@ const UI = (() => {
   // 그림 iw-sk-ba(80). 위 줄 일반 기술, 아래 줄 특수 기술, 한 줄에 3칸, 양 끝 화살표로 넘긴다. 아래쪽은 설명 칸.
   // 원작 Create 0x10094710: 닫기 iw-cl-bu (208,0)-(232,22). 칸 묶음 0x100992a0 두 개 (37,28)-(192,62)·(37,81)-(192,115),
   //   칸은 묶음 안 (0,0)·(53,0)·(106,0), 50×35. 화살표 단추 18×35: 왼쪽 iw-sk-b1 (16,28)·(16,81), 오른쪽 iw-sk-b2 (196,28)·(196,81).
-  //   화살표 그림은 18×70 두 칸 (위 보통, 아래 눌림 0x23).
+  //   화살표 그림은 18×70 두 칸. 단추 그림 0(마우스 위) = 아래 칸 (y 0x23), 1(누름)·3(보통) = 위 칸 (ExStage 단추 상태, docs/login_ui_notes.md)
   // 기술 그림은 기술 정보의 d 번 인터페이스 그림(sk-xx-nn, 50×105)으로, 35줄씩 위에서부터 보통·강조·사용 불가 세 모양이다.
   // 이름·설명은 Message.ctf 의 묶음 2, 분류 = 기술 정보 c, 번호 = b ("이름@설명").
   const SK_CELL_X = [37, 90, 143], SK_ROW_Y = [28, 81];
@@ -445,7 +467,7 @@ const UI = (() => {
     if (!c || window.cursorDragging) { if (box.dataset.sk) { box.style.display = 'none'; delete box.dataset.sk; } return; }
     const t = skText(Number(c.dataset.sk)).name, n = bytesOf(t);
     box.innerHTML = ''; const d = document.createElement('div'); d.textContent = t;
-    d.style.cssText = `position:fixed;left:${e.clientX - Math.floor(n * 7 / 2)}px;top:${e.clientY - 25}px;color:#ffff80`; box.appendChild(d);
+    d.style.cssText = `position:fixed;left:${e.clientX - Math.floor(n * 7 / 2)}px;top:${e.clientY - 25}px;color:#ffff80;background:#000032;text-shadow:none`;   // 바탕 0x320000 (글 바탕 채우기) box.appendChild(d);
     box.dataset.sk = '1'; box.style.display = 'block';
   });
   el('winSk').addEventListener('mouseleave', () => { const box = el('itag'); if (box.dataset.sk) { box.style.display = 'none'; delete box.dataset.sk; } });
@@ -607,7 +629,10 @@ const UI = (() => {
       const away = m.hp < 0 || m.hp > 100, hp = away ? 100 : m.hp;
       d.innerHTML = `<div class="face" style="background:url(${away ? awayURL(GFACE[m.chr] || 131) : `assets/int/${GFACE[m.chr] || 131}.png`})"></div>`
         + (away ? '' : `<div class="blank" style="top:${5 + Math.floor(hp / 2)}px;height:${50 - Math.floor(hp / 2)}px"></div>`)
-        + `<div class="gtip"><span style="color:#ffff80">${esc(m.name)}</span><br><span style="color:#0080ff">${esc(m.mapName || '')}</span></div>`;
+        // 마우스가 칸 위에 있으면 (0x100801a0) 이름을 0x80ffff 로 (30, 60i) 에, 맵 이름을 0xff8000 으로 (30 − s, 60i + 12) 에 가운데 맞춰 쓴다.
+        //   s = 맵 이름 길이가 15 바이트 이상이면 길이×5 − 70, 아니면 0. 글 그리기 0x1002eaf0/0x1002eab0: 왼쪽 = x − 바이트×7/2, 위 = y − 5
+        + (() => { const mn = m.mapName || '', nb = bytesOf(m.name), mb = bytesOf(mn), sh = mb < 15 ? 0 : mb * 5 - 70;
+          return `<div class="gtip"><span style="position:absolute;left:${30 - Math.floor(nb * 7 / 2)}px;top:-5px;color:#ffff80;background:#000032">${esc(m.name)}</span><span style="position:absolute;left:${30 - sh - Math.floor(mb * 7 / 2)}px;top:7px;color:#0080ff;background:#000032">${esc(mn)}</span></div>`; })();
       const btn = (x, img, fn) => { const b = document.createElement('div'); b.className = 'gbtn'; b.style.cssText += `left:${x}px;top:5px;background:url(assets/int/${img}.png)`; b.onclick = fn; d.appendChild(b); };
       if (lead || m.name === me) btn(48, 133, () => {
         if (m.name !== me) msgBox(M0(37).replace('%s', m.name), ['yes', 'no'], y => { if (y) send({ t: 'gleave', name: m.name }); });
@@ -635,9 +660,10 @@ const UI = (() => {
     const tx = v => typeof v === 'string' ? v : m7(v);                 // 보조 퀘스트 줄은 서버가 채워 글로 보낸다
     el('qtitle').textContent = tx(quest.lines[0]);
     el('qtext').textContent = tx(quest.lines[1]);
-    el('qtime').textContent = quest.time || '';                        // 남은 분 ("%13u %s", 0/7/0xf4)
+    el('qtime').textContent = quest.time === '' || quest.time == null ? '' : String(quest.time >>> 0).padStart(13) + ' ' + m7(0xf4);   // 남은 분 ("%13u %s", 0/7/0xf4)
     const cs = el('qcells'); cs.innerHTML = '';
-    (quest.items || []).forEach((it, k) => { const c = cell(it, 67 + k * 41, 159, false); cs.appendChild(c); });
+    // 아이템 목록 종류 0xe, 묶음 (68,159)-(263,193), 칸 (40k,0) 35×35 (0x10090432~0x10090541)
+    (quest.items || []).forEach((it, k) => { const c = cell(it, 68 + k * 40, 159, false); cs.appendChild(c); });
   }
   // 우편함 창 (Post, iw-px-ba 500×282, 원작 위치 150,140, Main.dll 0x1008ca10): 목록 (18,36)~(463,236), 막대 (465,36),
   //   Write (298,244) 61×20, Read (360,245) 60×18, Delete (421,245) 60×18, 닫기 (477,0).
