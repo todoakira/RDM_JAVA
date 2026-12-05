@@ -32,13 +32,15 @@ const UI = (() => {
   document.addEventListener('click', e => { const c = e.target.dataset && e.target.dataset.close; if (c) { if (c === 'winShop') { if (exch) closeExch(true); else closeShop(true); } else if (c === 'winBank') closeBank(true); else { el(c).style.display = 'none'; marks(); } } });
 
   // 아이템 그림 한 칸
-  function cell(it, x, y, sel) {
+  // 아이템 칸 (Main.dll 0x10098290 만들기, 0x100984c1 넣기). 개수는 칸 왼쪽 위 35×15 글 칸에 노랑(0xffff) "%u" 로, 1 이어도 쓴다.
+  //   목록 종류 2(장비)는 글 칸이 없고, 5(상점)는 쓰지 않으며, 목록의 다섯째 값이 0 인 곳(교환소 0xc, 성장 0xf·0x11·0x15·0x16)도 없다 → noCount
+  function cell(it, x, y, sel, noCount) {
     const c = document.createElement('canvas'); c.width = 35; c.height = 35; c.className = 'cell' + (sel ? ' sel' : ''); c.style.left = x + 'px'; c.style.top = y + 'px';
     if (it) {
       c.dataset.it = '1';
       const g = c.getContext('2d'), s = icoSet(it.k), f = s && icoFrame(s, it.icon, false);
       if (f) g.drawImage(s.img, f[1], f[2], f[3], f[4], Math.round((35 - f[3]) / 2), Math.round((35 - f[4]) / 2), f[3], f[4]);
-      if (it.n > 1) { g.font = '10px sans-serif'; g.textAlign = 'right'; g.lineWidth = 3; g.strokeStyle = '#000'; g.strokeText(it.n, 34, 33); g.fillStyle = '#fff'; g.fillText(it.n, 34, 33); }
+      if (!noCount && it.n !== undefined) { g.font = `12px ${FONT}`; g.textBaseline = 'top'; g.fillStyle = '#ff0'; g.fillText(String(it.n), 0, 1); }
     }
     return c;
   }
@@ -97,7 +99,7 @@ const UI = (() => {
   function drawEq() {
     if (el('winEq').style.display !== 'block' || !inv) return;
     const box = el('eqcells'); box.innerHTML = '';
-    (inv.equip || []).forEach((it, slot) => { if (!it || !EQ_POS[slot]) return; const e = cell(it, EQ_POS[slot][0], EQ_POS[slot][1]); e.ondblclick = () => send({ t: 'unequip', slot }); box.appendChild(e); });
+    (inv.equip || []).forEach((it, slot) => { if (!it || !EQ_POS[slot]) return; const e = cell(it, EQ_POS[slot][0], EQ_POS[slot][1], false, true); e.ondblclick = () => send({ t: 'unequip', slot }); box.appendChild(e); });
   }
   function drawChr() {
     if (!stat) return;
@@ -131,7 +133,7 @@ const UI = (() => {
     let cur = null;
     for (let r = 0; r < 4; r++) for (let c = 0; c < 6; c++) {
       const it = list[(shopTop + r) * 6 + c]; if (!it) continue;
-      const key = shopMode === 'buy' ? it.idx : it.slot, e = cell(it, 23 + c * 40, 40 + r * 40, key === shopSel);
+      const key = shopMode === 'buy' ? it.idx : it.slot, e = cell(it, 23 + c * 40, 40 + r * 40, key === shopSel, true);
       if (key === shopSel) cur = it;
       e.onclick = () => { shopSel = key; drawShop(); };
       // 두 번 누르면 1개 확인 (0x28 사기 / 0x29 팔기, 예·아니오 0x31), 오른쪽 단추는 개수 묻기 (0x26 / 0x27, 입력 0x32) (0x10092850, 0x100929f0)
@@ -179,7 +181,7 @@ const UI = (() => {
     let cur = null;
     for (let r = 0; r < 4; r++) for (let c = 0; c < 6; c++) {
       const it = list[(exTop + r) * 6 + c]; if (!it) continue;
-      const e = cell(it, 23 + c * 40, 40 + r * 40, it.key === exSel); if (it.key === exSel) cur = it;
+      const e = cell(it, 23 + c * 40, 40 + r * 40, it.key === exSel, true); if (it.key === exSel) cur = it;
       e.onclick = () => { exSel = it.key; drawExch(); };
       e.ondblclick = () => { exSel = it.key; drawExch(); if (exMode === 'buy') exchBuyAsk(it, false); };
       e.oncontextmenu = ev => { ev.preventDefault(); exSel = it.key; drawExch(); if (exMode === 'buy') exchBuyAsk(it, true); };
@@ -309,7 +311,7 @@ const UI = (() => {
   let growth = null;
   function drawGrowth() {
     const s = el('grslot'); s.innerHTML = '';
-    if (growth && growth.it) { const c = cell(growth.it, 0, 0); c.style.left = '0'; c.style.top = '0'; s.appendChild(c); }
+    if (growth && growth.it) { const c = cell(growth.it, 0, 0, false, true); c.style.left = '0'; c.style.top = '0'; s.appendChild(c); }
     el('grtext').textContent = growth && growth.need !== undefined ? M0(0x1d1).replace(/%[a-z]*u|%[a-z]*d/, growth.need.toLocaleString()) : M0(0x1d9);
   }
   function growthMsg(m) {

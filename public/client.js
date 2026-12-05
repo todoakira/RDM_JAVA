@@ -650,7 +650,7 @@ function cursorKind() {
   if (curOver === cv) return mapCursor();
   return curOver.classList && curOver.classList.contains('cell') && curOver.dataset.it ? 5 : 0;   // 아이템이 있는 칸 (WM_MOUSEMOVE 0x10098d40)
 }
-window.cursorDrag = it => { curDrag = it || null; const d = $('mdrag'); d.style.display = it ? 'block' : 'none'; if (!it) return; const g = d.getContext('2d'); g.clearRect(0, 0, 50, 35); const c = UI.cell(it, 0, 0); g.drawImage(c, 0, 0); };
+window.cursorDrag = it => { curDrag = it || null; const d = $('mdrag'); d.style.display = it ? 'block' : 'none'; if (!it) return; const g = d.getContext('2d'); g.clearRect(0, 0, 50, 35); const c = UI.cell(it, 0, 0, false, true); g.drawImage(c, 0, 0); };
 setInterval(() => {
   const k = cursorKind(), c = CURS[k], f = c.seq ? c.seq[curStep[k]++ % c.seq.length] : 0, name = c.img[f], id = INTIDX_BY_NAME[name], m = $('mcur');
   if (!curPos || id === undefined) { m.style.left = '-99px'; return; }
