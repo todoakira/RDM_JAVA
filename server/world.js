@@ -1139,6 +1139,13 @@ class World {
     if (this.game.subq.tryStart(p, n, kind)) return;                    // 보조 퀘스트를 걸면 원래 일은 StopSubQuestAndResume 때 한다
     this.npcAction(p, n);
   }
+  // 거래소주인 갈림길의 대답 (1 생명수 상점, 2 거래소). 그 NPC 곁에 있을 때만
+  exchPick(p, k) {
+    const c = p.exPick; p.exPick = null; if (!c || p.dead) return;
+    const n = this.npcs.find(q => q.id === c.npc); if (!n || G.dist(p, n) >= TALK_DIST) return;
+    if (k === 1 && this.game.shops[c.shop]) this.game.openShop(p, c.shop, n);
+    else if (k === 2) this.game.openExchange(p, c.shop, n);          // 예전처럼 이벤트 값(35)을 거래소 표 번호로
+  }
   // NPC 의 원래 일 (상점·병원·은행·교환소)
   npcAction(p, n) {
     const e = this.game.gEvents[n.event], kind = e ? e[0] : 0;
@@ -1149,7 +1156,9 @@ class World {
     if (kind === 6 || kind === 80) { this.game.openBank(p, n); return; }
     // 거래소주인 (종류 20, ProcessEvent 0x420e1c): NPC 가 대사 0/7/0x2ba 를 그 사람에게 하고 이벤트 값의 상점(35 특수 상점)을 연다.
     //   3944 서버는 교환소 창(0x3b7)을 보내는 곳이 없다
-    if (kind === 20) { p.send({ t: 'chat', id: n.id, name: n.name, text: this.script.line(0x2ba), npc: 1 }); if (this.game.shops[e[1]]) this.game.openShop(p, e[1], n); return; }
+    //   4.4·4.5 서버(0x41f6a0 case 0x14)도 상점을 열 뿐이고, 어느 판도 0x3b7 을 보내지 않는다. 그래서 거래소는 우리가 덧붙인 길로 연다:
+    //   대사 뒤에 [생명수 상점 / 거래소] 를 묻는다 (docs/remaining.md 4절)
+    if (kind === 20) { p.send({ t: 'chat', id: n.id, name: n.name, text: this.script.line(0x2ba), npc: 1 }); p.exPick = { npc: n.id, shop: e[1] }; p.send({ t: 'ask', ev: -20, options: ['생명수 상점', '거래소'] }); return; }
     if (kind === 43) { this.game.pk.jailor(p); return; }
     if (kind === 1 || kind === 39) { this.warp(p, e, Date.now()); return; }   // 이동 NPC (ProcessEvent 0x41f239)
     if (kind === 2) { this.game.board.open(p, e[1]); return; }        // 게시판 (ProcessEvent case 2)

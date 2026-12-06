@@ -1023,7 +1023,7 @@ const handlers = {
   askrevive(m) { if (refuse.revive) { send({ t: 'revive', yes: 0 }); log(esc(UI.M0(0x1e3).replace('%s', m.name)), 'sys'); return; } UI.msgBox(UI.M0(482).replace('%s', m.name), ['yes', 'no'], y => send({ t: 'revive', yes: y ? 1 : 0 })); },   // 0/0/482 (0x109/0x11)
   // 고른 보기는 내 말풍선과 대화 줄("%-14s : %s")에 내가 한 말처럼 찍힌다. 이벤트 0x2b·0x3e·0x45~0x4d (3944 는 0x4e 도) 는 찍지 않는다
   //   (Main.dll 0x10079f20 → 0x1001ef80, rm3944cl NewMapFix2 0x100023b2)
-  ask(m) { UI.ask(m.options, k => { send({ t: 'evsel', ev: m.ev, k }); if (![0x2b, 0x3e, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4a, 0x4b, 0x4c, 0x4d, 0x4e].includes(m.ev) && m.options[k - 1]) handlers.chat({ id: myId, name: myName(), text: m.options[k - 1] }); }); },
+  ask(m) { UI.ask(m.options, k => { send({ t: 'evsel', ev: m.ev, k }); if (m.ev >= 0 && ![0x2b, 0x3e, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4a, 0x4b, 0x4c, 0x4d, 0x4e].includes(m.ev) && m.options[k - 1]) handlers.chat({ id: myId, name: myName(), text: m.options[k - 1] }); }); },
   // 다른 사람이 나에게 기술을 쓰면 2/0x89 "%s 님이 당신에게 %s 기술을 사용하였습니다." 를 알림(종류 6) 줄에 찍는다. 시전자가 사람(종류 플래그 0x20)일 때만이고,
   //   3944 몬스터 모습 150·151·152·154·155·156 (종류 −106·−105·−104·−102·−101·−100) 은 뺀다 (Main.dll 0x10023fd4~0x10024022, rm3944cl NewMopFix3 0x10002495)
   cast(m) {

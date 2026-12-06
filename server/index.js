@@ -71,6 +71,7 @@ wss.on('connection', ws => {
     else if (m.t === 'attack') world.attackCmd(player, m.id, m.run, !!m.stay);
     else if (m.t === 'pkmode') game.pk.change(player, !!m.on);         // TAB (ProcessChangePKMode)
     else if (m.t === 'jail') game.pk.moveJail(player, !!m.leave);      // 교도관 (ProcessMoveJail)
+    else if (m.t === 'evsel' && m.ev === -20) world.exchPick(player, Math.floor(Number(m.k)));   // 거래소주인 갈림길 (우리가 덧붙임)
     else if (m.t === 'evsel') world.script.choose(player, m.ev, m.k);                    // 이벤트 선택지
     else if (m.t === 'evc') world.script.client(player, String(m.name), m.arg);         // 클라이언트가 알리는 이벤트 조건
     else if (m.t === 'revive') world.reviveAnswer(player, !!m.yes);
