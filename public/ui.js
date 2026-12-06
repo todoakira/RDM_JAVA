@@ -134,7 +134,10 @@ const UI = (() => {
   function drawEq() {
     if (el('winEq').style.display !== 'block' || !inv) return;
     const box = el('eqcells'); box.innerHTML = '';
-    (inv.equip || []).forEach((it, slot) => { if (!it || !EQ_POS[slot]) return; const e = cell(it, EQ_POS[slot][0], EQ_POS[slot][1], false, true); e.ondblclick = () => send({ t: 'unequip', slot }); box.appendChild(e); });
+    // 장비 창 (0x1007a600): 목록 종류 2, 열넷 칸 자리 EQ_POS 는 원작과 같다. 닫기 iw-cl-bu (211,0).
+    //   두 번 누르기 (0x1402 종류 2) 와 아이템 창으로 끌기 (0x1406 2 → 1·3) 로 벗고, 아이템 창에서 끌어 오면 입는다
+    (inv.equip || []).forEach((it, slot) => { if (!it || !EQ_POS[slot]) return; const e = cell(it, EQ_POS[slot][0], EQ_POS[slot][1], false, true); e.ondblclick = () => send({ t: 'unequip', slot });
+      e.onpointerdown = ev => { if (ev.button === 0) dragStart(ev, 'e' + slot, it); }; box.appendChild(e); });
   }
   function drawChr() {
     if (!stat) return;
@@ -319,6 +322,8 @@ const UI = (() => {
       tradeDrop.x = e.clientX; tradeDrop.y = e.clientY;
       if (under && tradeDrop(under, d)) return;
       if (typeof d.slot === 'string' && d.slot[0] === 'q') return;
+      if (typeof d.slot === 'string' && d.slot[0] === 'e') { if (under && el('winInv').contains(under)) send({ t: 'unequip', slot: Number(d.slot.slice(1)) }); return; }
+      if (under && typeof d.slot === 'number' && el('winEq').style.display === 'block' && el('winEq').contains(under)) { send({ t: 'equipdrag', slot: d.slot }); return; }
       if (under && bankOut(under, d)) return;
       if (under && bankDrop(under, d)) return;
       if (under && window.safeDrop && window.safeDrop(under, d)) return;

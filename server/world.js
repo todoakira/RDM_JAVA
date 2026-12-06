@@ -2827,6 +2827,8 @@ class Game {
     if (left && left.n > 0) q[k] = left;
     this.sendInv(p);
   }
+  // 아이템 창에서 장비 창으로 끌어 놓기 (원작 클라이언트 0x1406 → 장비 칸 0xff 로 옮기기): 입는 물건만 입힌다
+  equipDrag(p, slot) { const e = p.inv[slot]; if (!e) return; const f = this.itemInfo(e.k, e.i); if (!f || f.type === 14) return; this.useItem(p, slot); }
   useItem(p, slot) {
     const e = p.inv[slot]; if (!e) return;
     const f = this.itemInfo(e.k, e.i); if (!f) return;

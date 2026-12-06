@@ -146,6 +146,7 @@ wss.on('connection', ws => {
     else if (m.t === 'give') world.giveCmd(player, m.name, m.what, m.n);
     else if (m.t === 'use') game.useItem(player, m.slot | 0);
     else if (m.t === 'unequip') game.unequip(player, m.slot | 0);
+    else if (m.t === 'equipdrag') game.equipDrag(player, m.slot | 0);
     else if (m.t === 'talk') world.talkCmd(player, m.id, m.run);
     else if (m.t === 'restart') game.restart(player);
     else if (m.t === 'buy') game.buy(player, m.idx | 0, m.n);
