@@ -1037,7 +1037,7 @@ const handlers = {
   },
   st(m) { const e = ents.get(m.id); if (e) { if (m.wc !== undefined) e.wc = m.wc; if (m.wi !== undefined) e.wi = m.wi; setSt(e, m.fx); } },
   fx(m) { UI.fx(m.fx); myFxEnd = {}; for (const [n, s] of m.fx || []) myFxEnd[n] = performance.now() + s * 1000; },
-  look(m) { const e = ents.get(m.id); if (e) { e.hair = m.hair; e.cloth = m.cloth; } },
+  look(m) { const e = ents.get(m.id); if (e) { e.hair = m.hair; e.cloth = m.cloth; if (m.chr !== undefined) e.chr = m.chr; } },
   // 물체 (CObjectServer): 꽃·나무 따위. 맞히거나 고를 수 없다
   oadd(m) { addEnt(m.o); },
   odel(m) { ents.delete(m.id); },

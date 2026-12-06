@@ -136,7 +136,7 @@ class World {
     let safe = '';
     for (let i = 0; i < this.w * this.h; i++) { const e = this.ev && this.events[this.ev[i]]; safe += e && e[0] === EV_SAFE ? '1' : '0'; }
     this.safeStr = safe;
-    this.players = new Map(); this.mobs = new Map(); this.npcs = []; this.occ = new Map(); this.timers = []; this.gates = new Map(); this.gateSeq = 0; this.ground = new Map(); this.objs = new Map(); this.objSeq = new Array(12).fill(0); this.objCheckAt = Date.now() + 60000;
+    this.players = new Map(); this.mobs = new Map(); this.npcs = []; this.occ = new Map(); this.timers = []; this.gates = new Map(); this.gateSeq = 0; this.ground = new Map(); this.objs = new Map(); this.objSeq = new Array(22).fill(0); this.objCheckAt = Date.now() + 60000;
     this.mobTickAt = Date.now() + MOB_TICK; this.extraTickAt = Date.now() + 1000;
     for (const n of sv.npcs) {
       if (!(spriteOf(n.img) in game.chrIndex)) continue;
@@ -218,9 +218,12 @@ class World {
   }
   // 물체 놓기 (ProcessAddObject 0x473500 → CObjectManager::Add 0x4833d0): 종류 0~11 → 모습 200~209, 10 → 211, 11 → 210, 이름 "*이름#번호"
   addObject(kind, pos) {
-    const NAMES = ['무궁화', '개나리', '해바라기', '백합', '장미', '튤립', '벚꽃', '선인장', '목련', '야자수', 'XMAS트리', '사슴'];
-    const IMG = [200, 201, 202, 203, 204, 205, 206, 207, 208, 209, 211, 210];
-    if (!(kind >= 0 && kind < 12)) return false;
+    //   4.4 (CObjectManager::Add 0x476600) 는 종류 10~19 에 나무 열 가지(모습 212~221)를 더하고 XMAS트리·사슴을 20·21 로 옮겼다.
+    //   3944 종류 10·11 은 그대로 두고, 4.4 의 새 나무는 종류 12~21 로 받는다 (KIND4 → 여기 번호)
+    const NAMES = ['무궁화', '개나리', '해바라기', '백합', '장미', '튤립', '벚꽃', '선인장', '목련', '야자수', 'XMAS트리', '사슴',
+      '느티나무', '능수버들', '대나무', '데이지', '민들레', '배나무', '백일홍', '산딸기나무', '은행나무', '플라타너스'];
+    const IMG = [200, 201, 202, 203, 204, 205, 206, 207, 208, 209, 211, 210, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221];
+    if (!(kind >= 0 && kind < 22)) return false;
     const t = this.findEmptyPlace(pos); if (!t) return false;
     const o = { id: this.game.nextId++, obj: 1, name: `*${NAMES[kind]}#${++this.objSeq[kind]}`, img: IMG[kind], chr: spriteOf(IMG[kind]), x: t.x, y: t.y, z: t.z, dir: 2, at: Date.now() };
     this.objs.set(o.id, o); this.take(o); this.broadcast({ t: 'oadd', o });
@@ -561,7 +564,7 @@ class World {
   fxOn(o, e, now = Date.now()) { return !!(o.fx && o.fx[e] > now); }
   fxOff(p, e) { if (p.mob) { if (p.fx) delete p.fx[e]; return; } if (p.fx && p.fx[e]) { delete p.fx[e]; this.fxEnded(p, e); if (SK.RECALC_FX.has(e)) { this.game.recalc(p, false); this.game.sendStat(p); } this.sendFx(p); } }
   // 숨기(효과 19)가 풀릴 때 PK 가 켜는 중이거나 켜져 있으면(+0x37d0 > 0) 5초 동안 치지 못한다 (+0x4354 = 5000, 0x42ced2). 죽거나 다시 시작하면 0 (0x43ab7f, 0x43b9c1)
-  fxEnded(p, e) { if (e === 19) p.unhideUntil = p.pkState > 0 ? Date.now() + 5000 : 0; }
+  fxEnded(p, e) { if (e === 19) p.unhideUntil = p.pkState > 0 ? Date.now() + 5000 : 0; if (e === 0x3b) this.game.setFigure(p, 0); }
   sendFx(p) { const now = Date.now(); p.send({ t: 'fx', fx: Object.entries(p.fx || {}).filter(([, t]) => t > now).map(([e, t]) => [Number(e), Math.ceil((t - now) / 1000), (p.fxSk || {})[e] || 0]) }); }
   // ---------- 싸움에 쓰이는 효과 ----------
   // 효과가 더해진 민첩성: 기본 + 장비 + (효과 17·42: min(효과 값, 기본)) + (효과 22·42 이고 총: ⌊기본 × 15 ÷ 100⌋) + (효과 30: ⌊기본 ÷ 5⌋)
@@ -2285,7 +2288,7 @@ function weaponOf(v) {
 }
 const weaponClass = i => weaponOf(i)[0];
 const wpOf = o => o.mob ? [0, 0] : weaponOf(o.equip && o.equip[7] ? (o.equip[7].k === 6 ? -o.equip[7].i : o.equip[7].i) : 0), wcOf = o => wpOf(o)[0];
-const pubP = p => ({ st: stBits(p), wc: wpOf(p)[0], wi: wpOf(p)[1],  id: p.id, name: p.name, chr: p.chr, x: p.x, y: p.y, z: p.z, dir: p.dir, hp: p.hp, maxHp: p.maxHp, level: p.level, dead: p.dead ? 1 : 0, ft: fameTier(p.fame || 0), hair: p.hairColor ?? 255, cloth: p.clothColor ?? 255 });
+const pubP = p => ({ st: stBits(p), wc: wpOf(p)[0], wi: wpOf(p)[1],  id: p.id, name: p.name, chr: p.fig ? spriteOf(p.fig) : p.chr, x: p.x, y: p.y, z: p.z, dir: p.dir, hp: p.hp, maxHp: p.maxHp, level: p.level, dead: p.dead ? 1 : 0, ft: fameTier(p.fame || 0), hair: p.hairColor ?? 255, cloth: p.clothColor ?? 255 });
 // 끝내는 효과 묶음: 나쁜 것 (OnBadSkillExpired 0x42e6f0), 좋은 것 (OnGoodSkillExpired 0x42e830 와 rm3944 NewOnGoodSkillExpired 0x10002017)
 const DISPEL_BAD = [4, 5, 12, 13, 14, 15, 16, 18, 27, 43, 47, 54, 55, 58, 59, 39];
 const DISPEL_GOOD = [0, 1, 2, 3, 6, 7, 8, 9, 10, 11, 17, 19, 20, 21, 22, 23, 24, 25, 26, 30, 31, 32, 33, 34, 35, 42, 44, 45, 46, 48, 49, 50, 51, 52, 53,
@@ -2921,8 +2924,29 @@ class Game {
       take();
       if (p.world.battleMatch) { this.story.increaseAbsFame(p, 100); return; }                               // 대전 중에는 명성 100 만
       const kind = i === 141 ? 10 : i === 142 ? 11 : (i - 104) * 2 + (Math.random() < 0.5 ? 0 : 1);          // 104~108 → 종류 0·1, 2·3, … (rand()%2)
-      if (i === 141 || i === 142) { this.story.increaseAbsFame(p, 100); if (w.userEffect(p, 0x3b, 180, now) !== false) p.fx59Val = 78; }   // DoSkillEffect(0x3b, 180초, 값 0x4e) (0x44098e) else this.story.increaseAbsFame(p, 1);
+      if (i === 141 || i === 142) { this.story.increaseAbsFame(p, 100); if (w.userEffect(p, 0x3b, 180, now) !== false) this.setFigure(p, 78); }   // DoSkillEffect(0x3b, 180초, 값 0x4e) (0x44098e) else this.story.increaseAbsFame(p, 1);
       w.addObject(kind, { x: p.x, y: p.y, z: p.z }); return;
+    }
+    // 4.4 에서 더해진 쓰는 아이템 (4.4 ProcessUseItem 0x42e920). 아이템을 하나 쓴다 (GetSpecialItem)
+    //   물약 6/204~207: 효과를 남은 시간 + 정해진 초로 (DoSkillEffect(효과, 남은 ms/1000 + 초)): 204 → 3 +3600, 205 → 0x3c +3000, 206 → 0x2a +2400, 207 → 0x3e +1800
+    if (k === 6 && i >= 204 && i <= 207) {
+      const [fx, add] = { 204: [3, 3600], 205: [0x3c, 3000], 206: [0x2a, 2400], 207: [0x3e, 1800] }[i];
+      take(); const left = w.fxOn(p, fx, now) ? Math.floor((p.fx[fx] - now) / 1000) : 0;
+      w.userEffect(p, fx, left + add, now); return;
+    }
+    //   가면 6/226·227: 효과 0x3b 180초, 값 = 아홉 모습 중 하나 (rand % 9) — 몬스터 모습으로 바뀐다 (DoSkillEffect 0x3b: +0x3806 = 값)
+    if (k === 6 && (i === 226 || i === 227)) {
+      const FIG = i === 227 ? [0x34, 0x3e, 0x40, 0x44, 0x3d, 0x37, 0x47, 0x4a, 0x49] : [0x98, 0x62, 0x45, 0x5d, 0x5c, 0x5e, 0x4c, 0x97, 0x61];
+      take(); if (w.userEffect(p, 0x3b, 180, now) !== false) this.setFigure(p, FIG[rnd(9)]); return;
+    }
+    //   폭죽 6/243·244: 쓴 사람 둘레에 그림 (SendRectHitInfo, 총알 0x6a · 0x69)
+    if (k === 6 && (i === 243 || i === 244)) { take(); w.near(p, { t: 'cast', id: p.id, bul: i === 243 ? 0x6a : 0x69, tid: p.id }); return; }
+    //   나무 씨앗 5/152~166: 물체를 놓고 명성 +1 (0x43ec60 의 종류 표, CObjectManager::Add 의 4.4 종류 10~19)
+    if (k === 5 && i >= 152 && i <= 166) {
+      const k4 = [6, 3, 0x11, 9, 2, 0xd, 5, 0x13, 0xc, 0xe, 0xf, 0, 4, 0xb, 0x12][i - 152], KIND = k4 >= 10 ? k4 + 2 : k4;
+      if (p.world.battleMatch) { take(); this.story.increaseAbsFame(p, 100); return; }
+      if (w.addObject(KIND, { x: p.x, y: p.y, z: p.z })) { take(); this.story.increaseAbsFame(p, 1); }
+      return;
     }
     if (k === 6 && i === 197) { this.useLottery(p, slot, e); return; }                                       // 복권 (CItemLottery::UseItemLottery)
     if (k === 6 && (i === 213 || i === 250)) { this.useChest(p, slot, e, i); return; }                       // 보물상자·드림박스 (4.4 ProcessUseItem 0x42fc2c~)
@@ -3003,6 +3027,11 @@ class Game {
     }
     this.recalc(p, false); this.sendInv(p);
     p.growing = 0; p.send({ t: 'growth', a: 'result', res });
+  }
+  // 몬스터 모습으로 바뀌기 (효과 0x3b 의 값, +0x3806): 0 이면 제 모습으로. 둘레에 새 모습을 알린다 (DoSkillEffect 0x3b → 0x455330)
+  setFigure(p, fig) {
+    p.fig = fig || 0; p.chrNow = fig ? spriteOf(fig) : p.chr;
+    if (p.world) p.world.broadcast({ t: 'look', id: p.id, hair: p.hairColor ?? 255, cloth: p.clothColor ?? 255, chr: p.chrNow });
   }
   // 복권 6/197 (0x430f40 → CItemLottery::UseItemLottery, 프로시저 RMS_ITEMLOTTERY_USEITEM): 경품표(tblItemLotteryList1 → data/lottery.json)에서
   //   아직 안 쓴 첫 줄을 골라 복권을 하나 없애고, 그 경품과 복권 번호를 우편으로 보낸다 (보낸이 "레드문", 제목 "[레드문 복권]").
