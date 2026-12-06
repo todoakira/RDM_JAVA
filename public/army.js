@@ -23,10 +23,11 @@ const ArmyUI = (() => {
   function btn(d, img, x, y, w, h, fn, label) {
     const b = document.createElement('div'); b.className = 'pbtn';
     b.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px;background-image:url(assets/int/${img}.png)`;
-    if (label) { b.textContent = label; b.style.cssText += ';color:#fff;font:12px var(--uf);line-height:' + h + 'px;text-align:center;text-shadow:0 0 2px #000'; }
+    if (label) { b.textContent = label; b.style.cssText += ';color:#fff;font:12px var(--uf);line-height:' + h + 'px;text-align:center;white-space:pre'; }   // 단추 글은 그림자 없이 (ExStage CxDXCButton::Draw 0x100104b0, TextOut 바탕 = 색 열쇠)
     b.onclick = fn; d.appendChild(b); return b;
   }
-  function text(d, x, y, w, h, t, cls) { const s = document.createElement('div'); s.className = 'txt ' + (cls || ''); s.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px;color:#fff`; s.textContent = t || ''; d.appendChild(s); return s; }
+  // 글 칸은 그림자 없이, 줄 간격 14 (CxDXCStatic)
+  function text(d, x, y, w, h, t, cls) { const s = document.createElement('div'); s.className = 'txt ' + (cls || ''); s.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px;color:#fff;text-shadow:none;line-height:14px`; s.textContent = t || ''; d.appendChild(s); return s; }
   function input(d, x, y, w, h, max, type) { const i = document.createElement(type === 'area' ? 'textarea' : 'input'); i.className = 'xwin'; if (type === 'pw') i.type = 'password'; i.maxLength = max; i.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px;resize:none`; d.appendChild(i); return i; }
   const show = d => { d.style.display = 'block'; }, hide = d => { d.style.display = 'none'; };
 
