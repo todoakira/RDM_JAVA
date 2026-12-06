@@ -712,10 +712,19 @@ const UI = (() => {
     function drawList() {
       const b = el('pxlist'); b.innerHTML = '';
       for (const h of heads) {
-        const d = document.createElement('div'); d.className = 'pxl' + (h.i === sel ? ' on' : ''); d.textContent = line(h);
+        const d = document.createElement('div'); d.className = 'pxl' + (h.i === sel ? ' on' : '');
+        if (h.i === sel) { const sp = document.createElement('span'); sp.textContent = line(h); d.appendChild(sp); } else d.textContent = line(h);
         d.onclick = () => { sel = h.i; drawList(); }; d.ondblclick = () => { sel = h.i; send({ t: 'mailread', i: h.i }); };
         b.appendChild(d);
       }
+      selHole();
+    }
+    // 고른 줄: 원작 MultiEdit 줄(CxDXCEdit::Draw 0x10011ce0)은 줄 전체를 글자색(흰색)으로 칠하고 글자를 바탕색 = 색 열쇠로 써서
+    //   글자 자리로 창 바탕이 비친다. 글자 모양에 창 그림을 오려 붙여 같게 한다
+    function selHole() {
+      const b = el('pxlist'), sp = b.querySelector('.pxl.on span'); if (!sp) return;
+      const r = sp.getBoundingClientRect(), w = el('winPost').getBoundingClientRect();
+      sp.style.backgroundPosition = `${w.left - r.left}px ${w.top - r.top}px`;
     }
     function open() { heads = []; sel = 0; drawList(); el('winPost').style.display = 'block'; send({ t: 'maillist', from: 0 }); }
     function list(m) {
@@ -779,7 +788,7 @@ const UI = (() => {
     el('pxwrite').onclick = () => msgBox(M0(24), ['ok', 'cancel'], (y, v) => { if (y && v) send({ t: 'mailstart', to: v }); }, true);
     el('pxread').onclick = () => { if (sel) send({ t: 'mailread', i: sel }); };
     el('pxdel').onclick = () => { if (!sel) return; const i = sel; msgBox(boardText(8), ['yes', 'no'], y => { if (y) send({ t: 'maildel', i }); }); };
-    el('pxlist').onscroll = more;
+    el('pxlist').onscroll = () => { more(); selHole(); };
     el('xwclose').onclick = close; el('xwcancel').onclick = close;
     el('xwsend').onclick = () => {
       const title = el('xwtitle').value.trim(); if (!title) { msgBox(M0(25), ['ok']); return; }

@@ -34,8 +34,8 @@ const ArmyUI = (() => {
     }
     b.onclick = fn; d.appendChild(b); return b;
   }
-  // 글 칸은 그림자 없이, 줄 간격 14 (CxDXCStatic)
-  function text(d, x, y, w, h, t, cls) { const s = document.createElement('div'); s.className = 'txt ' + (cls || ''); s.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px;color:#fff;text-shadow:none;line-height:14px`; s.textContent = t || ''; d.appendChild(s); return s; }
+  // 글 칸은 그림자 없이, 줄 간격 14, '\n' 에서만 줄을 바꾼다 (CxDXCStatic, ExStage 0x10015460)
+  function text(d, x, y, w, h, t, cls) { const s = document.createElement('div'); s.className = 'txt ' + (cls || ''); s.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px;color:#fff;text-shadow:none;line-height:14px;white-space:pre`; s.textContent = t || ''; d.appendChild(s); return s; }
   function input(d, x, y, w, h, max, type) { const i = document.createElement(type === 'area' ? 'textarea' : 'input'); i.className = 'xwin'; if (type === 'pw') i.type = 'password'; i.maxLength = max; i.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px;resize:none`; d.appendChild(i); return i; }
   const show = d => { d.style.display = 'block'; }, hide = d => { d.style.display = 'none'; };
 
