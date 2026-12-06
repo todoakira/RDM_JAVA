@@ -12,7 +12,7 @@
 
 ## 합계
 
-- 구현: 152
+- 구현: 157 (2026-12-06 에 표에서 빠져 있던 0x10e 0x1dc 0x384 0x3bc 0x44e 를 더함. 모두 이미 있던 기능)
 - 해당 없음/옮기지 않음: 3 (0x77a 는 원작 클라이언트가 보내지 않는다)
 - 운영자 명령은 원작 클라이언트처럼 대화창에 '`' 로 시작하는 줄로 쓴다. 권한은 save/gm.json 의 ops { 이름: 비트 }. 0x454 (`종료) 와 0x464 (`자유군 해체) 는 맵 서버가 처리하지 않는다 (ProcessPacket 기본 갈래).
 
@@ -43,6 +43,7 @@
 | 0x106 | ProcessUseBonus | 구현 | O |
 | 0x108 | ProcessTeleportationTo | 구현 | O |
 | 0x10a | ProcessResponseRevival | 구현 | O |
+| 0x10e | ProcessCreateGroup | 구현 (server/group.js) | O |
 | 0x110 | ProcessInviteGroup | 구현 | O |
 | 0x112 | ProcessLeaveGroup | 구현 — 원작 확인: 이름이 있으면 그룹장이 그 사람을 내보내고(16자 이하), 없으면 스스로 나간다 (0x440430). group.js 와 같다 | O |
 | 0x114 | ProcessJoinGroup | 구현 | O |
@@ -62,14 +63,17 @@
 | 0x1d2 | ProcessGetBankItem | 구현 | O |
 | 0x1d6 | ProcessCure | 구현 | O |
 | 0x1da | ProcessMoveJail | 구현 | O |
+| 0x1dc | ProcessIndependenceDayEvent | 구현 — 2002년 8월 15일에만 되는 행사라 지금은 아무 일 없음 (docs/inoc_notes.md) | O |
 | 0x1f4 | ProcessGetShopSellList | 구현 — 군단 상점(1~24)이면 세금. 주인 군단 0, 같은 진영 절반, 다른 진영 두 배 (0x4292c2~0x429431, war.js shopTaxFor) | O |
 | 0x1f6 | ProcessUserBuyItem | 구현 — 35 특수 상점은 생명수(6/200, 창 1·3)로 산다. 모자라면 0x1ad, 남은 수는 10000 미만일 때만 준다 (RMS_SHOP_BUYSPECIALITEM) | O |
 | 0x1f8 | ProcessUserSellItem | 구현 — 35 는 내구도까지 맞는 줄만, 값>1 이면 값/4×개수, 아니면 값 그대로 생명수(내구 4) (RMS_SHOP_SELLSPECIALITEM) | O |
 | 0x1fa | ProcessGetShopBuyList | 구현 — 파는 값에는 세금이 없다 (0x42a260 에 세율을 읽는 곳이 없음) | O |
+| 0x384 | ProcessEventExpired | 구현 — 클라이언트가 알리는 이벤트 조건 (events.js client, 'evc') | O |
 | 0x386 | ProcessInformUserSelection | 구현 | O |
 | 0x3b6 | ProcessExchangeSellItem | 구현 | O |
 | 0x3b8 | ProcessExchangeRequestItemList | 구현 — 남은 수 > 0 인 줄을 최근 것부터 24 건, 커서보다 앞선 것이 다음 쪽 (GetItemForSaleList 0x10033820, 0x40f610) | O |
 | 0x3ba | ProcessExchangeBuyItem | 구현 | O |
+| 0x3bc | ProcessExchangeRepay | 구현 (거래소 정산) | O |
 | 0x3be | ProcessExchangeCancel | 구현 | O |
 | 0x3ca | ProcessTryTrade | 구현 | O |
 | 0x3cc | ProcessResponseAskTrade | 구현 — 원작 확인: 실제 일은 CMapServerServer::ResponseAskTrade 0x443260 이고 trade.js 에 근거가 있다 | O |
@@ -79,6 +83,7 @@
 | 0x3f6 | ProcessChangePKMode | 구현 | O |
 | 0x3f8 | ProcessOperatorInvisible | 구현 — `은신 시작/끝 (권한 0x8000, 효과 26), server/gm.js | O |
 | 0x44c | ProcessCloseMap | 구현 — `문 열기/닫기 (권한 1). 닫힌 맵은 0x1c 와 함께 다른 곳으로 (0x4239a1~) | O |
+| 0x44e | ProcessMoveUser | 구현 (server/gm.js) | O |
 | 0x450 | ProcessPreserveItem | 구현 — `아이템 없애기/안없애기 (권한 4) | O |
 | 0x452 | ProcessChangeMapPKMode | 구현 — `공격 못하게/하게/결투장 (권한 8, +0x35d0) | O |
 | 0x456 | ProcessMobRegen | 구현 — `몹 나오기/안나오기 (권한 0x20) | O |

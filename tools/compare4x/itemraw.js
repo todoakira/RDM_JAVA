@@ -1,0 +1,8 @@
+const fs=require('fs'), path=require('path'); const kr=new TextDecoder('euc-kr');
+function read(f){ const b=fs.readFileSync(f); let p=1+b[0]; p+=4; const cnt=b.readInt32LE(p); p+=4; const L=[];
+ for(let i=0;i<cnt;i++){ const kind=b.readInt32LE(p), icon=b.readInt32LE(p+4); p+=8; let n=b[p]; const name=kr.decode(b.subarray(p+1,p+1+n)); p+=1+n; n=b[p]; const desc=kr.decode(b.subarray(p+1,p+1+n)); p+=1+n; const v=[]; for(let q=0;q<14;q++) v.push(b.readInt32LE(p+q*4)); const r={cls:b.readUInt16LE(p+56),weight:b.readInt16LE(p+58),type:b.readInt32LE(p+62),grade:b[p+66],range:b[p+67],wt:b[p+69],price:b.readInt32LE(p+70)}; p+=74; L.push(kind?{name,icon,desc,v,...r}:null);} return L; }
+const A='/home/claude/ex/svr3944/Redmoon3944_Server/Bin/Data/Item/Info', B='/home/claude/ex/s4503/RedMoonSvr4.503/Bin/Data/Item/Info', C='/home/claude/ex/s44/RedmoonSVR/Bin/Data/Item/Info';
+for (let k=1;k<=6;k++){ const a=read(path.join(A,`ItemInfo0${k}.rsi`)), b=read(path.join(B,`ItemInfo0${k}.rsi`)), c=read(path.join(C,`ItemInfo0${k}.rsi`)); let n=0; const ex=[];
+ a.forEach((x,i)=>{ const y=b[i]; if(!x||!y) return; const diffs=[]; for (const f of ['icon','cls','weight','type','grade','range','wt','price']) if(x[f]!==y[f]) diffs.push(f+' '+x[f]+'→'+y[f]); x.v.forEach((q,j)=>{ if(q!==y.v[j]) diffs.push('v'+j+' '+q+'→'+y.v[j]); }); if(x.desc!==y.desc) diffs.push('desc'); if(diffs.length){n++; if(ex.length<8) ex.push(i+' '+y.name+': '+diffs.join(', '));} });
+ let d44=0; b.forEach((y,i)=>{ const z=c[i]; if(JSON.stringify(y)!==JSON.stringify(z)) d44++; });
+ console.log('분류',k,'3944↔4.503 값 다른 항목',n,' | 4.4↔4.503 다른 항목',d44); ex.forEach(e=>console.log('   ',e)); }
