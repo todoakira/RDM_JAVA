@@ -41,6 +41,9 @@ const NEW_CHAR = { money: 300, hp: 50, mp: 50, sp: 0, items: [[4, 1, 5], [5, 93,
   skills: [[1, 91], [11, 101], [21, 111], [31, 121], [41, 131], [51, 141], [71, 161], [61, 151], [81, 171]],   // 직업 번호 → [기술, 특수 기술]
   // 첫 자리: 보통 22 (8,14), 초보 안내를 고르면 68 (6,45) (svIP.exe 0x401725 / 0x4016c9, 패킷 0x3ea)
   start: { map: 22, x: 8, y: 14 }, startBeginner: { map: 68, x: 6, y: 45 } };
+// 보물상자·드림박스 우편 본문 (4.4 DB 의 RMS_ITEMCHEST_USEITEM / RMS_ITEMDREAMBOX_USEITEM 그대로)
+const CHEST_MAIL = '안녕하세요. 레드문입니다.\n\n당신이 열어본 보물상자에는 어떤 보물이 있나요?\n보물이란 자신이 가장 필요로 하는 것입니다.\n설사 본인이 필요없는 것이라 할지라도 실망하지 말고\n필요한 사람에게 베풀줄 아는 미덕도 필요할 것입니다.\n보물 상자를 열었을때 잠깐이라도 기쁨을 줄수 있는\n시간을 갖었다면,그것도 하나의 보물일 것입니다.\n행운은 노력하는 자에게 온다고 합니다... ^^\n\n감사합니다.';
+const DREAM_MAIL = '안녕하세요. 레드문입니다.\n\n금년에도 어김없이 쳐들어온 산타특공대를 무찌르신\n유저님의 용기에 박수 갈채를 보냅니다.\n약속한대로 자유군 사령부로부터 용감한 유저님에게\n비밀작전 수행 상품을 보내드립니다.\n축복이 가득한 크리스마스 되시기를 기원하며,\n얼마 안남은 2003년 보람차게 보내시기 바랍니다.\n\n감사합니다.';
 const EV_WARP = 1, EV_SAFE = 5;      // 이벤트 종류 (EventNNNNN.rse)
 const GROUND_ITEM_MS = 600000;       // 바닥 아이템이 사라지는 시간: 10분 (CItemServer::RemoveOldItems 0x408b48)
 const PERCENT_HEAL = 1900000000;     // 회복 수치가 이 값 이상이면 초과분만큼의 % 회복 (CMapServerClient::UseItem 0x432f8d)
@@ -2922,6 +2925,7 @@ class Game {
       w.addObject(kind, { x: p.x, y: p.y, z: p.z }); return;
     }
     if (k === 6 && i === 197) { this.useLottery(p, slot, e); return; }                                       // 복권 (CItemLottery::UseItemLottery)
+    if (k === 6 && (i === 213 || i === 250)) { this.useChest(p, slot, e, i); return; }                       // 보물상자·드림박스 (4.4 ProcessUseItem 0x42fc2c~)
     if ((k === 5 && (i === 109 || i === 110)) || (k === 6 && i >= 69 && i <= 72)) {                          // 원작 웹 쪽지 창 (패킷 0x3ef, 220×100): 보물 이벤트 grade1~5 쪽 (0x430fe0, 0x4310cf~0x4311e5)
       take(); p.send({ t: 'web', w: 220, h: 100, page: 'treasure', grade: k === 5 ? 5 : i - 68 }); return;
     }
@@ -3014,6 +3018,24 @@ class Game {
       box.push({ time: Date.now(), from: '레드문', read: 0, title: '[레드문 복권]', text: `[${row.num || ''}]`, items: [{ k: row.k, i: row.i, n: 1 }] }); this.mail.save();
     }
     this.story.msg(p, 0x185); this.sendInv(p);
+  }
+  // 보물상자 6/213 · 드림박스 6/250 (4.4 ProcessUseItem 0x42e920 → CItemLottery::UseItemChest / UseItemDreamBox,
+  //   프로시저 RMS_ITEMCHEST_USEITEM / RMS_ITEMDREAMBOX_USEITEM, 4.4 DB 의 글 그대로):
+  //   경품표(tblItemChestList8 / tblItemDreamBoxList8 → data/chest.json / data/dreambox.json)에서 아직 안 쓴 첫 줄을 골라
+  //   상자를 하나 없애고 경품을 우편으로 보낸다. 경품표가 비어 있으면 상자는 그대로 둔다 (원작 DB 에도 줄이 없다. 운영자가 채우는 표).
+  //   프로시저가 끝나면 어느 쪽이든 메시지 0x1b5 (상자 이름)
+  useChest(p, slot, e, i) {
+    const file = i === 213 ? 'chest.json' : 'dreambox.json', key = i === 213 ? 'chestList' : 'dreamList';
+    const L = this[key] ||= (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', file), 'utf8')); } catch { return []; } })();
+    const row = L.find(r => !r.used);
+    if (row) {
+      if (--e.n <= 0) p.inv.splice(slot, 1);
+      row.used = p.name; row.at = Date.now();
+      try { fs.writeFileSync(path.join(__dirname, '..', 'data', file), JSON.stringify(L, null, 1)); } catch {}
+      const box = this.mail.list(p.name);
+      box.push({ time: Date.now(), from: '레드문', read: 0, title: i === 213 ? '레드문 보물상자에는...' : '메리 크리스마스 메리 레드문', text: i === 213 ? CHEST_MAIL : DREAM_MAIL, items: [{ k: row.k, i: row.i, n: 1 }] }); this.mail.save();
+    }
+    const f = this.itemInfo(6, i); this.story.msg(p, 0x1b5, f ? f.name : ''); this.sendInv(p);
   }
   // 위치 알림 5/93~103 (0x431380~): 원작은 작은 지도 웹 쪽을 열었다 (패킷 0x3ef, 주소 MapNumber=%03d&CurrentMapNumber=%03d&X=%d&Y=%d).
   //   아이템마다 보여 줄 맵과 창 크기가 정해져 있다. 웹 쪽은 받은 파일에 없으므로 우리 클라이언트가 그 맵을 줄여 그리고 내 자리를 찍는다
