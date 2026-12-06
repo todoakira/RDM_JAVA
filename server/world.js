@@ -1147,7 +1147,9 @@ class World {
     if ((SHOP_KINDS.includes(kind) || kind === 27 || kind === 28) && this.game.shops[e[1]]) { this.game.openShop(p, e[1], n); return; }
     if (kind === 8 || kind === 81) { this.game.cure(p, n); return; }
     if (kind === 6 || kind === 80) { this.game.openBank(p, n); return; }
-    if (kind === 20) { this.game.openExchange(p, e[1] || 0, n); return; }
+    // 거래소주인 (종류 20, ProcessEvent 0x420e1c): NPC 가 대사 0/7/0x2ba 를 그 사람에게 하고 이벤트 값의 상점(35 특수 상점)을 연다.
+    //   3944 서버는 교환소 창(0x3b7)을 보내는 곳이 없다
+    if (kind === 20) { p.send({ t: 'chat', id: n.id, name: n.name, text: this.script.line(0x2ba), npc: 1 }); if (this.game.shops[e[1]]) this.game.openShop(p, e[1], n); return; }
     if (kind === 43) { this.game.pk.jailor(p); return; }
     if (kind === 1 || kind === 39) { this.warp(p, e, Date.now()); return; }   // 이동 NPC (ProcessEvent 0x41f239)
     if (kind === 2) { this.game.board.open(p, e[1]); return; }        // 게시판 (ProcessEvent case 2)
@@ -2308,6 +2310,8 @@ class Game {
     setImmediate(() => { try { if (!Object.keys(this.army.baseGuards()).length) this.army.initBase(); else this.army.placeGuards(); } catch (e) { console.error('[기지]', e.message); } });
     this.lang = 1;                                               // 서버 설정 rmServer.ini [Info] Lang=1 (+0x3664, 0x445e40)
     this.gEvents = readJson('data', 'events.json') || {}; this.shops = readJson('data', 'shops.json') || {};
+    // 특수 상점 (CSpecialItemShop::ReadAllShopItem, rmDB 0x10052870): 줄마다 [분류, 번호, 개수, 100, 3(팔고 삼), 내구, 생명수 값]. 개수 9999 초과는 40억
+    { const sp = readJson('data', 'special_shop.json'); if (sp) this.shops[35] = sp.map(r => [r.k, r.i, r.count > 9999 ? 4000000000 : r.count, 100, 3, r.d, r.price]); }
     this.items = readJson('data', 'items.json') || {};
     // 클라이언트 아이템 정보에만 있는 무기 총알 번호(+0x57) (tools/client_items.py)
     this.itemBul = readJson('data', 'client_items.json') || {};
@@ -2708,6 +2712,7 @@ class Game {
   // ---------- 상점 ----------
   // 상점 가격 = 아이템 가격 × 상점의 가격 비율(%) (CShopManager::Load 0x487190). 군단 세금은 군단이 없어 0
   shopPrice(entry) {
+    if (entry[6] !== undefined) return entry[6];                 // 특수 상점은 DB 의 Price (생명수 개수)
     const f = this.itemInfo(entry[0], entry[1]), base = f ? f.price || 0 : 0, pct = entry[3];
     return pct === 100 ? base : base >= 20000000 ? Math.floor(base / 100) * pct : Math.floor(base * pct / 100);
   }
@@ -2717,7 +2722,7 @@ class Game {
   openShop(p, shopId, npc) {
     // 군단 상점(1~24)은 세금을 붙인 값 (ProcessGetShopSellList 0x4292a7~0x429431): 창을 열 때의 세율을 그 사람에게 적어 두고 살 때도 쓴다
     p.shop = { id: shopId, npc: npc.id, tax: shopId >= 1 && shopId <= 24 ? this.army.shopTaxFor(p, shopId) : 0 };
-    const items = this.shops[shopId].map((e, idx) => { const f = this.itemInfo(e[0], e[1]); return f ? { idx, k: e[0], i: e[1], n: e[2] > 4000000000 ? -1 : e[2], price: this.taxed(this.shopPrice(e), p.shop.tax), sells: e[4] & 1, buys: e[4] & 2 ? 1 : 0, name: f.name, desc: f.desc || '', icon: f.icon, weight: f.weight || 0, ...this.statView(f) } : null; }).filter(Boolean);
+    const items = this.shops[shopId].map((e, idx) => { const f = this.itemInfo(e[0], e[1]); return f ? { idx, k: e[0], i: e[1], n: e[2] > 4000000000 ? -1 : e[2], price: this.taxed(this.shopPrice(e), p.shop.tax), sells: e[4] & 1, buys: e[4] & 2 ? 1 : 0, name: f.name, desc: f.desc || '', icon: f.icon, weight: f.weight || 0, ...(e[5] !== undefined ? { b8: e[5] } : {}), ...this.statView(f) } : null; }).filter(Boolean);
     p.send({ t: 'shop', id: shopId, name: npc.name, div: this.sellDiv(shopId), items });
   }
   shopOf(p) {
@@ -2731,6 +2736,7 @@ class Game {
   buy(p, idx, n) {
     const shop = this.shopOf(p), e = shop && shop[idx]; n = Math.floor(Number(n));
     if (!e || !(e[4] & 1) || !(n >= 1) || n > 1000000) return;
+    if (e[6] !== undefined) { this.buySpecial(p, e, n); return; }
     const f = this.itemInfo(e[0], e[1]), base = this.shopPrice(e), price = this.taxed(base, p.shop.tax); if (!f) return;
     if (e[2] <= 4000000000) n = Math.min(n, e[2]);
     if (n < 1) return;
@@ -2755,6 +2761,7 @@ class Game {
   sell(p, slot, n) {
     const shop = this.shopOf(p), it = p.inv[slot]; n = Math.floor(Number(n));
     if (!shop || !it || !(n >= 1)) return;
+    if (p.shop.id === 35) { this.sellSpecial(p, shop, slot, n); return; }
     const e = shop.find(q => q[0] === it.k && q[1] === it.i && (q[4] & 2));
     if (!e) return;                                              // 사 주지 않는 물건이면 아무 일 없음
     n = Math.min(n, it.n);
@@ -2763,6 +2770,43 @@ class Game {
     if ((p[c] || 0) + gain > F.MONEY_MAX) { this.story.msg(p, c === 'tau' ? 0x171 : 0xe); return; }   // 40억을 넘으면 0xe (0x42aa05)
     it.n -= n; if (it.n <= 0) p.inv.splice(slot, 1);
     p[c] = (p[c] || 0) + gain; this.sendInv(p); this.sendStat(p);
+  }
+  // 특수 상점(35)에서 사기: 값은 생명수(6/200) 개수 (ProcessUserBuyItem 0x4294f0 의 0x23 갈래, SP RMS_SHOP_BUYSPECIALITEM)
+  //   개수는 남은 수만큼, 소지품(창 1)과 빠른 창(창 3)의 생명수가 값 × 개수보다 적으면 0x1ad, 남은 무게로 줄이고 0xc,
+  //   생명수를 값 × 개수만큼 지우고 (SP 의 DELETE top N 은 순서를 정하지 않는다: 우리는 소지품부터) 상점 내구도로 넣는다. 남은 수는 10000 미만일 때만 준다
+  buySpecial(p, e, n) {
+    const f = this.itemInfo(e[0], e[1]); if (!f) return;
+    n = Math.min(n, e[2]); if (n < 1) return;
+    const lw = [...p.inv, ...(p.quick || []).filter(Boolean)].filter(x => x.k === 6 && x.i === 200);
+    const have = lw.reduce((s, x) => s + x.n, 0);
+    if (have < e[6] * n) { this.story.msg(p, 0x1ad); return; }
+    if (f.weight > 0) {
+      const rem = F.weightMax(p.str) - this.weightOf(p);
+      if (rem < f.weight) { this.story.msg(p, 0xc); return; }
+      n = Math.min(n, Math.floor(rem / f.weight));
+    }
+    const took = this.giveItem(p, e[0], e[1], n, e[0] === 6 ? { d: e[5] } : undefined); if (!took) { this.story.msg(p, 0xc); return; }
+    let pay = e[6] * took;
+    for (const x of lw) { const t = Math.min(pay, x.n); x.n -= t; pay -= t; if (!pay) break; }
+    p.inv = p.inv.filter(x => x.n > 0); if (p.quick) p.quick = p.quick.map(x => x && x.n > 0 ? x : null);
+    if (e[2] < 10000) e[2] -= took;
+    this.sendInv(p);
+    p.world.script.bought(p, e[0], e[1], took);
+  }
+  // 특수 상점(35)에 팔기 (ProcessUserSellItem 0x42a540 의 0x23 갈래, SP RMS_SHOP_SELLSPECIALITEM):
+  //   분류·번호·내구도가 같은 줄만, 값이 1 보다 크면 값/4 × 개수, 아니면 값 그대로 (개수를 곱하지 않는다) 만큼 생명수(내구 4)를 준다.
+  //   생명수가 이미 40억이면 0xd. 남은 수는 0 이상 10000 미만일 때만 늘린다
+  sellSpecial(p, shop, slot, n) {
+    const it = p.inv[slot], d = durOf(it);
+    const e = shop.find(q => q[0] === it.k && q[1] === it.i && q[5] === d && (q[4] & 2)); if (!e) return;
+    n = Math.min(n, it.n);
+    const gain = e[6] > 1 ? Math.floor(e[6] / 4) * n : e[6];
+    const st = p.inv.find(x => x.k === 6 && x.i === 200 && durOf(x) === 4);
+    if (st && st.n >= 4000000000) { this.story.msg(p, 0xd); return; }
+    it.n -= n; if (it.n <= 0) p.inv.splice(slot, 1);
+    if (e[2] >= 0 && e[2] < 10000) e[2] += n;
+    if (gain > 0) this.giveItem(p, 6, 200, gain);
+    this.sendInv(p); this.sendStat(p);
   }
   // ---------- 아이템 ----------
   // 빠른 창 기술 칸 (ProcessRegisterSkill 0x42b240): 1 = 보통 기술 → +0x4020, 2 = 특수 기술 → +0x4022. SendSetUserSkill(3, 칸, 기술)

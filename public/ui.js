@@ -159,9 +159,10 @@ const UI = (() => {
   setInterval(drawChr, 250);
 
   // 상점 창: 여섯 칸 × 네 줄. Buy = 상점이 파는 물건, Sell = 내 소지품 중 상점이 사 주는 물건
+  //  특수 상점(35)은 내구도(b8)까지 같아야 사 준다 (CShopManager::FindItem). 파는 값은 서버가 보내는 값 >> 2 (ProcessGetShopBuyList 0x42a37e)
   function shopList() {
     if (shopMode === 'buy') return shop.items.filter(q => q.sells).map(q => ({ ...q, n: q.n < 0 ? 1 : q.n, stock: q.n }));
-    return inv.items.map((it, slot) => { const q = shop.items.find(s => s.k === it.k && s.i === it.i && s.buys); return q ? { ...it, slot, price: Math.floor(q.price / shop.div) } : null; }).filter(Boolean);
+    return inv.items.map((it, slot) => { const q = shop.items.find(s => s.k === it.k && s.i === it.i && s.buys && (s.b8 === undefined || s.b8 === it.b8)); return q ? { ...it, slot, price: Math.floor(q.price / shop.div) } : null; }).filter(Boolean);
   }
   function drawShop() {
     if (!shop) return;

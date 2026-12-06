@@ -63,8 +63,8 @@
 | 0x1d6 | ProcessCure | 구현 | O |
 | 0x1da | ProcessMoveJail | 구현 | O |
 | 0x1f4 | ProcessGetShopSellList | 구현 — 군단 상점(1~24)이면 세금. 주인 군단 0, 같은 진영 절반, 다른 진영 두 배 (0x4292c2~0x429431, war.js shopTaxFor) | O |
-| 0x1f6 | ProcessUserBuyItem | 구현 | O |
-| 0x1f8 | ProcessUserSellItem | 구현 | O |
+| 0x1f6 | ProcessUserBuyItem | 구현 — 35 특수 상점은 생명수(6/200, 창 1·3)로 산다. 모자라면 0x1ad, 남은 수는 10000 미만일 때만 준다 (RMS_SHOP_BUYSPECIALITEM) | O |
+| 0x1f8 | ProcessUserSellItem | 구현 — 35 는 내구도까지 맞는 줄만, 값>1 이면 값/4×개수, 아니면 값 그대로 생명수(내구 4) (RMS_SHOP_SELLSPECIALITEM) | O |
 | 0x1fa | ProcessGetShopBuyList | 구현 — 파는 값에는 세금이 없다 (0x42a260 에 세율을 읽는 곳이 없음) | O |
 | 0x386 | ProcessInformUserSelection | 구현 | O |
 | 0x3b6 | ProcessExchangeSellItem | 구현 | O |

@@ -156,7 +156,7 @@ CIS +0x26 명성 단계(서버 UpdateCIS 0x463c3d: 명성 > 0 → ⌊(명성−1
   - 맵에 생기는 특수 아이템은 내구 4 (GenerateAndAddSpecialItem 0x462600; 2002년 행사 기간·특정 맵 조건이면 −1).
   - 내구를 정하는 곳 전부 (svMapServer 의 CSpecialItem::InsertItem 0x48f58c 는 0x46275a 한 곳, 나머지는 저장 프로시저):
     맵 생성 4 (몬스터가 떨어뜨림 0x478bee·0x478f36), RMS_SENDPOISONMAIL 6/67 4, RMS_SENDBATTLEPRIZETMAIL 6/74 4 (배틀리그, 뺌),
-    RMS_ARMY_SENDARMYBASEGAIN·SENDARMYSHOPGAIN 6/1·10·15·26… 4 (군단), RMS_SHOP_BUYSPECIALITEM 은 특수 상점 표 값 (화폐 6/200 이 우리 자료에 없어 해당 없음),
+    RMS_ARMY_SENDARMYBASEGAIN·SENDARMYSHOPGAIN 6/1·10·15·26… 4 (군단), RMS_SHOP_BUYSPECIALITEM 은 특수 상점 표 값 (4.503 자료에서 넣음, 거의 다 4), SELLSPECIALITEM 이 주는 생명수는 4,
     RMS_TRYMAKEMYSTERYPILL·USEMYSTERYPILL 6/66 은 내구 칸을 넣지 않는다 (먹는 것이라 깎기 대상이 아님). 일반 상점(shops.json)에는 분류 6 이 없다.
     그래서 우리는 내구가 없으면 4 로 둔다 (iis.js durOf).
   - 지워진 것은 서버 메모리에 남고 다음 접속에서 빠진다 (CSpecialItem::GetUserItem). 우리는 e.gone 으로 표시하고 읽을 때 뺀다.
