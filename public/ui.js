@@ -156,6 +156,9 @@ const UI = (() => {
     for (const b of document.querySelectorAll('.stb')) { b.classList.toggle('can', stat.bonus > 0); }
   }
   for (const b of document.querySelectorAll('.stb')) b.onclick = () => { if (stat && stat.bonus > 0) send({ t: 'bonus', stat: b.dataset.s }); };
+  // 오른쪽 단추: 보너스가 10 이상이면 0x106 을 열 번 보낸다 (Zeus 클라이언트 CxDXCButtonAddon::OnRButtonUp 이 +0x208 을 세우고,
+  //   스탯 단추 처리 0x10081200 이 그것을 보면 열 번 보낸다. 10 미만이면 아무 일 없음)
+  for (const b of document.querySelectorAll('.stb')) b.oncontextmenu = ev => { ev.preventDefault(); if (stat && stat.bonus >= 10) for (let i = 0; i < 10; i++) send({ t: 'bonus', stat: b.dataset.s }); };
   setInterval(drawChr, 250);
 
   // 상점 창: 여섯 칸 × 네 줄. Buy = 상점이 파는 물건, Sell = 내 소지품 중 상점이 사 주는 물건
