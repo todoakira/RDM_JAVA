@@ -180,3 +180,23 @@
 | 0x7a8 | ProcessOpenArmyBaseShop | 구현 (server/army.js, war.js) | O |
 | 0x7ae | ProcessClickChangeAgitTaxRate | 구현 (server/army.js, war.js) | O |
 | 0x7b0 | ProcessClickDeclareWar | 구현 (war.js warTargets, 0x4157b0) | O |
+
+## 4.4 패킷 (4.4 ProcessPacket 0x40c030, 3944 에는 없음)
+
+| 패킷 | 원작 함수 | 상태 | 근거 |
+|---|---|---|---|
+| 0x836 | ProcessSelectWeddingMenu | 구현 (server/wedding.js menu) | O |
+| 0x838 | ProcessReserveWedding | 구현 (reserve) | O |
+| 0x83c | ProcessEditWeddingInviteList | 구현 (editInvite) | O |
+| 0x83e | ProcessSendWeddingInviteMail | 구현 (inviteMail) | O |
+| 0x840 | ProcessResultWeddingGroom | 구현 (groom) | O |
+| 0x842 | ProcessResultWeddingSpouseRequest | 구현 (spouseAnswer) | O |
+| 0x844 | ProcessResultWeddingOfficiator | 구현 (officiator) | O |
+| 0x846 | ProcessResultWeddingOfficiatorRequest | 구현 (officiatorAnswer) | O |
+| 0x848 | ProcessResultWeddingPayment | 구현 (payment) | O |
+| 0x84a | ProcessResultWeddingBride | 구현 (bride) | O |
+| 0x868 | ProcessResultWeddingGift | 구현 (gift) | O |
+| 0x86a | ProcessResultWeddingState | 구현 (stateAnswer) | O |
+| 0x86c | ProcessRequestLoveByMarried | 구현 (love) | O |
+| 0x4c6 | ProcessUseWarpKey | 구현 (world.js warpKeyUse) | O |
+| 0x10c | ProcessUseBonus (10개) | 구현 (오른쪽 단추로 0x106 열 번) | O |

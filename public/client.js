@@ -794,6 +794,7 @@ addEventListener('keydown', e => {
         const done = () => { $('say').value = ''; $('say').blur(); $('chatbar').style.display = 'none'; e.preventDefault(); };
         if (['xy', 'XY', '좌표', '위치'].includes(c0) && me) { log(esc(UI.M0(0xa3).replace('%s', UI.msg(0, 6, map.id) || '').replace('%d', me.x).replace('%d', me.y)), 'sys'); done(); return; }   // 0/0/0xa3 (맵 이름은 6/1)
         if (['gudsh', '형노'].includes(c0) && me) { log(esc(UI.M0(0x59).replace('%d', map.id).replace('%d', me.x).replace('%d', me.y)), 'sys'); done(); return; }       // 0/0/0x59 (맵 번호)
+        if (['사랑해', 'love'].includes(c0)) { send({ t: 'wd', a: 'love' }); done(); return; }   // Zeus 0x10083ba0: 배우자에게 0x86c
         if (c0 === 'hp') { dmgShow = !dmgShow; done(); return; }                                 // rm3944cl NewDmgShowSwitch: `hp
         if (c0 === 'gchat') { showWorld = !showWorld; done(); return; }
         if (c0 === 'achat') { showAlly = !showAlly; done(); return; }
@@ -1000,6 +1001,8 @@ const handlers = {
   quest(m) { UI.quest(m); },
   // 우편 (서버 패킷 0x1c3 우편함 열기, 0x1af~0x1b3 목록, 0x1b5~0x1b9 읽기, 0x1bb 지우기, 0x1bd 쓰기 시작, 0x1bf 아이템 받기, 0x1c1 우편 알림)
   army(m) { ArmyUI.handle(m); },
+  wd(m) { WeddingUI.handle(m); },
+  warpkey() { WeddingUI.warpKey(); },
   mailopen() { UI.post.open(); },
   growth(m) { UI.growth(m); },
   maillist(m) { UI.post.list(m); },

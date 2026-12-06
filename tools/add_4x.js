@@ -58,3 +58,73 @@ for (const pg of pages) {
 rows.sort((a, b) => a.instant - b.instant || a.k - b.k || a.i - b.i || b.d - a.d);   // desc 는 내구에만 붙는다
 fs.writeFileSync(path.join(DATA, 'special_shop.json'), JSON.stringify(rows));
 console.log(`특수 상점 ${rows.length} 줄`);
+
+// 3) NPC 이벤트 표 (EventInfo.rse): 4.4 에만 있는 번호를 더한다.
+//    15~22 맵 41·43 으로 가는 이동(15 는 3944 에도 있던 무기점 노점상의 이벤트), 45 종류 90(시그너스 NPC·수정구), 46~48 종류 91~93(결혼), 99
+{
+  const events = JSON.parse(fs.readFileSync(path.join(DATA, 'events.json'), 'utf8'));
+  const t = new TextDecoder('euc-kr').decode(fs.readFileSync(path.join(S44, 'Bin', 'Data', 'Event', 'EventInfo.rse')));
+  let added = 0;
+  for (const line of t.split(/\r?\n/)) {
+    const l = line.split(';')[0].trim(); if (!l) continue;
+    const v = l.split(/\s+/).map(Number); if (v.some(Number.isNaN) || v.length < 2) continue;
+    if (events[v[0]]) continue;
+    events[v[0]] = v.slice(1); added++;
+  }
+  fs.writeFileSync(path.join(DATA, 'events.json'), JSON.stringify(events));
+  console.log(`NPC 이벤트 ${added} 개 더함`);
+}
+
+// 4) 4.4 에 새로 놓인 NPC (Extra000NN.rme). 4.4 는 이름을 영어 식별자로 적었다. 보이는 이름은 같은 인물의 원작 한국어 이름
+//    (Message.ctf 0/5: 60 시그너스남자, 61 시그너스여자, 62 시그너스아이, 82 화동, 86 사회자)을 쓴다.
+//    결혼식장(11)·주택가3(29)·자유의마을(100)은 맵을 4.4 판으로 바꿀 때 함께 들어간다 (아래 5)
+{
+  const NAME = { SignusMale: '시그너스남자', SignusMessenger: '시그너스여자', SignusChild: '시그너스아이', FlowerKid: '화동', Emcee: '사회자' };
+  for (const m of [3, 21]) {
+    const f = path.join(DATA, 'maps', m + '.json'), d = JSON.parse(fs.readFileSync(f, 'utf8'));
+    const t = new TextDecoder('euc-kr').decode(fs.readFileSync(path.join(S44, 'Bin', 'Data', 'Extra', `Extra${String(m).padStart(5, '0')}.rme`)));
+    for (const line of t.split(/\r?\n/)) {
+      const v = line.split(';')[0].trim().split(/\s+/); if (!v[0] || v[0][0] !== '+') continue;
+      const id = v[0].slice(1); if (!NAME[id]) continue;
+      const n = v.slice(1).map(Number);
+      if (d.npcs.some(q => q.name === NAME[id])) continue;
+      d.npcs.push({ name: NAME[id], img: n[0], event: n[1], rect: [n[2], n[3], n[4], n[5]], move: n[6] });
+      console.log(`맵 ${m}: ${NAME[id]} 더함`);
+    }
+    fs.writeFileSync(f, JSON.stringify(d));
+  }
+}
+
+// 5) 4.4 판 맵: 결혼식장(11)·주택가3(29). 3944 의 11 은 어디서도 가는 곳이 없는 병원 맵이고, 4.4 는 이 번호를 결혼식장으로 바꿨다.
+//    그림(assets/maps/11·29.json, 새 바닥 574·575, 물체 3460~3467)은 4.4 클라이언트(Zeus)에서 convert.js·add_walkc·add_links·map_rects 로 만든다:
+//      node tools/convert.js <Zeus 폴더> --map 11,29 (임시 폴더에서) → 그 맵 두 장과 새 그림만 옮긴다
+//    서버 쪽: 이벤트 파일·서버 맵(.smm)은 4.4 것. 11 의 NPC 는 4.4 Extra00011(사회자). 29 는 3944 몬스터·NPC 를 두고 4.4 의 화동만 더한다.
+//    자유의마을은 4.4 에서 100 번이다(그림 파일이 3944 의 300 과 같다). 4.4 Extra00100 의 시그너스남자를 우리 300 에 놓는다.
+{
+  const NAME = { SignusMale: '시그너스남자', FlowerKid: '화동', Emcee: '사회자' };
+  const D44 = path.join(S44, 'Bin', 'Data'), pad = n => String(n).padStart(5, '0');
+  const txt = f => fs.existsSync(f) ? new TextDecoder('euc-kr').decode(fs.readFileSync(f)) : '';
+  const extras = m => txt(path.join(D44, 'Extra', `Extra${pad(m)}.rme`)).split(/\r?\n/).map(l => l.split(';')[0].trim().split(/\s+/)).filter(v => v[0] && v[0][0] === '+' && NAME[v[0].slice(1)])
+    .map(v => { const n = v.slice(1).map(Number); return { name: NAME[v[0].slice(1)], img: n[0], event: n[1], rect: [n[2], n[3], n[4], n[5]], move: n[6] || 0 }; });
+  const index = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'assets', 'maps', 'index.json'), 'utf8'));
+  for (const m of [11, 29]) {
+    const f = path.join(DATA, 'maps', m + '.json'), d = JSON.parse(fs.readFileSync(f, 'utf8')), mi = index.find(x => x.id === m);
+    d.events = {};
+    for (const l of txt(path.join(D44, 'Event', `Event${pad(m)}.rse`)).split(/\r?\n/)) { const s = l.split(';')[0].trim(); if (!s) continue; const v = s.split(/\s+/).map(Number); if (v.length >= 2 && !v.some(isNaN)) d.events[v[0]] = v.slice(1); }
+    // convert.js 와 같은 서버 맵 읽기 (CrsMap::Serialize 0x486af5)
+    const b = fs.readFileSync(path.join(D44, 'Map', `Map${pad(m)}.smm`)); let p = 1 + b[0]; const w = b.readInt32LE(p), h = b.readInt32LE(p + 4); p += 8; p += 1 + b[p]; p += 4;
+    if (w !== mi.w || h !== mi.h) throw new Error(`맵 ${m} 크기 다름`);
+    const ev = Buffer.alloc(w * h); let uw = '', mw = '', xw = '';
+    for (let i = 0; i < w * h; i++) {
+      const hi = b.readUInt32LE(p + i * 8), lo = b.readUInt32LE(p + i * 8 + 4);
+      ev[i] = ((hi & 0x3f) << 2) | (lo >>> 30); uw += ((hi >>> 16) & 1) | ((hi >>> 23) & 2); mw += ((hi >>> 17) & 1) | ((hi >>> 24) & 2); xw += ((hi >>> 18) & 1) | ((hi >>> 25) & 2);
+    }
+    d.ev = ev.toString('base64'); d.walkUser = uw; d.walkMop = mw; if (xw !== uw) d.walkExtra = xw; else delete d.walkExtra;
+    if (m === 11) { d.spawns = []; d.npcs = extras(11); }
+    else for (const n of extras(29)) if (!d.npcs.some(q => q.name === n.name)) d.npcs.push(n);
+    fs.writeFileSync(f, JSON.stringify(d)); console.log(`맵 ${m}: 4.4 이벤트 ${Object.keys(d.events).length} 줄, NPC ${d.npcs.map(n => n.name).join(',')}`);
+  }
+  const f = path.join(DATA, 'maps', '300.json'), d = JSON.parse(fs.readFileSync(f, 'utf8'));
+  for (const n of extras(100)) if (!d.npcs.some(q => q.name === n.name)) { d.npcs.push(n); console.log(`맵 300: ${n.name} 더함`); }
+  fs.writeFileSync(f, JSON.stringify(d));
+}

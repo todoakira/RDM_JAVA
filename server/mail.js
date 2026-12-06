@@ -63,6 +63,7 @@ class Mail {
     const e = this.game.gEvents[ev]; if (!e || p.dead) return;
     if (e[0] === EV_MAILBOX && this.near(p)) p.send({ t: 'mailopen' });
     else if (e[0] === 11) this.game.army.openComputer(p);
+    else if (e[0] === 99) this.game.warpKeyOpen(p);                       // 4.4 워프키 창 (ProcessEvent 0x41f6e8)
     else if (e[0] === 2) this.game.board.open(p, e[1]);
     else if (e[0] === 1 || e[0] === 39) p.world.warp(p, e, Date.now());   // 이동 (0x41f239)
     else if (e[0] >= 23 && e[0] <= 26) p.world.itemEvent(p, ev, e, Date.now());   // 아이템이 생기는 자리 (ProcessEvent 0x420e44~)              // 게시판 (ProcessEvent case 2 → SendOpenBulletinPacket)            // ProcessEvent case 0xb: 군단 컴퓨터

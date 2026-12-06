@@ -65,7 +65,8 @@ const { Groups } = require('./group');
 const { Trades } = require('./trade');   // 이벤트 대본 (NPC 대사, 초보 안내, 퀘스트)   // 기술 (svMapServer.exe UseSkill*, rm3944.dll)         // 원작의 위치·방향·거리 계산
 const { GM } = require('./gm');
 const { Mail } = require('./mail');
-const { Army } = require('./army');      // 군단 (Process*Army*)      // 우편 (ProcessGetMailList 등)
+const { Army } = require('./army');
+const { Wedding, HALL: WEDDING_HALL } = require('./wedding');   // 결혼 (4.4 CMapServerClient::*Wedding*)      // 군단 (Process*Army*)      // 우편 (ProcessGetMailList 등)
 const MOB_TICK = 250;                // 몬스터 처리 주기 (CMopServer::InitializeMopTimer 0x477000)
 const T200 = Math.ceil(200 / MOB_TICK), T400 = Math.ceil(400 / MOB_TICK);   // 몬스터 구조체의 두 대기 단위 (0x10c, 0x108)
 // NPC 무작위 방향 (CNPCServer::GetRandomDir 0x483180): rand() & 7, 0 → 8, 5 → 9
@@ -313,7 +314,8 @@ class World {
     // 혼자 쓰는 맵 (rmServer.ini [MapMulti] 74=1 → +0x3658, LoadMap 0x44622a): 들어오는 사람마다 맵·몬스터·NPC 를 따로 만든다 (CMapServerClient 0x40af27~)
     if (MAP_MULTI.has(this.mapId) && this.instKey !== instKeyOf(this.mapId, p)) return this.game.instance(this.mapId, p).enter(p, x, y, force);
     if (!force) { const r = this.game.gm.redirect(p, this); if (r) { const t = this.game.world(r[0]); if (t && t !== this) { t.enter(p, r[1], r[2], true); return; } if (t) { x = r[1]; y = r[2]; } } }
-    const want = x === undefined ? { x: this.spawn[0], y: this.spawn[1], z: 1 } : { x, y, z: 1 };
+    let want = x === undefined ? { x: this.spawn[0], y: this.spawn[1], z: 1 } : { x, y, z: 1 };
+    if (this.mapId === WEDDING_HALL) { const wp = this.game.wedding.enterPos(p); if (wp) want = wp; }   // 결혼식장: 역할마다 자리 (4.4 SendChangeMapPacket 0x4248e0~)
     const t = this.nearUser(want, 10, true) || this.nearUser(want, 10) || this.nearUser({ x: this.spawn[0], y: this.spawn[1], z: 1 }, 40) || want;
     p.enteredAt = Date.now();                                  // 맵에 들어온 뒤 시간 (+0x4348, OnTimer 가 늘린다)
     // 들어온 뒤 2초는 '준비 안 됨' (+0x4330 = 0, +0x445c = 2000, SendChangeMapPacket 0x43f395). OnTimer(0x43e041~0x43e063)가 시간을 깎아 0 이 되면 1.
@@ -1088,6 +1090,7 @@ class World {
     if (!this.ready(p, now)) return false;                       // +0x4330 == 1 이어야 (0x41f25a)
     const k = Math.floor((e.length - 1) / 4); if (k < 1) return false;
     const j = now % k, to = e[1 + j * 4], pos = [e[2 + j * 4], e[3 + j * 4]];
+    if (to === WEDDING_HALL && !this.game.wedding.canEnter(p)) return false;   // 4.4 ProcessEvent 0x41fbaa → CanEnterWeddingMap
     if (!this.storyGate(p, to)) return false;
     if (!this.battleGate(p, to)) return false;
     const g = this.game.ship.gate(p, to, pos);
@@ -1165,6 +1168,11 @@ class World {
     //   4.4·4.5 서버(0x41f6a0 case 0x14)도 상점을 열 뿐이고, 어느 판도 0x3b7 을 보내지 않는다. 그래서 거래소는 우리가 덧붙인 길로 연다:
     //   대사 뒤에 [생명수 상점 / 거래소] 를 묻는다 (docs/remaining.md 4절)
     if (kind === 20) { p.send({ t: 'chat', id: n.id, name: n.name, text: this.script.line(0x2ba), npc: 1 }); p.exPick = { npc: n.id, shop: e[1] }; p.send({ t: 'ask', ev: -20, options: ['생명수 상점', '거래소'] }); return; }
+    // 종류 90 (4.4 0x41f6a0 case 0x5a, 시그너스 NPC 셋): 맨손으로 말을 걸면 퀘스트 만남(ProcessMeetNpc)을 보고, 할 일이 없으면 NPC 대사 0/7/0x2be.
+    //   새 퀘스트 체계(CTaskManager)는 아직 안 했다 → 늘 대사. 수정구(6/239~241)를 건네 감정하는 쪽도 퀘스트 체계를 따라 아직 안 함
+    if (kind === 90) { p.send({ t: 'chat', id: n.id, name: n.name, text: this.script.line(0x2be), npc: 1 }); return; }
+    // 종류 91~93 (결혼, 4.4 case 0x5b~0x5d): server/wedding.js
+    if (kind === 91 || kind === 92 || kind === 93) { this.game.wedding.npc(p, kind, n); return; }
     if (kind === 43) { this.game.pk.jailor(p); return; }
     if (kind === 1 || kind === 39) { this.warp(p, e, Date.now()); return; }   // 이동 NPC (ProcessEvent 0x41f239)
     if (kind === 2) { this.game.board.open(p, e[1]); return; }        // 게시판 (ProcessEvent case 2)
@@ -1273,12 +1281,16 @@ class World {
   chat(p, text) {
     text = String(text || '').replace(/[\u0000-\u001f]/g, ' ').trim(); text = cutBytes(text, CFG.maxChatBytes);
     if (!text || !this.rateOk(p, 'chatAt', 5000)) return;
+    const stage = this.mapId === WEDDING_HALL ? this.game.wedding.cer.stage : -1;
+    if (stage === 50 && p.wdRole !== 3) return;                  // 결혼식장 주례사 동안은 주례만 말한다 (4.4 ProcessChat 0x43f58e)
     if (this.instKey) { p.send({ t: 'chat', id: p.id, name: p.name, text }); return; }   // 혼자 쓰는 맵 (0x44120d → SendNormalMessage 0x4418d0)
+    if ((stage === 30 || stage === 40) && p.wdRole === 3) { this.near({ x: 2, y: 18, z: 0 }, { t: 'chat', id: 0, name: '+사회자', text }); return; }   // 신랑·신부 입장 때 주례의 말은 사회자 이름으로 (2,18) 에서 (0x43f64e~)
     this.near(p, { t: 'chat', id: p.id, name: p.name, text });
   }
   shout(p, text) {
     text = String(text || '').replace(/[\u0000-\u001f]/g, ' ').trim(); text = cutBytes(text, CFG.maxChatBytes);
     if (!text || !this.rateOk(p, 'shoutAt', 10000)) return;
+    if (this.mapId === WEDDING_HALL && p.wdRole !== 3) return;    // 결혼식장에서 외치기는 주례만 (4.4 0x43f755)
     if (this.instKey) { p.send({ t: 'chat', id: p.id, name: p.name, text, kind: 'shout' }); return; }   // 혼자 쓰는 맵: 레벨 검사 없이 자기에게만 (0x441338 → SendLoudMessage 0x441910)
     if (p.level < 5) { this.game.story.msg(p, 0x17, 5); return; }
     this.regenReset(p);                                          // 0x44137a
@@ -2319,9 +2331,9 @@ class Pills {
 class Game {
   constructor() {
     this.mopInfo = readJson('data', 'mops.json') || {};
-    this.story = new STORY.Story(this); this.subq = new SUBQ.SubQuest(this); this.ship = new SHIP.SpaceShip(this); this.pk = new PKM.PK(this); this.board = new BOARD.Board(this); this.accounts = new ACC.Accounts(this); this.pills = new Pills(); this.groups = new Groups(this); this.trades = new Trades(this); this.mail = new Mail(this); this.army = new Army(this); this.gm = new GM(this, ROOT);
+    this.story = new STORY.Story(this); this.subq = new SUBQ.SubQuest(this); this.ship = new SHIP.SpaceShip(this); this.pk = new PKM.PK(this); this.board = new BOARD.Board(this); this.accounts = new ACC.Accounts(this); this.pills = new Pills(); this.groups = new Groups(this); this.trades = new Trades(this); this.mail = new Mail(this); this.army = new Army(this); this.gm = new GM(this, ROOT); this.wedding = new Wedding(this);
     // 기지 방어물: 기록이 없으면 처음 상태로 (CMapServerServer::InitializeArmyBase), 있으면 맵 131 에 놓는다 (LoadAgitInfo 뒤)
-    setInterval(() => { try { this.army.warTick(Date.now()); this.army.baseScoreTick(); this.army.pointTick(1000); for (const v of this.worlds.values()) for (const q of v.players.values()) this.gm.tick(q, 1000); } catch (e) { console.error('[전쟁]', e.message); } }, 1000).unref();   // 기지 점수: CMapServerServer::OnTimer (Nw200 서버 루프가 부른다, 고정 주기 값 없음 → 1초)   // 맵센터 전쟁 시간 관리 (0x401670)
+    setInterval(() => { try { this.warpKeyTick(); this.army.warTick(Date.now()); this.army.baseScoreTick(); this.army.pointTick(1000); for (const v of this.worlds.values()) for (const q of v.players.values()) this.gm.tick(q, 1000); } catch (e) { console.error('[전쟁]', e.message); } }, 1000).unref();   // 기지 점수: CMapServerServer::OnTimer (Nw200 서버 루프가 부른다, 고정 주기 값 없음 → 1초)   // 맵센터 전쟁 시간 관리 (0x401670)
     setImmediate(() => { try { if (!Object.keys(this.army.baseGuards()).length) this.army.initBase(); else this.army.placeGuards(); } catch (e) { console.error('[기지]', e.message); } });
     this.lang = 1;                                               // 서버 설정 rmServer.ini [Info] Lang=1 (+0x3664, 0x445e40)
     this.gEvents = readJson('data', 'events.json') || {}; this.shops = readJson('data', 'shops.json') || {};
@@ -2478,7 +2490,7 @@ class Game {
   save(p) {
     const d = { auth: p.auth, skills: p.skills, chr: p.chr, level: p.level, exp: p.exp, bonus: p.bonus, base: p.base, inv: p.inv, equip: p.equip, quick: p.quick || null, money: p.money, bank: p.bank, fame: p.fame,
       hp: p.hp, mp: p.mp, sp: p.sp, dp: p.dp, dead: p.dead, map: p.world.mapId, x: p.x, y: p.y, story: p.story || 0, qitems: p.qitems || null, mails: p.mails || [],
-      bonus2: p.bonus2 || 0, sbonus: p.sbonus || 0, stotal: p.stotal || 0, tau: p.tau || 0, sigBank: p.sigBank || null, qsk: p.qsk || null, pkCount: p.pkCount || 0, pkPen: p.pkPen || 0, pkDecay: p.pkDecay || 0, legal: p.legal || null, inoc: Array.isArray(p.inoc) && p.inoc.some(v => v > 0) ? p.inoc : null, subq: p.subq && p.subq.state ? p.subq : null, hairColor: p.hairColor ?? 255, clothColor: p.clothColor ?? 255, dyeV: 1 };   // 원작 DB 칸 Bonus2·SBonus·STotalBonus·SubQuest*
+      bonus2: p.bonus2 || 0, sbonus: p.sbonus || 0, stotal: p.stotal || 0, tau: p.tau || 0, sigBank: p.sigBank || null, qsk: p.qsk || null, pkCount: p.pkCount || 0, pkPen: p.pkPen || 0, pkDecay: p.pkDecay || 0, legal: p.legal || null, inoc: Array.isArray(p.inoc) && p.inoc.some(v => v > 0) ? p.inoc : null, subq: p.subq && p.subq.state ? p.subq : null, hairColor: p.hairColor ?? 255, clothColor: p.clothColor ?? 255, dyeV: 1, spouse: p.spouse || '' };   // 원작 DB 칸 Bonus2·SBonus·STotalBonus·SubQuest*
     try { fs.mkdirSync(path.join(ROOT, 'save'), { recursive: true }); fs.writeFileSync(this.saveFile(p.name), JSON.stringify(d)); } catch (e) { console.log('저장 실패', p.name, e.message); }
   }
   // 비밀번호: 처음 들어온 이름이면 그 비밀번호로 캐릭터를 만들고, 있던 이름이면 맞는지 확인한다.
@@ -2504,7 +2516,7 @@ class Game {
       base: { str: F.BASE_STAT, spi: F.BASE_STAT, dex: F.BASE_STAT, pow: F.BASE_STAT } };
     let d = null; try { if (fs.existsSync(this.saveFile(name))) d = JSON.parse(fs.readFileSync(this.saveFile(name), 'utf8')); } catch (e) { console.log('저장 파일 읽기 실패', name, e.message); }
     if (d) {
-      for (const k of ['chr', 'level', 'exp', 'bonus', 'base', 'inv', 'money', 'fame', 'bonus2', 'sbonus', 'stotal', 'tau', 'qsk', 'pkCount', 'pkPen', 'pkDecay', 'legal', 'inoc', 'hairColor', 'clothColor']) if (d[k] !== undefined && d[k] !== null) p[k] = d[k];
+      for (const k of ['chr', 'level', 'exp', 'bonus', 'base', 'inv', 'money', 'fame', 'bonus2', 'sbonus', 'stotal', 'tau', 'qsk', 'pkCount', 'pkPen', 'pkDecay', 'legal', 'inoc', 'hairColor', 'clothColor', 'spouse']) if (d[k] !== undefined && d[k] !== null) p[k] = d[k];
       if (!d.dyeV) { if (!p.hairColor) p.hairColor = 255; if (!p.clothColor) p.clothColor = 255; }   // 예전 저장은 0 이 '염색 안 함'이었다. 원작 기본값은 255 (tblGameID Color1·Color2 DEFAULT 255)
       if (d.sigBank) p.sigBank = d.sigBank;
       if (d.subq && d.subq.state) p.subq = d.subq;
@@ -3053,6 +3065,28 @@ class Game {
   //   경품표(tblItemChestList8 / tblItemDreamBoxList8 → data/chest.json / data/dreambox.json)에서 아직 안 쓴 첫 줄을 골라
   //   상자를 하나 없애고 경품을 우편으로 보낸다. 경품표가 비어 있으면 상자는 그대로 둔다 (원작 DB 에도 줄이 없다. 운영자가 채우는 표).
   //   프로시저가 끝나면 어느 쪽이든 메시지 0x1b5 (상자 이름)
+  // 워프키 (4.4): 맵 204 의 클릭 영역 이벤트 99 (EventInfo 99 = 종류 99) → 창 0x4c5 (SendOpenWarpKeyWindow 0x40d740). 거래 중이면 0xa0, 성장 창이면 0x182
+  warpKeyOpen(p) {
+    if (p.world.mapId !== 204) return;                           // ProcessEvent 0x421b34
+    if (p.trade) return this.story.msg(p, 0xa0);
+    if (p.growing) return this.story.msg(p, 0x182);
+    p.send({ t: 'warpkey' });
+  }
+  // 창의 칸에 올린 워프키 6/214 (패킷 0x4c6, ProcessUseWarpKey 0x40d7a0 → CMapServerServer 0x464410): 하나 없애고 70초 뒤 맵 204 의 모두를 맵 189 로
+  warpKeyUse(p, slot) {
+    const e = p.inv[slot]; if (!e || e.k !== 6 || e.i !== 214) return;
+    const w = p.world; if (w.mapId !== 204) return;
+    if (w.warpKey >= 0) { this.story.msg(p, 0x1b8); this.story.msg(p, 0x1b8); return; }   // 이미 누가 돌렸다: 원작은 앞 검사와 뒤 갈래에서 0x1b8 을 두 번 보낸다
+    if (--e.n <= 0) p.inv.splice(slot, 1); this.sendInv(p);
+    w.warpKey = 70000; this.story.msg(p, 0x1b6);
+  }
+  // OnTimer (0x44496c~): 남은 시간에서 한 번 도는 시간(+0x75e0 = 1000)을 빼고 맵 모두에게 0x1b7 (초, 맵 189 이름). 다 되면 맵 189 의 기본 자리 (24,52) 로 (GetDefaultPIS 0x461870, 맵 189 → 0x461f36)
+  warpKeyTick() {
+    const w = this.worlds.get(204); if (!w || !(w.warpKey >= 0)) return;
+    if (w.warpKey > 1000) { w.warpKey -= 1000; const name = (this.mapIndex.get(189) || {}).name || ''; for (const q of w.players.values()) this.story.msg(q, 0x1b7, Math.trunc(w.warpKey / 1000), name); return; }
+    w.warpKey = -1;
+    for (const q of [...w.players.values()]) this.gotoMap(q, 189, 24, 52);
+  }
   useChest(p, slot, e, i) {
     const file = i === 213 ? 'chest.json' : 'dreambox.json', key = i === 213 ? 'chestList' : 'dreamList';
     const L = this[key] ||= (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', file), 'utf8')); } catch { return []; } })();

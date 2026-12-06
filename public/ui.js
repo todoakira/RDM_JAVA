@@ -332,6 +332,7 @@ const UI = (() => {
       if (under && bankDrop(under, d)) return;
       if (under && window.safeDrop && window.safeDrop(under, d)) return;
       if (under && window.xsDrop && window.xsDrop(under, d)) return;
+      if (under && window.wkDrop && window.wkDrop(under, d)) return;
       if (under && el('winPost2').contains(under) && post.drop(d)) return;
       if (under && growth && el('grslot').contains(under) && typeof d.slot === 'number') { growth.slot = d.slot; growth.it = d.it; drawGrowth(); send({ t: 'growthput', slot: d.slot }); return; }   // 성장 창 칸에 놓기 → 0x4be
       if (!under || under.id !== 'cv' || !window.dropTarget) return;

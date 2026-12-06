@@ -20,19 +20,19 @@
 
 | 기능 | 4.4 패킷 (클라이언트 → 서버) | 서버 함수·DB | 이벤트 종류 |
 |---|---|---|---|
-| 결혼 | 0x836 메뉴, 0x838 예약, 0x83c 초대 명단, 0x83e 초대장 우편, 0x840 신랑, 0x842 배우자 요청, 0x844 주례, 0x846 주례 요청, 0x848 비용, 0x84a 신부, 0x868 축의금, 0x86a 상태, 0x86c 배우자에게 가기 | ProcessReserveWedding 등, ProcessWeddingCeremony, CWeddingReserve·CWeddingInviteList (tblWeddingReserve%d, tblWeddingInviteList%d), 축하 우편 SP | 91 결혼 메뉴 (결혼반지 6/242 필요), 92 예식, 93 확인 |
+| 결혼 | 0x836 메뉴, 0x838 예약, 0x83c 초대 명단, 0x83e 초대장 우편, 0x840 신랑, 0x842 배우자 요청, 0x844 주례, 0x846 주례 요청, 0x848 비용, 0x84a 신부, 0x868 축의금, 0x86a 상태, 0x86c 배우자에게 가기 | ProcessReserveWedding 등, ProcessWeddingCeremony, CWeddingReserve·CWeddingInviteList (tblWeddingReserve%d, tblWeddingInviteList%d), 축하 우편 SP | 91 결혼 메뉴 (결혼반지 6/242 필요), 92 예식, 93 확인 — **넣음** (docs/wedding.md) |
 | 새 퀘스트 체계 | 0x1e2 퀘스트 시작 대답, 0x388 퀘스트 고르기 | CQuestManager·CTaskManager·CScriptManager, DB 표 tblQuestInfo·Task·Script·Text·tblUserQuest. 모든 NPC 이벤트에서 ProcessMeetNpc | 90 퀘스트 아이템 감정 |
-| 워프 키 | 0x4c6 | ProcessUseWarpKey, 창 0x182 | — |
+| 워프 키 | 0x4c6 | ProcessUseWarpKey (맵 204, 70초 뒤 맵 189) | 99 — **넣음** (docs/wedding.md 끝) |
 | 은행 비밀번호 | 0x5b6 확인, 0x5b8 메뉴, 0x5ba 바꾸기 | CUserDB::ChangeBankPass | — |
 | 우편 비밀번호 | 0x1c6 확인, 0x1ca 바꾸기 | CUserDB::ChangeMailPass | — |
 | 배틀필드 (서버 모드 -BattleField, 맵 205~210) | 0x1de 들어가기, 0x1e0 나가기 | ProcessBattleField, CGameBattleDB, 생존 점수 | — |
 | 보물상자·드림박스 | — (아이템 쓰기) | CItemLottery::UseItemChest·UseItemChest2·UseItemDreamBox (SP RMS_ITEMCHEST_USEITEM·USEITEM2, tblItemChestList%d) | — |
 | 보너스 한 번에 10 올리기 | 0x10c (0x106 은 3944 처럼 1) | ProcessUseBonus 의 개수 인자 10 | — |
 | 보너스 포인트 DB | — | CUserDB::BonusPoint_Add·Use (SP RMS_BONUSPOINT_ADD·USE) | — |
-| 배경 음악 바꾸기 | — | SendSetBackgroundMusic (0x86d), SendAllSetBackgroundMusic | — |
+| 배경 음악 바꾸기 | — | SendSetBackgroundMusic (0x86d), SendAllSetBackgroundMusic | — **넣음** (결혼식) |
 | 몬스터 체계 바뀜 | — | Mop.rsm 하나에 모든 맵 몬스터, MopEquip(레벨대별 장비), MopDropItem(레벨대별 떨굼), SendMopLevelRange | — |
 | 비정상 행동 기록 | — | CAbnormalActionLog (ItemCopy, MoveSpeed, AbnormalSpeed, ItemTradePacketHack 등) | — |
-| 이벤트 99 | — | — | 99 |
+| 이벤트 99 | — | 맵 204 워프키 창 (ProcessEvent 0x41f6e8) | 99 — **넣음** |
 
 그 밖에 4.4 에서 이름만 새로 생긴 함수(공격·체력·경험치 계산을 CMapServerServer 로 옮긴 것 등)는 같은 일을 하는 3944 함수가 있어 따로 적지 않았다.
 3944 에만 있고 4.4 에 없는 것: 이야기 퀘스트(카샴·회상·보조 퀘스트 SubQuest.ini), 3944 쪽 몬스터 파일(맵별 Mop000NN.rsm). 우리 서버는 3944 쪽을 따른다.
@@ -58,6 +58,8 @@
 - 4.4 의 NPC 파일은 이름을 영어 식별자로 바꾸고 일부 NPC 의 자리·무작위 이동 값을 바꿨다 (맵 1·3·11·15·18·21·27·29·75·98~108).
 - 3944 에만 있는 맵: 300~316 (우리 서버에 있음).
 - 맵 이벤트 파일(EventNNNNN.rse)·상점 파일은 많은 맵에서 내용이 다르다. 한 줄씩 비교는 아직 안 했다.
+- 넣은 것 (tools/add_4x.js 5): 결혼식장 11 (Zeus 그림 + 4.4 서버 맵·이벤트·사회자), 주택가3 29 (Zeus 그림 + 4.4 서버 맵·이벤트, 3944 몬스터·NPC 에 화동), 시그너스남자를 자유의마을에 (4.4 의 100 = 우리 300, 그림 파일이 같다).
+- Zeus 클라이언트 맵 248 장 중 126 장이 RMA 와 다르다. 대부분 배틀 리그(StageMode·BattleArena·Backyard, 빼기로 함) 맵이거나 3944 이야기 맵(93~96 시그너스, 137~141 천공도시)을 새로 짠 것이라 3944 퀘스트와 맞지 않는다. 결혼에 필요한 11·29 만 바꿨다. 나머지는 아직 안 함 (3944 이야기를 버려야 하는 것들).
 
 ### DB 저장 프로시저
 - 4.4 에 새로 있는 것 중 게임 기능: RMS_ADDUSERSPECIALITEM, RMS_BONUSPOINT_ADD·USE, RMS_ITEMCHEST_USEITEM2, RMS_ITEMLOTTERY_REGISTER·SHUFFLE·EVENT_REGIST, RMS_DECREASESHOPTIME, RMS_MOVEITEMFROMTIMETOUSER, 배틀 아레나·배틀필드 쪽.

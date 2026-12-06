@@ -142,6 +142,8 @@ wss.on('connection', ws => {
     else if (m.t === 'mailsend') game.mail.send(player, m.title, m.text, m.att);
     else if (m.t === 'mailget') game.mail.getItem(player, m.i | 0, m.slot | 0);
     else if (m.t === 'bonus') game.useBonus(player, m.stat);
+    else if (m.t === 'wd') game.wedding.handle(player, m);
+    else if (m.t === 'warpkey') game.warpKeyUse(player, m.slot | 0);               // 0x4c6                            // 결혼 (패킷 0x836~0x86c)
     else if (m.t === 'pickup') world.pickupCmd(player, m.id, m.run);
     else if (m.t === 'drop') world.dropCmd(player, m.what, m.n, { x: m.x, y: m.y, z: m.z });
     else if (m.t === 'give') world.giveCmd(player, m.name, m.what, m.n);
