@@ -20,10 +20,18 @@ const ArmyUI = (() => {
     document.body.appendChild(d); return d;
   }
   // 그림 단추: 위·아래 두 칸 (보통, 눌림)
+  // 단추 글: 원작 단추는 글을 _DIRECT_BUTTON_DESC +0x118·+0x11c 자리에 흰색(+0x120)으로, 누르면 (+2,+2) 밀려 그린다 (ExStage CxDXCButton::Draw 0x100104b0).
+  //   자리는 창 만들기마다 desc 를 따라가 뽑았다 (tools/btndesc.py). 글 번호 → [x, y]
+  const BTXT = { 0xe3: [10, 5], 0xe6: [16, 5], 0xe7: [16, 5], 0xe8: [16, 5], 0xf3: [16, 5], 0xf4: [20, 5], 0xf5: [20, 5], 0xf6: [20, 5], 0xf7: [16, 5], 0xf8: [16, 5], 0xf9: [16, 5], 0xfa: [20, 5], 0xfb: [16, 5], 0xfc: [27, 5], 0xfd: [38, 5], 0xfe: [27, 5], 0xff: [20, 5], 0x10f: [20, 5], 0x110: [20, 5], 0x114: [25, 5], 0x115: [25, 5], 0x116: [37, 5], 0x11e: [25, 5], 0x11f: [45, 5], 0x128: [12, 5], 0x129: [30, 5], 0x12b: [37, 5], 0x12c: [7, 5], 0x12d: [30, 5], 0x131: [13, 5], 0x132: [33, 5], 0x133: [45, 5], 0x137: [32, 5], 0x138: [40, 5], 0x139: [32, 5], 0x13b: [5, 3], 0x13e: [35, 5], 0x13f: [35, 5], 0x143: [8, 5], 0x144: [20, 5], 0x145: [15, 5], 0x146: [15, 5], 0x147: [15, 5], 0x1ae: [28, 5] };
   function btn(d, img, x, y, w, h, fn, label) {
     const b = document.createElement('div'); b.className = 'pbtn';
     b.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px;background-image:url(assets/int/${img}.png)`;
-    if (label) { b.textContent = label; b.style.cssText += ';color:#fff;font:12px var(--uf);line-height:' + h + 'px;text-align:center;white-space:pre'; }   // 단추 글은 그림자 없이 (ExStage CxDXCButton::Draw 0x100104b0, TextOut 바탕 = 색 열쇠)
+    if (label != null) {
+      const t = typeof label === 'number' ? M0(label) : label, at = typeof label === 'number' && BTXT[label];
+      const sp = document.createElement('span'); sp.className = 'pbt'; sp.textContent = t;
+      sp.style.cssText = at ? `left:${at[0]}px;top:${at[1]}px` : `left:0;top:0;width:100%;line-height:${h}px;text-align:center`;
+      b.appendChild(sp);
+    }
     b.onclick = fn; d.appendChild(b); return b;
   }
   // 글 칸은 그림자 없이, 줄 간격 14 (CxDXCStatic)
@@ -36,9 +44,9 @@ const ArmyUI = (() => {
     const d = win('arComp', 489, 146, 130);
     if (!d.dataset.ok) {
       d.dataset.ok = 1;
-      btn(d, 490, 24, 18, 97, 23, () => A({ a: 'reserves' }), M0(0xe6).trim());
-      btn(d, 490, 24, 44, 97, 23, () => A({ a: 'try' }), M0(0xe7).trim());
-      btn(d, 490, 24, 69, 97, 23, () => UI.msgBox(M0(0x101), ['ok', 'cancel'], (y, v) => { if (y) A({ a: 'login', password: v }); }, true), M0(0xe8).trim());
+      btn(d, 490, 24, 18, 97, 23, () => A({ a: 'reserves' }), 0xe6);
+      btn(d, 490, 24, 44, 97, 23, () => A({ a: 'try' }), 0xe7);
+      btn(d, 490, 24, 69, 97, 23, () => UI.msgBox(M0(0x101), ['ok', 'cancel'], (y, v) => { if (y) A({ a: 'login', password: v }); }, true), 0xe8);
       btn(d, 553, 42, 99, 60, 20, () => hide(d));
     }
     show(d);
@@ -222,7 +230,7 @@ const ArmyUI = (() => {
       d.dataset.ok = 1;
       const act = [() => A({ a: 'ltmenu' }), () => allyMenu(), () => A({ a: 'warmanage' }), () => bulletin(), () => A({ a: 'members' }), () => cmdMenu(), () => A({ a: 'agitmanage' }), () => A({ a: 'basemanage' }),
         () => UI.msgBox(M0(0x65), ['yes', 'no'], y => { if (y) { A({ a: 'breakup' }); hide(d); } })];
-      d._btns = act.map((fn, k) => { const b = btn(d, 493, 19, Z20_TOP[k], 97, 23, () => { if (!b._off) fn(); }, M0(0xf3 + k).trim()); return b; });
+      d._btns = act.map((fn, k) => { const b = btn(d, 493, 19, Z20_TOP[k], 97, 23, () => { if (!b._off) fn(); }, 0xf3 + k); return b; });
       btn(d, 553, 35, 281, 60, 20, () => hide(d));
     }
     d._btns.forEach((b, k) => { const off = kind === 2 && MNG_OFF.includes(k); b._off = off; b.style.backgroundPosition = off ? '0 -46px' : '0 0'; b.style.color = off ? '#a0a0a0' : '#fff'; b.style.cursor = off ? 'default' : ''; });
@@ -233,8 +241,8 @@ const ArmyUI = (() => {
     const d = win('arBul', 494, 190, 108);
     if (!d.dataset.ok) {
       d.dataset.ok = 1;
-      btn(d, 495, 22, 19, 148, 23, () => { A({ a: 'notice' }); hide(d); }, M0(0x11e).trim());
-      btn(d, 495, 22, 44, 148, 23, () => { A({ a: 'notice', kind: 2 }); hide(d); }, M0(0x11f).trim());
+      btn(d, 495, 22, 19, 148, 23, () => { A({ a: 'notice' }); hide(d); }, 0x11e);
+      btn(d, 495, 22, 44, 148, 23, () => { A({ a: 'notice', kind: 2 }); hide(d); }, 0x11f);
       btn(d, 553, 64, 76, 60, 20, () => hide(d));
     }
     show(d);
@@ -244,8 +252,8 @@ const ArmyUI = (() => {
     const d = win('arCmd', 494, 190, 108);
     if (!d.dataset.ok) {
       d.dataset.ok = 1;
-      btn(d, 495, 22, 19, 148, 23, () => pwWin('cmdpw'), M0(0x128).trim());
-      btn(d, 495, 22, 44, 148, 23, () => UI.msgBox(M0(0x12a), ['ok', 'cancel'], (y, v) => { if (y && v) A({ a: 'transfer', name: v }); }, true), M0(0x129).trim());
+      btn(d, 495, 22, 19, 148, 23, () => pwWin('cmdpw'), 0x128);
+      btn(d, 495, 22, 44, 148, 23, () => UI.msgBox(M0(0x12a), ['ok', 'cancel'], (y, v) => { if (y && v) A({ a: 'transfer', name: v }); }, true), 0x129);
       btn(d, 553, 64, 76, 60, 20, () => hide(d));
     }
     show(d);
@@ -288,10 +296,10 @@ const ArmyUI = (() => {
     const d = win('arLt', 483, 210, 164);
     if (!d.dataset.ok) {
       d.dataset.ok = 1;
-      d._btns = [btn(d, 484, 23, 20, 160, 23, () => employ('lt'), M0(0xfc).trim()),
-        btn(d, 484, 23, 46, 160, 23, () => ltChange(), M0(0xfd).trim()),
-        btn(d, 484, 23, 73, 160, 23, () => A({ a: 'permclick' }), M0(0xfe).trim()),
-        btn(d, 484, 23, 99, 160, 23, () => A({ a: 'ltpwclick' }), M0(0xff).trim())];
+      d._btns = [btn(d, 484, 23, 20, 160, 23, () => employ('lt'), 0xfc),
+        btn(d, 484, 23, 46, 160, 23, () => ltChange(), 0xfd),
+        btn(d, 484, 23, 73, 160, 23, () => A({ a: 'permclick' }), 0xfe),
+        btn(d, 484, 23, 99, 160, 23, () => A({ a: 'ltpwclick' }), 0xff)];
       d._btns.forEach(b => { const f = b.onclick; b.onclick = e => { if (!b._off) f(e); }; });
       btn(d, 457, 74, 131, 60, 20, () => hide(d));
     }
@@ -372,8 +380,8 @@ const ArmyUI = (() => {
     const d = win('arAlly', 522, 129, 105);
     if (!d.dataset.ok) {
       d.dataset.ok = 1;
-      btn(d, 523, 18, 16, 93, 23, () => A({ a: 'allyclick' }), M0(0x10f).trim());
-      btn(d, 523, 18, 42, 93, 23, () => A({ a: 'allybreakclick' }), M0(0x110).trim());
+      btn(d, 523, 18, 16, 93, 23, () => A({ a: 'allyclick' }), 0x10f);
+      btn(d, 523, 18, 42, 93, 23, () => A({ a: 'allybreakclick' }), 0x110);
       btn(d, 553, 34, 72, 60, 20, () => hide(d));
     }
     show(d);
@@ -416,7 +424,7 @@ const ArmyUI = (() => {
         const b = btn(d, 561, 48 + 15 * ((k - 1) % 10), 170 + 16 * Math.floor((k - 1) / 10), 15, 15, () => { if (!b.dataset.off) A({ a: 'agitclick', n: k }); }, String(k));
         b.id = 'arAg' + k; b.style.fontSize = '9px'; b.onmouseenter = () => { ds.textContent = agInfo[k]; };
       }
-      btn(d, 503, 61, 216, 130, 23, () => A({ a: 'payactivity' }), M0(0xe3).trim());
+      btn(d, 503, 61, 216, 130, 23, () => A({ a: 'payactivity' }), 0xe3);
       btn(d, 553, 98, 245, 60, 20, () => hide(d));
       d.onmouseleave = () => { ds.textContent = M0(0x165); };
     }
@@ -447,8 +455,8 @@ const ArmyUI = (() => {
     const d = win('arSafe', 501, 137, 104);
     if (!d.dataset.ok) {
       d.dataset.ok = 1;
-      btn(d, 481, 20, 18, 97, 23, () => A({ a: 'safemoney' }), M0(0x13e).trim());
-      btn(d, 481, 20, 44, 97, 23, () => A({ a: 'safeitems' }), M0(0x13f).trim());
+      btn(d, 481, 20, 18, 97, 23, () => A({ a: 'safemoney' }), 0x13e);
+      btn(d, 481, 20, 44, 97, 23, () => A({ a: 'safeitems' }), 0x13f);
       btn(d, 553, 38, 75, 60, 20, () => hide(d));
     }
     show(d);
@@ -527,9 +535,9 @@ const ArmyUI = (() => {
     const d = win('arAgMng', 505, 160, 130);
     if (!d.dataset.ok) {
       d.dataset.ok = 1;
-      btn(d, 506, 17, 18, 128, 23, () => A({ a: 'shoptax' }), M0(299).trim());
-      btn(d, 506, 17, 44, 128, 23, () => A({ a: 'payrent' }), M0(300).trim());
-      btn(d, 506, 17, 70, 128, 23, () => UI.msgBox(M0(0x14e), ['yes', 'no'], y => { if (y) { A({ a: 'restoreagit' }); hide(d); } }), M0(0x12d).trim());
+      btn(d, 506, 17, 18, 128, 23, () => A({ a: 'shoptax' }), 299);
+      btn(d, 506, 17, 44, 128, 23, () => A({ a: 'payrent' }), 300);
+      btn(d, 506, 17, 70, 128, 23, () => UI.msgBox(M0(0x14e), ['yes', 'no'], y => { if (y) { A({ a: 'restoreagit' }); hide(d); } }), 0x12d);
       btn(d, 553, 49, 99, 60, 20, () => hide(d));
     }
     show(d);
@@ -568,10 +576,10 @@ const ArmyUI = (() => {
     const d = win('arBase', 526, 190, 170);
     if (!d.dataset.ok) {
       d.dataset.ok = 1;
-      btn(d, 527, 23, 28, 148, 23, () => A({ a: 'agittax' }), M0(0x1ae).trim());
-      btn(d, 527, 23, 54, 148, 23, () => guardMenu(), M0(0x131).trim());
-      btn(d, 527, 23, 80, 148, 23, () => A({ a: 'repairclick' }), M0(0x132).trim());
-      btn(d, 527, 23, 106, 148, 23, () => UI.msgBox(M0(0x150), ['yes', 'no'], y => { if (y) { A({ a: 'baserestore' }); hide(d); } }), M0(0x133).trim());
+      btn(d, 527, 23, 28, 148, 23, () => A({ a: 'agittax' }), 0x1ae);
+      btn(d, 527, 23, 54, 148, 23, () => guardMenu(), 0x131);
+      btn(d, 527, 23, 80, 148, 23, () => A({ a: 'repairclick' }), 0x132);
+      btn(d, 527, 23, 106, 148, 23, () => UI.msgBox(M0(0x150), ['yes', 'no'], y => { if (y) { A({ a: 'baserestore' }); hide(d); } }), 0x133);
       btn(d, 457, 67, 140, 60, 20, () => hide(d));
     }
     show(d);
@@ -581,7 +589,7 @@ const ArmyUI = (() => {
     const d = win('arGuardK', 480, 137, 130);
     if (!d.dataset.ok) {
       d.dataset.ok = 1;
-      [0x137, 0x138, 0x139].forEach((t, i) => btn(d, 481, 19, 18 + 26 * i, 97, 23, () => { A({ a: 'guardclick', kind: i + 1 }); hide(d); }, M0(t).trim()));
+      [0x137, 0x138, 0x139].forEach((t, i) => btn(d, 481, 19, 18 + 26 * i, 97, 23, () => { A({ a: 'guardclick', kind: i + 1 }); hide(d); }, t));
       btn(d, 553, 38, 101, 60, 20, () => hide(d));
     }
     show(d);
@@ -620,8 +628,8 @@ const ArmyUI = (() => {
     const d = win('arBaseSafe', 478, 131, 191);
     if (!d.dataset.ok) {
       d.dataset.ok = 1;
-      btn(d, 479, 17, 19, 97, 23, () => A({ a: 'safeitems' }), M0(0x143).trim());
-      [45, 71, 97, 122].forEach((y, i) => btn(d, 479, 17, y, 97, 23, () => A({ a: 'baseshop', n: i + 1 }), M0(0x144 + i).trim()));
+      btn(d, 479, 17, 19, 97, 23, () => A({ a: 'safeitems' }), 0x143);
+      [45, 71, 97, 122].forEach((y, i) => btn(d, 479, 17, y, 97, 23, () => A({ a: 'baseshop', n: i + 1 }), 0x144 + i));
       btn(d, 553, 34, 154, 60, 20, () => hide(d));
     }
     show(d);
@@ -631,9 +639,9 @@ const ArmyUI = (() => {
     const d = win('arWar', 480, 137, 130);
     if (!d.dataset.ok) {
       d.dataset.ok = 1;
-      const b1 = btn(d, 481, 19, 18, 97, 23, () => { if (!b1.dataset.off) { A({ a: 'wartargets' }); hide(d); } }, M0(0x114).trim()); b1.id = 'arWarDecl';
-      const b2 = btn(d, 481, 19, 44, 97, 23, () => { if (!b2.dataset.off) A({ a: 'waragree' }); }, M0(0x115).trim()); b2.id = 'arWarAgree';
-      const b3 = btn(d, 481, 19, 70, 97, 23, () => { if (!b3.dataset.off) UI.msgBox(M0(0x14d), ['yes', 'no'], y => { if (y) { A({ a: 'warsurrender' }); hide(d); } }); }, M0(0x116).trim()); b3.id = 'arWarSur';
+      const b1 = btn(d, 481, 19, 18, 97, 23, () => { if (!b1.dataset.off) { A({ a: 'wartargets' }); hide(d); } }, 0x114); b1.id = 'arWarDecl';
+      const b2 = btn(d, 481, 19, 44, 97, 23, () => { if (!b2.dataset.off) A({ a: 'waragree' }); }, 0x115); b2.id = 'arWarAgree';
+      const b3 = btn(d, 481, 19, 70, 97, 23, () => { if (!b3.dataset.off) UI.msgBox(M0(0x14d), ['yes', 'no'], y => { if (y) { A({ a: 'warsurrender' }); hide(d); } }); }, 0x116); b3.id = 'arWarSur';
       btn(d, 553, 38, 101, 60, 20, () => hide(d));
     }
     // FUN_10059600: 전쟁 중이면 선전포고를 끄고, 아니면 종전협정·항복을 끈다
