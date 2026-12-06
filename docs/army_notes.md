@@ -58,3 +58,14 @@
 - 신청 패킷 0x742: 이름 11 + 금액 4. 상대가 접속해 있지 않으면 0/2/0xf7 (SendAskAlliance 0x465300 → 0x743)
 - 결과 (SendResultAskAlliance 0x465450): 받으면 신청한 사람 돈이 금액 이상일 때 빼서 상대 군단장(USERDB +0x7b8)에 더하고(40억까지) 0x102, 아니면 0x43. 거절 0x48
 - 창: ia-z7-ba 동맹 (0x10055540), ia-z23-ba 신청 (0x10046c00), ia-z14-ba 깨기 (0x10049d60)
+
+## 마지막 아홉 패킷 (2026-12-06)
+- 0x72c ProcessManageSubCommander 0x413be0: 군단 없음 0xdd, 군단장 → 0x72d 1, 부관 → 2, 아니면 0xf1. 클라이언트 0x10058b80: 1 이면 비밀번호 단추(+0x6d0), 2 면 앞 세 단추(+0xb8 0xfc, +0x2c0 0xfd, +0x4c8 0xfe) 를 끈다.
+- 0x736 ProcessClickSubCommanderPermission 0x4145c0: 군단 없음 0xdb, 군단장 아님 0x1e, 아니면 0x737 (권한 창, 이름칸 비움 0x1005dc80).
+- 0x73c ProcessClickSubCommanderPassword 0x414940: 군단 없음 0xdb, 부관 아님 0xdf (내 이름), 아니면 0x73d (비밀번호 창 0x1004bdc0).
+- 0x742 ProcessRequestArmyAlliance 0x414d10: 차례 — 군단 없음 0xdb, 상대 없음 0x3a, 같은 군단 무시, 진영 다름 0xee, 군단장 아님 0x1e, 내가 전쟁 중 0x3e, 상대가 전쟁 중 0x1e(상대 이름), 내 동맹이 남의 것 0xe4(주인 이름), 상대에 동맹 있음 0x4b, 내 동맹 다섯 0xe5.
+- 0x748 ProcessClickManageArmyWar 0x4156c0: 군단장 아님 0x1e, IsWar(군단,0) 바이트로 0x749.
+- 0x76a ProcessClickArmySafeItem 0x417770: 군단 없으면 무시, 아지트/기지(100) 맵이 아니면 무시, 주인 아님 0xe0, 0x76b 뒤 칸마다 0x771.
+- 0x77a ProcessClickArmyEmployment 0x4196f0: 원작 클라이언트에는 보내는 함수(0x1002d130, vtable +0x2e0)만 있고 부르는 곳이 없다. 모집 창은 클라이언트가 바로 연다 → 해당 없음.
+- 0x78e ProcessClickBreakArmyAlliance 0x415310: 군단 없음 0xdb, 군단장 아님 0x1e, 동맹 없음 0xf8, 전쟁 중 0x3e, 아니면 0x78f.
+- 0x7b0 ProcessClickDeclareWar 0x4157b0: 군단 확인 없이 GetAllArmyName(내 군단 빼고) 을 0x7b1 로.

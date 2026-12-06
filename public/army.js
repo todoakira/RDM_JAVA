@@ -219,7 +219,7 @@ const ArmyUI = (() => {
     const d = win('arMng', 492, 136, 325);
     if (!d.dataset.ok) {
       d.dataset.ok = 1;
-      const act = [() => ltMenu(), () => allyMenu(), () => A({ a: 'warmanage' }), () => bulletin(), () => A({ a: 'members' }), () => cmdMenu(), () => A({ a: 'agitmanage' }), () => A({ a: 'basemanage' }),
+      const act = [() => A({ a: 'ltmenu' }), () => allyMenu(), () => A({ a: 'warmanage' }), () => bulletin(), () => A({ a: 'members' }), () => cmdMenu(), () => A({ a: 'agitmanage' }), () => A({ a: 'basemanage' }),
         () => UI.msgBox(M0(0x65), ['yes', 'no'], y => { if (y) { A({ a: 'breakup' }); hide(d); } })];
       d._btns = act.map((fn, k) => { const b = btn(d, 493, 19, Z20_TOP[k], 97, 23, () => { if (!b._off) fn(); }, M0(0xf3 + k).trim()); return b; });
       btn(d, 553, 35, 281, 60, 20, () => hide(d));
@@ -281,16 +281,21 @@ const ArmyUI = (() => {
     show(d);
   }
   // ---- 부관 관리 (0x72d → ia-z12-ba 210×164, 0x10058190): 단추 넷 ia-z12-bu (23,20/46/73/99) 0/0/0xfc~0xff, CANCEL (74,131)
-  function ltMenu() {
+  //   관리 창 첫 단추가 0x72c 를 보내고, 받은 0x72d 바이트로 연다 (0x10058b80): 1 군단장 → 비밀번호 단추(+0x6d0) 끔, 2 부관 → 앞 셋(+0xb8·+0x2c0·+0x4c8) 끔.
+  //   권한 단추는 0x736 (받으면 0x737 → 권한 창), 비밀번호 단추는 0x73c (받으면 0x73d → 비밀번호 창) 을 보낸다 (0x10058c74·0x10058c94)
+  function ltMenu(kind) {
     const d = win('arLt', 483, 210, 164);
     if (!d.dataset.ok) {
       d.dataset.ok = 1;
-      btn(d, 484, 23, 20, 160, 23, () => employ('lt'), M0(0xfc).trim());
-      btn(d, 484, 23, 46, 160, 23, () => ltChange(), M0(0xfd).trim());
-      btn(d, 484, 23, 73, 160, 23, () => permWin(), M0(0xfe).trim());
-      btn(d, 484, 23, 99, 160, 23, () => pwWin('ltpw'), M0(0xff).trim());
+      d._btns = [btn(d, 484, 23, 20, 160, 23, () => employ('lt'), M0(0xfc).trim()),
+        btn(d, 484, 23, 46, 160, 23, () => ltChange(), M0(0xfd).trim()),
+        btn(d, 484, 23, 73, 160, 23, () => A({ a: 'permclick' }), M0(0xfe).trim()),
+        btn(d, 484, 23, 99, 160, 23, () => A({ a: 'ltpwclick' }), M0(0xff).trim())];
+      d._btns.forEach(b => { const f = b.onclick; b.onclick = e => { if (!b._off) f(e); }; });
       btn(d, 457, 74, 131, 60, 20, () => hide(d));
     }
+    const offs = kind === 1 ? [3] : kind === 2 ? [0, 1, 2] : [];
+    d._btns.forEach((b, k) => { const off = offs.includes(k); b._off = off; b.style.backgroundPosition = off ? '0 -46px' : '0 0'; b.style.color = off ? '#a0a0a0' : '#fff'; b.style.cursor = off ? 'default' : ''; });
     show(d);
   }
   // ---- 부관 바꾸기 (ia-z19-ba 260×114, Main.dll 0x1004a8a0): 글 0/0/0x102 (25,20)~(110,36), 0x103 (25,50)~(110,66), 이름칸 (124,20)~(240,36)·(124,50)~(240,66),
@@ -689,6 +694,9 @@ const ArmyUI = (() => {
       case 'safe': safe(); break;
       case 'agitmanage': agitManage(); break;
       case 'warmanage': warManage(m); break;
+      case 'ltmenu': ltMenu(m.kind | 0); break;
+      case 'permwin': permWin(); break;
+      case 'ltpwwin': pwWin('ltpw'); break;
       case 'code': codeWin(m); break;
       case 'wartargets': pickList('arWarList', M0(0x142), m.names.map(n => [n, n]), n => A({ a: 'warstart', name: n })); break;
       case 'warplaces': if (!m.places.length) warDeclareWin(m.name, { k: 0, n: 0 }); else pickList('arWarPlace', M0(0x118), m.places.map(p => [PLACE_NAME(p), p]), p => warDeclareWin(m.name, p)); break;

@@ -124,6 +124,7 @@ wss.on('connection', ws => {
       else if (a === 'transferans') A.transferAnswer(player, m.commander, !!m.ok, m.password); else if (a === 'appoint') A.appoint(player, m.name, !!m.on);
       else if (a === 'appointans') A.appointAnswer(player, m.commander, !!m.ok, m.unit, m.password); else if (a === 'changelt') A.changeLt(player, m.from, m.to);
       else if (a === 'changeltans') A.changeLtAnswer(player, m.commander, !!m.ok, m.password); else if (a === 'getperm') A.getPerm(player, m.name);
+      else if (a === 'ltmenu') A.ltMenu(player); else if (a === 'permclick') A.permClick(player); else if (a === 'ltpwclick') A.ltPwClick(player);
       else if (a === 'setperm') A.setPerm(player, m.name, m.perm); else if (a === 'ltpw') A.ltPassword(player, m.password);
       else if (a === 'unithire') A.unitHire(player, m.name, !!m.fire); else if (a === 'unitans') A.unitAnswer(player, !!m.ok);
       else if (a === 'unitquit') A.unitQuit(player); else if (a === 'unit') A.unitList(player, m.name);

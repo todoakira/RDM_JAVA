@@ -49,15 +49,15 @@ module.exports = {
     if (!t) return -1; const left = Math.floor((t + win * HOUR - Date.now()) / HOUR); return left < 0 ? -1 : left;
   },
 
-  // 전쟁 관리 (0x748 → 0x749): 군단장만. 전쟁 중인지 알린다
+  // 전쟁 관리 (ProcessClickManageArmyWar 0x4156c0 → 0x749): 군단장이 아니면 0x1e. IsWar(군단, 0) 을 바이트로 알린다
   warManage(p) {
     const id = this.idOf(p.name, true), a = this.db.armies[id];
     if (!a || a.commander !== p.name) { this.msg(p, 0x1e); return; }
     p.send({ t: 'army', w: 'warmanage', inWar: this.inWar(id) ? 1 : 0 });
   },
-  // 선포할 군단 목록 (0x7b0 → 0x7b1, GetAllArmyName: 내 군단 말고)
+  // 선포할 군단 목록 (ProcessClickDeclareWar 0x4157b0 → 0x7b1, GetAllArmyName: 내 군단 말고). 군단 확인은 하지 않는다
   warTargets(p) {
-    const id = this.idOf(p.name, true); if (!(id > 0)) return;
+    const id = this.idOf(p.name, true);
     p.send({ t: 'army', w: 'wartargets', names: Object.entries(this.db.armies).filter(([k, a]) => +k !== id && a.state > 0).map(([, a]) => a.name) });
   },
   // 선포 시작 (0x74a → 0x74b: 상대가 가진 아지트·상점·기지)

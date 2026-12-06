@@ -8,12 +8,12 @@
   - **확인 필요**: 비슷한 것은 있지만 원작 함수를 읽고 맞춰 보지 않았다.
   - **없음**: 아직 우리 판에 없다.
 - "근거" 칸의 O 는 우리 코드나 문서에 그 원작 함수 이름이 적혀 있다는 뜻이다. 그 함수를 읽고 옮겼다는 표시다.
-  - 구현인데 O 가 없는 것은 군단 쪽(server/army.js, war.js)뿐이다. 군단은 따로 옮겨 두었다.
+  - 군단 쪽도 모두 원작 함수와 맞췄다 (2026-12-06). 마지막 아홉 (0x72c 0x736 0x73c 0x742 0x748 0x76a 0x77a 0x78e 0x7b0) 은 이번에 읽고 고쳤다.
 
 ## 합계
 
-- 구현: 153
-- 해당 없음/옮기지 않음: 2
+- 구현: 152
+- 해당 없음/옮기지 않음: 3 (0x77a 는 원작 클라이언트가 보내지 않는다)
 - 운영자 명령은 원작 클라이언트처럼 대화창에 '`' 로 시작하는 줄로 쓴다. 권한은 save/gm.json 의 ops { 이름: 비트 }. 0x454 (`종료) 와 0x464 (`자유군 해체) 는 맵 서버가 처리하지 않는다 (ProcessPacket 기본 갈래).
 
 ## 표
@@ -113,20 +113,20 @@
 | 0x726 | ProcessArmyManagementLogin | 구현 (server/army.js, war.js) | O |
 | 0x728 | ProcessRewriteNotice | 구현 (server/army.js, war.js) | O |
 | 0x72a | ProcessFinishRewriteNotice | 구현 (server/army.js, war.js) | O |
-| 0x72c | ProcessManageSubCommander | 구현 (server/army.js, war.js) |  |
+| 0x72c | ProcessManageSubCommander | 구현 (army.js ltMenu, 0x413be0) | O |
 | 0x72e | ProcessAppointSubCommander | 구현 (server/army.js, war.js) | O |
 | 0x730 | ProcessSubArmyCreateInfo | 구현 (server/army.js, war.js) | O |
 | 0x732 | ProcessChangeSubCommander | 구현 (server/army.js, war.js) | O |
 | 0x734 | ProcessSubArmyChangeInfo | 구현 (server/army.js, war.js) | O |
-| 0x736 | ProcessClickSubCommanderPermission | 구현 (server/army.js, war.js) |  |
+| 0x736 | ProcessClickSubCommanderPermission | 구현 (army.js permClick, 0x4145c0) | O |
 | 0x738 | ProcessRequestSubCommanderPermission | 구현 (server/army.js, war.js) | O |
 | 0x73a | ProcessChangeSubCommanderPermission | 구현 (server/army.js, war.js) | O |
-| 0x73c | ProcessClickSubCommanderPassword | 구현 (server/army.js, war.js) |  |
+| 0x73c | ProcessClickSubCommanderPassword | 구현 (army.js ltPwClick, 0x414940) | O |
 | 0x73e | ProcessChangeSubCommanderPassword | 구현 (server/army.js, war.js) | O |
 | 0x740 | ProcessClickRequestArmyAlliance | 구현 (server/army.js, war.js) | O |
-| 0x742 | ProcessRequestArmyAlliance | 구현 (server/army.js, war.js) |  |
+| 0x742 | ProcessRequestArmyAlliance | 구현 (army.js allyRequest, 0x414d10) | O |
 | 0x744 | ProcessAnswerArmyAlliance | 구현 (server/army.js, war.js) | O |
-| 0x748 | ProcessClickManageArmyWar | 구현 (server/army.js, war.js) |  |
+| 0x748 | ProcessClickManageArmyWar | 구현 (war.js warManage, 0x4156c0) | O |
 | 0x74a | ProcessStartDeclareWar | 구현 (server/army.js, war.js) | O |
 | 0x74c | ProcessFinishDeclareWar | 구현 (server/army.js, war.js) | O |
 | 0x74e | ProcessEndWarAgreement | 구현 (server/army.js, war.js) | O |
@@ -142,7 +142,7 @@
 | 0x762 | ProcessPayAgitRentCost | 구현 (server/army.js, war.js) | O |
 | 0x764 | ProcessRestoreAgit | 구현 (server/army.js, war.js) | O |
 | 0x768 | ProcessClickArmySafeMoney | 구현 (server/army.js, war.js) | O |
-| 0x76a | ProcessClickArmySafeItem | 구현 (server/army.js, war.js) |  |
+| 0x76a | ProcessClickArmySafeItem | 구현 (army.js safeItems, 0x417770) | O |
 | 0x76c | ProcessAddArmySafeMoney | 구현 (server/army.js, war.js) | O |
 | 0x76e | ProcessGetArmySafeMoney | 구현 (server/army.js, war.js) | O |
 | 0x770 | ProcessAddArmySafeItem | 구현 (server/army.js, war.js) | O |
@@ -150,7 +150,7 @@
 | 0x774 | ProcessArmyInfoWindow | 구현 (server/army.js, war.js) | O |
 | 0x776 | ProcessWithdrawalFromArmy | 구현 (server/army.js, war.js) | O |
 | 0x778 | ProcessReturnAgit | 구현 (server/army.js, war.js) | O |
-| 0x77a | ProcessClickArmyEmployment | 구현 (server/army.js, war.js) |  |
+| 0x77a | ProcessClickArmyEmployment | 해당 없음: 원작 클라이언트가 보내지 않는다 (보내는 함수 0x1002d130 = vtable +0x2e0, 부르는 곳 없음). 모집 창은 클라이언트가 바로 연다 | O |
 | 0x77c | ProcessArmyEmployment | 구현 (server/army.js, war.js) | O |
 | 0x77e | ProcessAnswerJoinArmy | 구현 (server/army.js, war.js) | O |
 | 0x780 | ProcessSubArmyEmployment | 구현 (server/army.js, war.js) | O |
@@ -159,7 +159,7 @@
 | 0x788 | ProcessClickEmptyAgit | 구현 (server/army.js, war.js) | O |
 | 0x78a | ProcessRentEmptyAgit | 구현 (server/army.js, war.js) | O |
 | 0x78c | ProcessPayArmyActivityCost | 구현 (server/army.js, war.js) | O |
-| 0x78e | ProcessClickBreakArmyAlliance | 구현 (server/army.js, war.js) |  |
+| 0x78e | ProcessClickBreakArmyAlliance | 구현 (army.js allyBreakClick, 0x415310) | O |
 | 0x790 | ProcessBreakArmyAlliance | 구현 (server/army.js, war.js) | O |
 | 0x792 | ProcessBreakUpReserveArmy | 구현 (server/army.js, war.js) | O |
 | 0x794 | ProcessRequestSubArmyMemberInfo | 구현 (server/army.js, war.js) | O |
@@ -174,4 +174,4 @@
 | 0x7a6 | ProcessRestoreArmyBase | 구현 (server/army.js, war.js) | O |
 | 0x7a8 | ProcessOpenArmyBaseShop | 구현 (server/army.js, war.js) | O |
 | 0x7ae | ProcessClickChangeAgitTaxRate | 구현 (server/army.js, war.js) | O |
-| 0x7b0 | ProcessClickDeclareWar | 구현 (server/army.js, war.js) |  |
+| 0x7b0 | ProcessClickDeclareWar | 구현 (war.js warTargets, 0x4157b0) | O |

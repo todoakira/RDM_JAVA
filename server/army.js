@@ -793,6 +793,23 @@ class Army {
     if (this.db.members[lt]) this.db.members[lt].sub = '';
     delete this.db.subs[lt];
   }
+  // 부관 관리 창 (ProcessManageSubCommander 0x413be0 → 0x72d): 군단이 없으면 0xdd, 군단장 1, 부관 2, 둘 다 아니면 0xf1
+  ltMenu(p) {
+    const id = this.idOf(p.name, true), a = this.db.armies[id];
+    if (!a) { this.msg(p, 0xdd); return; }
+    const s = this.db.subs[p.name];
+    if (a.commander === p.name) p.send({ t: 'army', w: 'ltmenu', kind: 1 });
+    else if (s && s.army === id) p.send({ t: 'army', w: 'ltmenu', kind: 2 });
+    else this.msg(p, 0xf1);
+  }
+  // 권한 창 열기 (ProcessClickSubCommanderPermission 0x4145c0 → 0x737): 군단이 없으면 0xdb, 군단장이 아니면 0x1e
+  permClick(p) { const [id] = this.cmdArmy(p); if (id) p.send({ t: 'army', w: 'permwin' }); }
+  // 부관 비밀번호 창 열기 (ProcessClickSubCommanderPassword 0x414940 → 0x73d): 군단이 없으면 0xdb, 부관이 아니면 0xdf (내 이름)
+  ltPwClick(p) {
+    const id = this.idOf(p.name, true); if (!this.db.armies[id]) { this.msg(p, 0xdb); return; }
+    const s = this.db.subs[p.name]; if (!s || s.army !== id) { this.msg(p, 0xdf, p.name); return; }
+    p.send({ t: 'army', w: 'ltpwwin' });
+  }
   // 권한 (ProcessRequestSubCommanderPermission 0x4146a0, ProcessChangeSubCommanderPermission 0x4147e0)
   getPerm(p, lt) {
     const [id, a] = this.cmdArmy(p); if (!a) return; lt = String(lt || '').trim();
@@ -870,6 +887,8 @@ class Army {
     const a = this.db.armies[id];
     if (a.camp !== t.camp) { this.msg(p, 0xee); return; }
     if (a.commander !== p.name) { this.msg(p, 0x1e); return; }
+    if (this.mainWar(id) > 0) { this.msg(p, 0x3e); return; }                 // ProcessRequestArmyAlliance 0x414d10: 내가 전쟁 중이면 0x3e,
+    if (this.mainWar(tid) > 0) { this.msg(p, 0x1e, t.name); return; }        //   상대가 전쟁 중이면 0x1e (상대 이름)
     if (!this.allyAvailable(id)) { this.msg(p, 0xe4, this.db.armies[this.allyHost(id)].name); return; }
     if (this.allyCount(tid) > 0) { this.msg(p, 0x4b, t.name); return; }
     if (this.allyCount(id) >= 5) { this.msg(p, 0xe5); return; }
@@ -900,6 +919,7 @@ class Army {
   allyBreakClick(p) {
     const [id] = this.cmdArmy(p); if (!id) return;
     if (this.allyCount(id) < 1) { this.msg(p, 0xf8); return; }
+    if (this.mainWar(id) > 0) { this.msg(p, 0x3e); return; }                 // ProcessClickBreakArmyAlliance 0x415310
     p.send({ t: 'army', w: 'allybreak' });
   }
   // 동맹 깨기: 주인이면 그 군단을, 주인이 아니면 주인과의 동맹을 끊는다. 둘 다 주인이 아니면 0xfa. 동맹 군단장 모두에게 우편
