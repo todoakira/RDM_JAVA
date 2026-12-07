@@ -71,7 +71,8 @@ const MOB_STEP_MS = 200;                                // 몬스터 대기 단�
 // 강화형 몬스터(배치표의 패턴 5): 정신력 1.5배, 민첩성 3배, 기골 4배, 경험치 2.5배, 공격력 2배. CMopServer::LoadMop (0x4774ca)
 function mobStats(info, pattern) {
   let { str, spi, dex, con: pow, exp } = info, atk = attack(str);
-  if (pattern === 5) { spi += fl(spi / 2); dex *= 3; pow *= 4; exp = fl(exp / 2) + exp * 2; atk *= 2; }
+  exp = exp >>> 0;                                      // 경험치는 DWORD (DoExperimentUp 0x438e70 의 비교가 모두 부호 없음). 비하드의 -2147483648 은 2147483648
+  if (pattern === 5) { spi += fl(spi / 2); dex *= 3; pow *= 4; exp = (fl(exp / 2) + exp * 2) % 4294967296; atk *= 2; }
   return { str, spi, dex, pow, exp, atk, maxHp: hpMax(pow), minPct: minPct(str, dex) };
 }
 

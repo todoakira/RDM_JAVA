@@ -128,3 +128,59 @@ console.log(`특수 상점 ${rows.length} 줄`);
   for (const n of extras(100)) if (!d.npcs.some(q => q.name === n.name)) { d.npcs.push(n); console.log(`맵 300: ${n.name} 더함`); }
   fs.writeFileSync(f, JSON.stringify(d));
 }
+
+// 6) 4.4 에서 새로 생긴 몬스터 둘을 3944 방식으로: 쉐도우(그림 153, 맵 199~203)·화동(그림 37, 맵 177).
+//    4.4 는 능력치를 레벨로 만든다 (InitializeMopInstance 0x46c0d0: u = (L/100 + 2L) × 비율합 / 100, 능력치 = 비율 × u / 100 × 무기 배수 + 10).
+//    3944 는 MopInfo 에 능력치를 그대로 적는다. 두 값의 크기를 맞추는 기준(같은 4.4 레벨·장비로 나오는 3944 몬스터):
+//     - 쉐도우: 4.4 에서 비하드(그림 98)와 레벨 2500·장비 2500·경험치 4231010 이 같다. 3944 비하드의 능력치 합 ÷ 4.4 식의 비하드 합을 곱한다.
+//     - 화동: 맵 177 의 같은 몬스터(안드로·박쥐·케킬·리치맨1·리치맨2)끼리 3944 값 합 ÷ 4.4 식 값 합 (4.4 는 마릿수 가중 평균).
+//    경험치도 같은 기준의 비율. 나머지(시야·속도·사거리·간격·기술)는 4.4 MopInfo 그대로. 배치(맵·마릿수·다시 나오는 시간·영역)는 4.4 Mop.rsm 그대로.
+//    드롭: 화동은 4.4 확률 0 → 없음. 쉐도우는 3944 비하드 배치의 아이템 칸을 따른다 (4.4 드롭 표 체계는 3944 의 다섯 칸에 옮길 수 없다).
+//    맵 43(방송대기실) 의 쉐도우 두 줄은 배틀용이라 넣지 않는다.
+{
+  const D44 = path.join(S44, 'Bin', 'Data', 'Mop'), mops = JSON.parse(fs.readFileSync(path.join(DATA, 'mops.json'), 'utf8'));
+  const rows = f => new TextDecoder('euc-kr').decode(fs.readFileSync(path.join(D44, f))).split(/\r?\n/).map(l => l.split(';')[0].trim().split(/\s+/)).filter(c => c.length > 10 && /^\d+$/.test(c[0]));
+  const info = {}; for (const c of rows('MopInfo.rsm')) info[+c[0]] = c.map(Number);
+  const mult = w => w >= 1 && w <= 3 ? [13, 11, 11, 14] : w === 4 || w === 5 ? [10, 12, 14, 13] : w === 6 || w === 7 ? [11, 14, 11, 13] : [12, 12, 12, 12];
+  const st44 = (L, img) => { const i = info[img], r = i.slice(15, 19), u = Math.floor((Math.floor(L / 100) + 2 * L) * (r[0] + r[1] + r[2] + r[3]) / 100), m = mult(i[4]); return r.map((x, k) => Math.floor(x * u / 100) * m[k] + 10); };
+  const sum = a => a.reduce((s, x) => s + x, 0), uexp = e => e >>> 0;
+  const kindOf = img => Object.keys(mops).find(k => mops[k].img === img);
+  const mop = rows('Mop.rsm');
+  // 기준 비율
+  const wy = mops[kindOf(98)], wy44 = mop.find(c => c[2] === '98');
+  const kShadow = sum([wy.str, wy.spi, wy.dex, wy.con]) / sum(st44(+wy44[3], 98)), eShadow = uexp(wy.exp) / +wy44[6];
+  const m177 = JSON.parse(fs.readFileSync(path.join(DATA, 'maps', '177.json'), 'utf8')).spawns;
+  let a39 = 0, a44 = 0, e39 = 0, e44 = 0;
+  for (const img of [63, 64, 65, 95, 96]) {
+    // 4.4 는 같은 몬스터를 레벨 120·170·220 줄로 나눠 둔다. 마릿수로 가중 평균한 값을 3944 의 한 값과 맞댄다
+    const rs = mop.filter(c => c[0] === '177' && +c[2] === img && +c[7] === 0), n = sum(rs.map(c => +c[8]));
+    const s = m177.find(x => mops[x.kind] && mops[x.kind].img === img && x.pattern === 0), v = mops[s.kind];
+    a39 += v.str + v.spi + v.dex + v.con; a44 += sum(rs.map(c => +c[8] * sum(st44(+c[3], img)))) / n; e39 += uexp(v.exp); e44 += sum(rs.map(c => +c[8] * +c[6])) / n;
+  }
+  const kKid = a39 / a44, eKid = e39 / e44;
+  const make = (img, L, exp, k, ke, name) => {
+    const i = info[img], s = st44(L, img).map(x => Math.round(x * k));
+    return { img, sight: i[2], speed: i[3], range: i[5], range2: i[6], interval: i[7], interval2: i[8], bullet: i[9], bullet2: i[10], skill: i[11], skill2: i[12], skillMs: i[13], skillMs2: i[14],
+      str: s[0], spi: s[1], dex: s[2], con: s[3], exp: Math.min(0xffffffff, Math.round(exp * ke)), dir1: i[19] || 0, dir2: i[20] || 0, fame: 0, noOccupy: i[21] || 0, name, src: '4.4' };
+  };
+  // 종류 번호: 3944 의 마지막 번호 뒤에 (그림/레벨) 순서대로 고정
+  for (const k of Object.keys(mops)) if (mops[k].src === '4.4') delete mops[k];
+  const base = Math.max(...Object.keys(mops).map(Number)) + 1, ORDER = ['153/2500', '153/2700', '37/250'];
+  const kindFor = (m, L) => { const kind = base + ORDER.indexOf(m.img + '/' + L); mops[kind] = m; return kind; };
+  const wyDrops = (() => { const d = JSON.parse(fs.readFileSync(path.join(DATA, 'maps', '179.json'), 'utf8')).spawns.find(s => mops[s.kind] && mops[s.kind].img === 98); return d ? d.drops : []; })();
+  const add = (map, list) => {
+    const f = path.join(DATA, 'maps', map + '.json'), d = JSON.parse(fs.readFileSync(f, 'utf8'));
+    d.spawns = d.spawns.filter(s => s.kind < base).concat(list);   // 3944 종류만 남기고 새로
+    fs.writeFileSync(f, JSON.stringify(d));
+  };
+  const byMap = {};
+  for (const c of mop) {
+    const img = +c[2], map = +c[0]; if (!((img === 153 && map >= 199 && map <= 203) || (img === 37 && map === 177))) continue;
+    const m = img === 153 ? make(153, +c[3], +c[6], kShadow, eShadow, '쉐도우') : make(37, +c[3], +c[6], kKid, eKid, '화동');
+    const kind = kindFor(m, +c[3]), rc = (c[10] || '').match(/\((\d+),(\d+)\)\((\d+),(\d+)\)/).slice(1).map(Number);
+    (byMap[map] ||= []).push({ name: m.name, kind, rect: rc, drops: img === 153 ? wyDrops : [], pattern: +c[7], count: +c[8], regen: +c[9] });
+  }
+  fs.writeFileSync(path.join(DATA, 'mops.json'), JSON.stringify(mops));
+  for (const map of Object.keys(byMap)) { add(map, byMap[map]); console.log(`맵 ${map}: ${byMap[map].map(s => `${s.name}(종류 ${s.kind}) ${s.count}마리 ${s.regen}초`).join(', ')}`); }
+  for (const k of Object.keys(mops)) if (mops[k].src === '4.4') { const v = mops[k]; console.log(`종류 ${k} ${v.name}: 근력 ${v.str} 정신 ${v.spi} 민첩 ${v.dex} 기골 ${v.con} 경험치 ${v.exp}`); }
+}
