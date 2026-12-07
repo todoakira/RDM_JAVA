@@ -11,7 +11,7 @@
   /* 게임 화면은 원작처럼 800×600 한 판이다. 창 크기에 맞춰 키운다 (client.js fitStage). 안의 position:fixed 는 이 판을 기준으로 놓인다 */
   #stage { position: fixed; left: 0; top: 0; width: 800px; height: 600px; transform-origin: 0 0; overflow: hidden; z-index: 2; pointer-events: none; }
   #stage > * { pointer-events: auto; }
-  #cv { position: absolute; left: 0; top: 0; width: 800px; height: 600px; }
+  #cv { position: absolute; left: 0; top: 0; width: 800px; height: 600px; z-index: -1; }   /* 창들보다 아래 (DOM 순서와 상관없이) */
   body:not(.ingame) #cv { display: none; }
   #hud { position: fixed; top: 8px; left: 10px; font-size: 13px; text-shadow: 0 0 3px #000, 0 0 3px #000; pointer-events: none; line-height: 1.5; }
   #hud b { color: #ffd27a; }
