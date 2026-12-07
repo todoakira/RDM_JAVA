@@ -61,7 +61,7 @@ class Mail {
   // 클라이언트가 알린 이벤트 (맵 클릭 영역의 번호)
   inform(p, ev) {
     const e = this.game.gEvents[ev]; if (!e || p.dead) return;
-    if (e[0] === EV_MAILBOX && this.near(p)) p.send({ t: 'mailopen' });
+    if (e[0] === EV_MAILBOX && this.near(p)) this.game.passOpen(p, 'mail');   // 4.4 SendOpenMailPacket: 비밀번호를 묻거나 메뉴 0x1c7
     else if (e[0] === 11) this.game.army.openComputer(p);
     else if (e[0] === 99) this.game.warpKeyOpen(p);                       // 4.4 워프키 창 (ProcessEvent 0x41f6e8)
     else if (e[0] === 2) this.game.board.open(p, e[1]);
@@ -76,7 +76,7 @@ class Mail {
   header(m, i) { return { i, read: m.read ? 1 : 0, time: m.time, from: m.from, title: m.title, lines: String(m.text || '').split('\n').length, items: (m.items || []).filter(Boolean).length }; }
   // 목록: from = 0 이면 처음부터 (최근 것부터 16개), 아니면 그 번호부터 아래로 16개
   sendList(p, from) {
-    if (!this.near(p)) return;
+    if (!this.near(p) || !p.mailAuth) return;                    // 4.4 ProcessGetMailList: 비밀번호를 거쳐야 (+0x460c)
     const box = this.list(p.name); from = Math.floor(Number(from)) || 0;
     const top = from === 0 ? box.length : Math.min(from, box.length), heads = [];
     for (let k = 0; k < PAGE && top - k >= 1; k++) heads.push(this.header(box[top - k - 1], top - k));

@@ -23,8 +23,8 @@
 | 결혼 | 0x836 메뉴, 0x838 예약, 0x83c 초대 명단, 0x83e 초대장 우편, 0x840 신랑, 0x842 배우자 요청, 0x844 주례, 0x846 주례 요청, 0x848 비용, 0x84a 신부, 0x868 축의금, 0x86a 상태, 0x86c 배우자에게 가기 | ProcessReserveWedding 등, ProcessWeddingCeremony, CWeddingReserve·CWeddingInviteList (tblWeddingReserve%d, tblWeddingInviteList%d), 축하 우편 SP | 91 결혼 메뉴 (결혼반지 6/242 필요), 92 예식, 93 확인 — **넣음** (docs/wedding.md) |
 | 새 퀘스트 체계 | 0x1e2 퀘스트 시작 대답, 0x388 퀘스트 고르기 | CQuestManager·CTaskManager·CScriptManager, DB 표 tblQuestInfo·Task·Script·Text·tblUserQuest. 모든 NPC 이벤트에서 ProcessMeetNpc | 90 퀘스트 아이템 감정 |
 | 워프 키 | 0x4c6 | ProcessUseWarpKey (맵 204, 70초 뒤 맵 189) | 99 — **넣음** (docs/wedding.md 끝) |
-| 은행 비밀번호 | 0x5b6 확인, 0x5b8 메뉴, 0x5ba 바꾸기 | CUserDB::ChangeBankPass | — |
-| 우편 비밀번호 | 0x1c6 확인, 0x1ca 바꾸기 | CUserDB::ChangeMailPass | — |
+| 은행 비밀번호 | 0x5b6 확인, 0x5b8 메뉴, 0x5ba 바꾸기 | CUserDB::ChangeBankPass | — **넣음** (docs/passwords.md) |
+| 우편 비밀번호 | 0x1c6 확인, 0x1c8 메뉴, 0x1ca 바꾸기 | CUserDB::ChangeMailPass | — **넣음** (docs/passwords.md) |
 | 배틀필드 (서버 모드 -BattleField, 맵 205~210) | 0x1de 들어가기, 0x1e0 나가기 | ProcessBattleField, CGameBattleDB, 생존 점수 | — |
 | 보물상자·드림박스 | — (아이템 쓰기) | CItemLottery::UseItemChest·UseItemChest2·UseItemDreamBox (SP RMS_ITEMCHEST_USEITEM·USEITEM2, tblItemChestList%d) | — |
 | 보너스 한 번에 10 올리기 | 0x10c (0x106 은 3944 처럼 1) | ProcessUseBonus 의 개수 인자 10 | — |

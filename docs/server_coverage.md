@@ -200,3 +200,9 @@
 | 0x86c | ProcessRequestLoveByMarried | 구현 (love) | O |
 | 0x4c6 | ProcessUseWarpKey | 구현 (world.js warpKeyUse) | O |
 | 0x10c | ProcessUseBonus (10개) | 구현 (오른쪽 단추로 0x106 열 번) | O |
+| 0x5b6 | ProcessConfirmBankPass | 구현 (world.js passHandle) | O |
+| 0x5b8 | ProcessSelectBankMenu | 구현 | O |
+| 0x5ba | ProcessChangeBankPass | 구현 | O |
+| 0x1c6 | ProcessConfirmMailPass | 구현 | O |
+| 0x1c8 | ProcessSelectMailMenu | 구현 | O |
+| 0x1ca | ProcessChangeMailPass | 구현 | O |

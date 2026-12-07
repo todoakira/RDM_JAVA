@@ -1003,6 +1003,7 @@ const handlers = {
   army(m) { ArmyUI.handle(m); },
   wd(m) { WeddingUI.handle(m); },
   warpkey() { WeddingUI.warpKey(); },
+  pw(m) { WeddingUI.handlePw(m); },
   mailopen() { UI.post.open(); },
   growth(m) { UI.growth(m); },
   maillist(m) { UI.post.list(m); },

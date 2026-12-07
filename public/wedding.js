@@ -6,7 +6,7 @@ const WeddingUI = (() => {
   const el = id => document.getElementById(id);
   const M0 = c => UI.M0(c);
   const S = o => send(Object.assign({ t: 'wd' }, o));
-  const POS = { wdMenu: [286, 230], wdRes: [252, 212], wdInv: [233, 198], wdConf: [148, 215], wkWin: [282, 239] };
+  const POS = { wdMenu: [286, 230], wdRes: [252, 212], wdInv: [233, 198], wdConf: [148, 215], wkWin: [282, 239], pwMenu: [305, 246], pwChange: [286, 230] };
   const bytes = s => [...String(s)].reduce((n, c) => n + (c.charCodeAt(0) > 0x7f ? 2 : 1), 0);
   function win(id, img, w, h) {
     let d = el(id); if (d) return d;
@@ -171,5 +171,43 @@ const WeddingUI = (() => {
     const d = el('wkWin'); if (!d || d.style.display !== 'block' || !d.contains(under) || typeof dd.slot !== 'number') return false;
     wk = { slot: dd.slot }; d._slot.innerHTML = ''; d._slot.appendChild(UI.cell(dd.it, 0, 0)); return true;
   };
-  return { handle, warpKey };
+  // ---- 은행·우편 비밀번호 (4.4). 받기 0x1002c8a0 (0x5b5~0x5bb), 0x1002c3a0 (0x1c5~0x1cb)
+  //  묻기: 메시지 창 0x43 (은행)·0x44 (우편), 0/0/0x101, OK·CANCEL → 0x5b6·0x1c6
+  //  메뉴: ia-z21-ba (305,246) 190×108 (은행 0x10078350, 우편 0x1009efe0): ia-z21-bu (22,19) 0x1ef 은행 이용 / 0x1f1 우체통 이용 → 0x5b8·0x1c8 (1),
+  //        (22,44) 0x1f0 비밀번호 변경 → (0), 닫기 n-ia-cl-bu (64,76)
+  //  바꾸기: ia-z23-ba (286,230) 227×141 (0x10078bc0, 0x1009f850): 0x10d (20,27), 0x10e (20,70), 입력 (122,27)·(122,70), OK (59,105), CANCEL (109,105).
+  //        OK 는 둘이 다르면 0/0/0xb, 비었으면 0xa, 아니면 0x5ba·0x1ca (0x100792a0)
+  //  결과 0x5bb·0x1cb: 0 이면 0/0/0x198, 아니면 0x1ee
+  let pwKind = 'bank';
+  function pwMenu(kind) {
+    pwKind = kind; const d = win('pwMenu', 494, 190, 108);
+    if (!d.dataset.ok) {
+      d.dataset.ok = 1;
+      d._b1 = btn(d, 495, 22, 19, 147, 23, () => { hide(d); send({ t: 'pw', kind: pwKind, a: 'select', v: 1 }); }, 0x1ef, 45, 5);
+      btn(d, 495, 22, 44, 147, 23, () => { hide(d); send({ t: 'pw', kind: pwKind, a: 'select', v: 0 }); }, 0x1f0, 36, 5);
+      btn(d, 553, 64, 76, 60, 20, () => hide(d));
+    }
+    const sp = d._b1.querySelector('.pbt'); sp.textContent = M0(kind === 'mail' ? 0x1f1 : 0x1ef); sp.style.left = (kind === 'mail' ? 39 : 45) + 'px';
+    show(d);
+  }
+  function pwChange(kind) {
+    pwKind = kind; const d = win('pwChange', 497, 227, 141);
+    if (!d.dataset.ok) {
+      d.dataset.ok = 1;
+      stat(d, [20, 27, 110, 42], M0(0x10d), '#f09c00'); stat(d, [20, 70, 110, 88], M0(0x10e), '#f09c00');
+      const mk = (y, h) => { const i = document.createElement('input'); i.className = 'xwin'; i.type = 'password'; i.maxLength = 10; i.style.cssText += `left:122px;top:${y}px;width:73px;height:${h}px`; i.onkeydown = e => e.stopPropagation(); d.appendChild(i); return i; };
+      d._a = mk(27, 15); d._b = mk(70, 18);
+      btn(d, 560, 59, 105, 47, 20, () => { const a = d._a.value, b = d._b.value; if (a !== b) { UI.msgBox(M0(0xb), ['ok']); return; } if (!a) { UI.msgBox(M0(0xa), ['ok']); return; } send({ t: 'pw', kind: pwKind, a: 'change', pw: a }); hide(d); });
+      btn(d, 457, 109, 105, 60, 20, () => hide(d));
+    }
+    d._a.value = d._b.value = ''; show(d); d._a.focus();
+  }
+  function handlePw(m) {
+    const kind = m.a.startsWith('mail') ? 'mail' : 'bank', what = m.a.slice(4);
+    if (what === 'ask') UI.msgBox(M0(0x101), ['ok', 'cancel'], (y, v) => { if (y) send({ t: 'pw', kind, a: 'confirm', pw: v }); }, 'pw');   // 0x43·0x44 은 SetPasswordMode(1) (0x10095371)
+    else if (what === 'menu') pwMenu(kind);
+    else if (what === 'change') pwChange(kind);
+    else if (what === 'result') { const d = el('pwMenu'); if (d) hide(d); log(esc(M0(m.ok === 0 ? 0x198 : 0x1ee)), 'sys'); }
+  }
+  return { handle, warpKey, handlePw };
 })();

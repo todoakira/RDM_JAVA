@@ -2490,7 +2490,7 @@ class Game {
   save(p) {
     const d = { auth: p.auth, skills: p.skills, chr: p.chr, level: p.level, exp: p.exp, bonus: p.bonus, base: p.base, inv: p.inv, equip: p.equip, quick: p.quick || null, money: p.money, bank: p.bank, fame: p.fame,
       hp: p.hp, mp: p.mp, sp: p.sp, dp: p.dp, dead: p.dead, map: p.world.mapId, x: p.x, y: p.y, story: p.story || 0, qitems: p.qitems || null, mails: p.mails || [],
-      bonus2: p.bonus2 || 0, sbonus: p.sbonus || 0, stotal: p.stotal || 0, tau: p.tau || 0, sigBank: p.sigBank || null, qsk: p.qsk || null, pkCount: p.pkCount || 0, pkPen: p.pkPen || 0, pkDecay: p.pkDecay || 0, legal: p.legal || null, inoc: Array.isArray(p.inoc) && p.inoc.some(v => v > 0) ? p.inoc : null, subq: p.subq && p.subq.state ? p.subq : null, hairColor: p.hairColor ?? 255, clothColor: p.clothColor ?? 255, dyeV: 1, spouse: p.spouse || '' };   // 원작 DB 칸 Bonus2·SBonus·STotalBonus·SubQuest*
+      bonus2: p.bonus2 || 0, sbonus: p.sbonus || 0, stotal: p.stotal || 0, tau: p.tau || 0, sigBank: p.sigBank || null, qsk: p.qsk || null, pkCount: p.pkCount || 0, pkPen: p.pkPen || 0, pkDecay: p.pkDecay || 0, legal: p.legal || null, inoc: Array.isArray(p.inoc) && p.inoc.some(v => v > 0) ? p.inoc : null, subq: p.subq && p.subq.state ? p.subq : null, hairColor: p.hairColor ?? 255, clothColor: p.clothColor ?? 255, dyeV: 1, spouse: p.spouse || '', bankPass: p.bankPass || '', mailPass: p.mailPass || '' };   // 원작 DB 칸 Bonus2·SBonus·STotalBonus·SubQuest*
     try { fs.mkdirSync(path.join(ROOT, 'save'), { recursive: true }); fs.writeFileSync(this.saveFile(p.name), JSON.stringify(d)); } catch (e) { console.log('저장 실패', p.name, e.message); }
   }
   // 비밀번호: 처음 들어온 이름이면 그 비밀번호로 캐릭터를 만들고, 있던 이름이면 맞는지 확인한다.
@@ -2516,7 +2516,7 @@ class Game {
       base: { str: F.BASE_STAT, spi: F.BASE_STAT, dex: F.BASE_STAT, pow: F.BASE_STAT } };
     let d = null; try { if (fs.existsSync(this.saveFile(name))) d = JSON.parse(fs.readFileSync(this.saveFile(name), 'utf8')); } catch (e) { console.log('저장 파일 읽기 실패', name, e.message); }
     if (d) {
-      for (const k of ['chr', 'level', 'exp', 'bonus', 'base', 'inv', 'money', 'fame', 'bonus2', 'sbonus', 'stotal', 'tau', 'qsk', 'pkCount', 'pkPen', 'pkDecay', 'legal', 'inoc', 'hairColor', 'clothColor', 'spouse']) if (d[k] !== undefined && d[k] !== null) p[k] = d[k];
+      for (const k of ['chr', 'level', 'exp', 'bonus', 'base', 'inv', 'money', 'fame', 'bonus2', 'sbonus', 'stotal', 'tau', 'qsk', 'pkCount', 'pkPen', 'pkDecay', 'legal', 'inoc', 'hairColor', 'clothColor', 'spouse', 'bankPass', 'mailPass']) if (d[k] !== undefined && d[k] !== null) p[k] = d[k];
       if (!d.dyeV) { if (!p.hairColor) p.hairColor = 255; if (!p.clothColor) p.clothColor = 255; }   // 예전 저장은 0 이 '염색 안 함'이었다. 원작 기본값은 255 (tblGameID Color1·Color2 DEFAULT 255)
       if (d.sigBank) p.sigBank = d.sigBank;
       if (d.subq && d.subq.state) p.subq = d.subq;
@@ -2635,13 +2635,41 @@ class Game {
   // (ProcessAddBankMoney 0x41dc10, ProcessGetBankMoney 0x41e3d0, ProcessAddBankItem 0x41ddc0, ProcessGetBankItem 0x41e590)
   // 시그너스에서는 시그너스 은행 (DB 의 은행 칸 종류 1)
   bankOf(p) { return isSignus(p.world.mapId) ? (p.sigBank ||= { money: 0, items: [] }) : p.bank; }
-  openBank(p, npc) { p.bankNpc = npc.id; this.sendBank(p, npc.name); }
+  openBank(p, npc) { p.bankAt = npc; this.passOpen(p, 'bank'); }   // 4.4 SendOpenBankPacket 0x41f3f0: 비밀번호를 묻거나 메뉴 0x5b7
+  // ---------- 은행·우편 비밀번호 (4.4) ----------
+  // 은행: 0x5b5 묻기 → 0x5b6 확인 → 0x5b7 메뉴 → 0x5b8 (1 은행 이용 → 은행, 0 → 0x5b9 바꾸기 창) → 0x5ba 바꾸기 → 0x5bb 결과
+  // 우편: 0x1c5·0x1c6·0x1c7·0x1c8 (1 우체통 이용 → 0x1c3)·0x1c9·0x1ca·0x1cb. 확인 표시 +0x4608 (은행)·+0x460c (우편) 는 은행·우편 처리마다 본다
+  passOpen(p, kind) {
+    const pass = kind === 'bank' ? p.bankPass : p.mailPass;
+    if (!pass) { p[kind + 'Auth'] = 1; p.send({ t: 'pw', a: kind + 'menu' }); }
+    else { p[kind + 'Auth'] = 0; p.send({ t: 'pw', a: kind + 'ask' }); }
+  }
+  passHandle(p, m) {
+    const kind = m.kind === 'mail' ? 'mail' : m.kind === 'bank' ? 'bank' : null; if (!kind) return;
+    const pw = String(m.pw ?? ''), ok = pw.length <= 10 && [...pw].reduce((n, c) => n + (c.charCodeAt(0) > 0x7f ? 2 : 1), 0) <= 10;   // 11 바이트 (끝 0 포함) 만 받는다
+    if (m.a === 'confirm') {                                     // ProcessConfirmBankPass 0x41e3d0 / ProcessConfirmMailPass 0x410740 (우체통 이벤트가 있는 자리에서만)
+      if (!ok || (kind === 'mail' && !this.mail.near(p))) return;
+      if (pw === (kind === 'bank' ? p.bankPass : p.mailPass)) { p[kind + 'Auth'] = 1; p.send({ t: 'pw', a: kind + 'menu' }); }
+      else { p[kind + 'Auth'] = 0; this.story.msg(p, 0x1f); }
+      return;
+    }
+    if (!p[kind + 'Auth']) return;
+    if (m.a === 'select') {                                      // ProcessSelectBankMenu 0x41e480 / ProcessSelectMailMenu 0x410860
+      if (m.v === 0) p.send({ t: 'pw', a: kind + 'change' });
+      else if (m.v === 1) { if (kind === 'mail') p.send({ t: 'mailopen' }); else if (p.bankAt) { p.bankNpc = p.bankAt.id; this.sendBank(p, p.bankAt.name); } }
+      return;
+    }
+    if (m.a === 'change' && ok) {                                // ProcessChangeBankPass 0x41e530 / ProcessChangeMailPass 0x4108b0 → CUserDB::Change*Pass
+      if (kind === 'bank') p.bankPass = pw; else p.mailPass = pw;
+      this.save(p); p.send({ t: 'pw', a: kind + 'result', ok: 0 });   // 0 = 바뀜 (0/0/0x198), 그 밖 0x1ee
+    }
+  }
   sendBank(p, name) {
     const view = e => { const f = this.itemInfo(e.k, e.i); return { k: e.k, i: e.i, n: e.n || 1, g: e.g, b8: durOf(e), name: f ? f.name : '?', desc: f ? f.desc || '' : '', icon: f ? f.icon : 0 }; };
     const B = this.bankOf(p); p.send({ t: 'bank', name, money: B.money, tau: cur(p) === 'tau' ? 1 : 0, items: B.items.map(view) });
   }
   bankOk(p) {
-    if (!p.bankNpc || p.dead) return false;
+    if (!p.bankNpc || p.dead || !p.bankAuth) return false;        // 4.4: 은행 처리마다 +0x4608
     const n = p.world.npcs.find(q => q.id === p.bankNpc);
     if (!n || G.dist(p, n) >= 25) { p.bankNpc = 0; p.send({ t: 'bankclose' }); return false; }
     return true;

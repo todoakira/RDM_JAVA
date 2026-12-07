@@ -622,7 +622,7 @@ const UI = (() => {
   // pick: 사람을 눌러 이름을 넣을 수 있는 상자 (메시지 상자 종류 8·0x3e)
   function msgBox(text, kinds, cb, input, pick) {
     const box = el('winMsg'); el('msgtext').textContent = text; msgPick = !!pick;
-    const inp = el('msgin'); inp.style.display = input ? 'block' : 'none'; inp.value = ''; inp.type = 'text';
+    const inp = el('msgin'); inp.style.display = input ? 'block' : 'none'; inp.value = ''; inp.type = input === 'pw' ? 'password' : 'text';   // 'pw': CxDXCEdit::SetPasswordMode(1)
     [el('msgb1'), el('msgb2')].forEach((b, k) => {
       const kd = kinds[k]; b.style.display = kd ? 'block' : 'none'; if (!kd) return;
       b.style.width = BTN[kd][1] + 'px'; b.style.backgroundImage = `url(assets/int/${BTN[kd][0]}.png)`;
