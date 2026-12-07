@@ -134,6 +134,10 @@ class World {
     this.walkU = sv.walkUser || fallback; this.walkM = sv.walkMop || fallback; this.walkX = sv.walkExtra || this.walkU;   // NPC 비트 50/58 은 원작 맵 212장 모두 주인공 비트 48/56 과 같다 (tools/add_walkx.js 로 확인) → 따로 두지 않음
     this.walkC = m.walkC || this.walkU;                 // 원작 클라이언트 길찾기가 보는 이동 가능 표 (tools/add_walkc.js)
     this.ev = sv.ev ? Buffer.from(sv.ev, 'base64') : null; this.events = sv.events;
+    // 바뀌는 문 (이벤트 종류 0x27 = [0x27, 곳, 곳 수, 맵, x, y, z ...], ReadEvent 0x405020): 곳 수의 가장 큰 값이 그 맵의 곳 수 (LoadEventInfo 0x404bd7).
+    //   열린 곳(+0x2d)과 다른 0x27 이벤트는 없는 것과 같다 (GetLocalEvent 0x404d32). 처음엔 0 = 모두 닫힘 (CEventInfo 0x404705)
+    this.xCount = 0; this.xIdx = 0; this.xAt = 0;
+    for (const e of Object.values(this.events || {})) if (Array.isArray(e) && e[0] === 0x27 && e[2] > this.xCount) this.xCount = e[2];
     let safe = '';
     for (let i = 0; i < this.w * this.h; i++) { const e = this.ev && this.events[this.ev[i]]; safe += e && e[0] === EV_SAFE ? '1' : '0'; }
     this.safeStr = safe;
@@ -197,7 +201,17 @@ class World {
   take(e) { if (this.free(e)) this.occ.set(this.key(e), e.id); }
   release(e) { if (this.occ.get(this.key(e)) === e.id) this.occ.delete(this.key(e)); }
   safe(x, y) { return this.safeStr.charCodeAt(y * this.w + x) === 49; }
-  eventAt(x, y) { return this.ev && x >= 0 && y >= 0 && x < this.w && y < this.h ? this.events[this.ev[y * this.w + x]] : null; }
+  eventAt(x, y) { const e = this.ev && x >= 0 && y >= 0 && x < this.w && y < this.h ? this.events[this.ev[y * this.w + x]] : null; return e && e[0] === 0x27 && e[1] !== this.xIdx ? null : e; }
+  // 사람이 움직일 때마다 (ProcessUserMoving 0x467ff0 → CheckTimeAndSetRandomXChangeMapIndex 0x468f10, CEventInfo 0x404f50):
+  //   지난번 확인에서 10분(0x927c0 ms) 지났으면 시각을 새로 적고, 그 시각 % 6 == 5 일 때만 열린 곳을 (시각 & 0xff) % 곳 수 + 1 로 (0x404f90).
+  //   바뀌었으면 그 맵의 모두에게 0x38f (SendSetActiveXChangeMapIndex 0x41b5b0). 들어올 때도 곳 수가 있으면 보낸다 (SendXChangeMapIndexInfo 0x43a0d0)
+  xCheck(now) {
+    if (!this.xCount) return;
+    if (now >= this.xAt && now - this.xAt < 0x927c0) return;
+    this.xAt = now; if (now % 6 !== 5) return;
+    const i = (now & 0xff) % this.xCount + 1; if (i === this.xIdx) return;
+    this.xIdx = i; this.broadcast({ t: 'xmap', i });
+  }
   after(ms, fn) { this.timers.push({ at: Date.now() + ms, fn }); }
 
   // 빈 자리 찾기 (CMapServerServer::FindEmptyPlace 0x4719a0): 맵 밖이면 기본 자리. 그 칸(같은 자리 → 다른 자리)이 안 되면
@@ -328,6 +342,7 @@ class World {
     p.send({ t: 'welcome', id: p.id, map: this.mapId, safe: this.safeStr,
       players: [...this.players.values()].map(pubP), mobs: [...this.mobs.values()].map(pubM), npcs: this.npcs, objs: [...this.objs.values()], gates: [...this.gates.values()].map(g => ({ id: g.id, name: g.owner, x: g.x, y: g.y, z: 1 })), ground: [...this.ground.values()] });
     this.game.sendStat(p); this.game.sendInv(p);
+    if (this.xCount) p.send({ t: 'xmap', i: this.xIdx });
     if (Array.isArray(p.inoc) && p.inoc.some(v => v > 0)) p.send({ t: 'inoc', s: INOC.states(p) });   // 이노큘레이터 상태 (패킷 0xf9)
     this.broadcast({ t: 'add', p: pubP(p) }, p.id);
     this.game.groups.moved(p);
@@ -383,7 +398,7 @@ class World {
       else this.near(p, { t: 'atk', id: p.id, tid: m.id, dir: p.dir, k: 0, miss: 1, hp: m.hp, act: p.atkAct });
     }
   }
-  // 기술 쓰기: 지금은 몬스터 한 마리를 노리는 공격 기술(효과 종류 0)만 된다.
+  // 기술 쓰기.
   // 사거리 밖이면 걸어가서 쓴다. 원작은 이 걸음을 클라이언트가 하고 서버는 사거리만 확인한다 (UseSkill 0x45ed73)
   // 쓸 수 있는 기술인지: 일반 기술은 목록에 있어야 하고, 특수 기술은 직업의 특수 기술이면서 DP 가 가득 차야 한다
   skillReady(p, sid, s) {
@@ -870,7 +885,7 @@ class World {
           if (p.spi >= 1000) { const cap = Math.floor(u.maxHp / 100) * 50; if ((u.shield || 0) < cap) u.shield = Math.min(cap, (u.shield || 0) + Math.floor(u.maxHp / 100) * Math.min(50, Math.floor(p.spi / 1000))); }
           break;
         }
-        case 8: this.cureBad(u); break;                         // 나쁜 효과 지우기 (OnBadSkillExpired 0x42e6f0)
+        case 8: this.cureBad(u); break;                         // 나쁜 효과 다섯 지우기 (UseSkillAlone 0x447b74)
         case 11: fx(8, dur); u.guard = guard; break;            // 효과 8, 값은 시전자 기준
         case 25: fx(17, dur); u.fxPow17 = p.bSpi; u.sp = 2000; u.dp = u.maxDp; break;   // 효과 17 (값 = 시전자 기본 정신력), 기력 2000, DP 가득
         case 34: fx(25, dur); break;
@@ -1180,7 +1195,7 @@ class World {
     if (kind >= 12 && kind <= 16) { this.game.army.npc(p, kind); return; }   // 군단 아지트 NPC (ProcessEvent 0x420c10~)
     // 성장 창 (종류 86, 0x420b9b): 맵 93~108·137~176 에서만 (서버 맵 번호 +0x32c4)
     if (kind === 86) { const id = this.mapId; if ((id >= 0x5d && id <= 0x6c) || (id >= 0x89 && id <= 0xb0)) this.game.growthOpen(p); return; }                // 교도관
-    // 그 밖의 종류는 원작도 아무 일 없다 (ProcessEvent 의 기본 갈래 0x421f4b). 4 메일·11~16 군단·45 배틀존은 아직 옮기지 않았다 (docs/unsourced.md)
+    // 그 밖의 종류는 원작도 아무 일 없다 (ProcessEvent 의 기본 갈래 0x421f4b). 45 배틀존은 보통 서버에서 아무 일 없다 (battleGate 참고)
   }
 
   // 이벤트 23~26: 누르면 정해 둔 자리 (x, y, 0) 에 아이템 하나가 생긴다. 이벤트마다 '분' 값 × 60000ms 에 한 번 (ProcessEvent 0x420e44~0x42107f, ReadEvent 0x405020)
@@ -2216,8 +2231,10 @@ class World {
       const gt = [...this.gates.values()].find(g => g.x === n.x && g.y === n.y);
       if (gt) { if (mapQuestOk(this.game, p, this.mapId, gt.to)) this.game.gotoMap(p, gt.to, gt.tx, gt.ty); continue; }
       // 맵 이동 지점을 밟으면 다른 맵으로 넘어간다
+      this.xCheck(now);
       const e = this.eventAt(n.x, n.y);
       if (e && e[0] === EV_WARP && this.warp(p, e, now) === false) p.goal = null;
+      else if (e && e[0] === 0x27 && this.warp(p, [0x27, ...e.slice(3)], now) === false) p.goal = null;   // 바뀌는 문: 곳·곳 수 뒤가 이동 지점 (ProcessEvent case 1·0x27)
     }
     // 몬스터: 250ms마다 한 번씩 세고, 센 수가 대기 값에 이르면 행동한다 (CMopServer::ProcessDoSomethingMop 0x47aff7)
     if (now - this.mobTickAt > 4 * MOB_TICK) this.mobTickAt = now;
@@ -2539,11 +2556,15 @@ class Game {
   }
   // ---------- 의사 ----------
   // 체력·마력을 가득, 기력을 2000으로 채운다. 값은 받지 않는다 (CMapServerClient::ProcessCure 0x41b810)
-  cure(p, npc) {
+  //  의사 NPC (종류 8, ProcessEvent 0x4207a8) 는 치료 창 패킷 0x1d7 (SendOpenDoctorPacket 0x41b420) 만 보낸다.
+  //  클라이언트가 0/0/0x1b6 "치료하시겠습니까?" (종류 0x18, Main.dll 0x10026945) 를 묻고, 예면 0x1d6 을 보낸다 (0x1002c220).
+  //  0x1d6 (ProcessCure 0x41b810): 체력·마력 가득, 기력 2000, 나쁜 효과 모두 끝 (OnBadSkillExpired 0x42e6f0)
+  cure(p, npc) { if (!p.dead) p.send({ t: 'doctor' }); }
+  processCure(p) {
     if (p.dead) return;
     p.hp = p.maxHp; p.mp = p.maxMp; p.sp = F.SP_MAX;
+    for (const e of DISPEL_BAD) p.world.fxOff(p, e);
     this.sendStat(p); p.world.near(p, { t: 'hp', id: p.id, hp: p.hp, maxHp: p.maxHp });
-    p.send({ t: 'chat', id: 0, name: npc.name, text: '치료해 드렸습니다.' });
   }
   // ---------- 거래소 ----------
   // 원작 (svMapServer ProcessExchange* 0x40f320~0x40fd30, rmDB CExchange 0x10033470~0x100354e0, 표 tblExchange_%03d):
@@ -2739,9 +2760,13 @@ class Game {
   useBonus(p, stat) {
     // 보통 점수 → 레벨 1000 점수(Bonus2) → 단약 점수(SBonus) 순으로 쓴다 (ProcessUseBonus 0x438800). SendBonusInfo 는 셋의 합을 보낸다
     const i = STATS.indexOf(stat); if (i < 0 || p.dead) return;
+    // 서 있는 칸의 이벤트가 종류 0x12 (초보존 안내 자리) 면, 조건이 'BonusPoint' 인 단계를 기다리는 이벤트가 있을 때만 쓸 수 있다 (0x43883a~0x438938)
+    const te = p.world.eventAt(p.x, p.y); if (te && te[0] === 0x12 && !p.world.script.waiting(p, 'BonusPoint')) return;
     if (p.bonus > 0) p.bonus--; else if (p.bonus2 > 0) p.bonus2--; else if (p.sbonus > 0) p.sbonus--; else return;
     p.base[stat] += F.classGain[p.chr][i];
     this.recalc(p, false); this.sendStat(p); p.world.near(p, { t: 'hp', id: p.id, hp: p.hp, maxHp: p.maxHp });
+    // 'BonusPoint N' 단계는 남은 보통 점수(+0x3f84)가 N 일 때 넘어간다 (0x438b73~0x438cd7)
+    p.world.script.trigger(p, 'BonusPoint', ([n]) => +n === p.bonus);
   }
   // 한 마리로 얻는 경험치는 필요 경험치의 1/10까지. 레벨이 오르면 경험치는 0부터 다시 시작한다
   // 경험치 얻기 (DoExperimentUp 0x438e70): 한 번에 필요 경험치의 1/10 까지, 남은 만큼까지. 실제로 얻은 양을 돌려준다

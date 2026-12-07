@@ -112,6 +112,8 @@ class Events {
   }
   // 이름 붙은 조건(GoGoQuest, KasamQuest1 …)을 지금 단계로 가진 이벤트를 모두 진행 (DoProperEvent 0x410410)
   named(p, name, npc) { this.trigger(p, name, () => true, false, null, npc); }
+  // 지금 단계(서버 쪽)의 조건 첫 낱말이 name 인 이벤트가 있는지 (ProcessUseBonus 0x43886b~0x438930)
+  waiting(p, name) { return this.personal().some(i => { const st = SCRIPT[i].steps[this.stepOf(p, i)]; return st && st.s === 1 && words(st.cond)[0] === name; }); }
   line(c) { return line(c); }
   // 종류 41 NPC: 그 이벤트를 처음 단계로 되돌리고, 첫 조건이 EventTriggered 면 바로 진행 (ProcessEvent 0x421e60)
   startAt(p, i, npc) {
@@ -168,7 +170,12 @@ class Events {
       else if (cmd === 'OpenShop' && p && npc) { const ge = this.w.game.gEvents[npc.event]; if (ge && this.w.game.shops[ge[1]]) this.w.game.openShop(p, ge[1], npc); }
       else if (cmd === 'BeShopOwner' && p) this.w.game.army.beShopOwner(p, npc);
       else if (p && this.w.game.story.action(p, cmd, w)) { /* 퀘스트 행동 */ }
-      // 그룹 만들기·해산, 보너스 초기화(InitBonus, 그 조건 WantToInitBonus 는 이 서버판에서 어디서도 걸리지 않는다)는 아직
+      // DoEventServerAction (0x425f80): BreakGroup → ProcessLeaveGroup(0,0) 0x42671c, OpenDoctor → SendOpenDoctorPacket 0x426f7b,
+      //   InitBonus → 초기화 횟수(+0x416c)가 남았으면 하나 줄이고 InitBonusPoint (0x426f11~0x426f5b). 그 횟수는 DB(GetBonusInitCount)에서 오고
+      //   우리 판에는 늘리는 길이 없어 0 이다 (조건 WantToInitBonus 도 원작 서버에서 거는 곳이 없다)
+      else if (cmd === 'BreakGroup' && p) this.w.game.groups.leave(p);
+      else if (cmd === 'OpenDoctor' && p) p.send({ t: 'doctor' });
+      else if (cmd === 'InitBonus' && p) { if ((p.bonusInit || 0) > 0) { p.bonusInit--; this.w.game.initBonusPoint(p); } }
     }
     return jump > 0 ? jump : 1;
   }

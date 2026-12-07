@@ -58,6 +58,8 @@ function rmd(kind, n) {
 
 // ---------- 맵 ----------
 const imgSeen = { Tle: new Map(), Obj: new Map() };   // 그림 id -> {ox,oy,w,h} (없으면 null). 맵끼리 공유
+const xRegion = (cx, cy) => cx > 0x2b7 && cx < 0x2f1 && cy > 0x23 && cy < 0x6d ? 1 : cx > 0x10b && cx < 0x145 && cy > 0x13f && cy < 0x189 ? 2
+  : cx > 0x247 && cx < 0x281 && cy > 0x1b3 && cy < 0x1fd ? 3 : cx > 0x2bf && cx < 0x2f9 && cy > 0x29b && cy < 0x2e5 ? 4 : 0;
 function convertMap(no, lists) {
   const f = findFile(D('Map'), `Map${pad(no)}.rmm`);
   if (!f) { console.warn(`맵 ${no}: 파일 없음`); return null; }
@@ -89,6 +91,7 @@ function convertMap(no, lists) {
   }
   const tileDefs = [], tileKey = new Map(), objDefs = [], objKey = new Map();
   const ground = new Array(m.w * m.h).fill(-1), objs = [], objAnims = [], animObjs = [];
+  let xAlt = null, xStatic = null;
   let col = '';
   for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {
     const t = m.tiles[y * m.w + x];
@@ -104,6 +107,25 @@ function convertMap(no, lists) {
     }
     // 움직이는 오브젝트 (Main.dll 0x100363e0): 파일에 움직임 표(pump)가 있고 장 수가 1 이 아니면,
     // 그릴 칸 = 놓인 칸 + 한 장 칸 수 × 표[(길이 − 화면장 수 % 길이) % 길이]. 장마다 겹 목록을 따로 만든다
+    // 맵 0x47 (사막2) 의 오브젝트 0x185 는 네 곳 중 서버가 연 곳(패킷 0x38f, +0xac = 1~4)만 0x184 (움직이는 문) 로 바꿔 그린다 (Main.dll 0x100363e0).
+    //   곳: 칸×4 가 1 (0x2b7,0x2f1)×(0x23,0x6d), 2 (0x10b,0x145)×(0x13f,0x189), 3 (0x247,0x281)×(0x1b3,0x1fd), 4 (0x2bf,0x2f9)×(0x29b,0x2e5)
+    const xr = no === 0x47 && t.objFile === 0x185 ? xRegion(x * 4, y * 4) : 0;
+    if (xr) {
+      const alt = rmd('Obj', 0x184);
+      if (alt && alt.seqs.length && alt.seqs[0].length && alt.stride > 0) {
+        const k = 'x' + t.objIdx;
+        if (!objKey.has(k)) {
+          const vals = [...new Set(alt.seqs[0])], frames = {};
+          for (const v of vals) {
+            const list = [];
+            for (const L of alt.ents[t.objIdx + alt.stride * v] || []) { const d = layerDef('Obj', L); if (d) list.push(objDefs.push([...d, -L.ey, 0, L.z]) - 1); }
+            frames[v] = list;
+          }
+          objKey.set(k, objAnims.push({ seq: alt.seqs[0].slice(0, alt.seqs[0].length & 0xff), frames }) - 1);
+        }
+        (xAlt ||= []).push(x, y, objKey.get(k), xr);
+      }
+    }
     const af = t.objFile && rmd('Obj', t.objFile);
     if (af && af.seqs.length && af.seqs[0].length && af.frameCount !== 1 && af.stride > 0) {
       const k = 'a' + t.objFile + ':' + t.objIdx;
@@ -128,7 +150,7 @@ function convertMap(no, lists) {
         }
         objKey.set(k, list);
       }
-      for (const d of objKey.get(k)) objs.push(x, y, d);
+      for (const d of objKey.get(k)) { objs.push(x, y, d); if (xr) (xStatic ||= []).push(objs.length / 3 - 1, xr); }
     }
   }
   // 기본 시작 위치: 맵 가운데에서 가장 가까운 이동 가능 칸
@@ -139,6 +161,7 @@ function convertMap(no, lists) {
   mk(path.join(OUT, 'maps'));
   fs.writeFileSync(path.join(OUT, 'maps', no + '.json'), JSON.stringify({
     id: no, name: m.name, w: m.w, h: m.h, tw: 48, th: 24, spawn, tileDefs, ground, objDefs, objs, objAnims, animObjs, col,
+    ...(xAlt ? { xAlt, xStatic } : {}),   // [x, y, 움직임 번호, 곳] / [objs 번호, 곳]
     rects: m.rects.filter(q => q.id > 0 && q.x1 >= 0 && q.y1 >= 0 && q.x2 > q.x1 && q.y2 > q.y1 && q.x2 <= m.w * 48 && q.y2 <= m.h * 24).map(q => [q.id, q.x1, q.y1, q.x2, q.y2]),   // 클릭 영역 (tools/map_rects.js 참고)
   }));
   return { id: no, name: m.name, w: m.w, h: m.h };
@@ -435,6 +458,11 @@ if (has('sprites-only')) {   // 캐릭터·총알·아이콘 그림만 다시 �
   for (const n of numbersIn(D('Bul'), /^bul(\d+)\.rmd$/i)) if (convertSprite('Bul', n, 'bul', 'Bul', 'bul', true)) b++;
   for (const n of numbersIn(D('Ico'), /^ico(\d+)\.rmd$/i)) if (convertSprite('Ico', n, 'ico', 'Ico', 'ico', true)) c++;
   console.log(`캐릭터 ${a}, 총알·효과 ${b}, 아이콘 ${c} 묶음`);
+  process.exit(0);
+}
+if (has('map-only')) {         // --map 으로 고른 맵 그림 자료만 다시 만든다 (글·캐릭터·서버 자료는 그대로)
+  const lists = { Tle: parseLst(fs.readFileSync(RL('tle.lst'))), Obj: parseLst(fs.readFileSync(RL('obj.lst'))) };
+  for (const n of maps) console.log(n, convertMap(n, lists) ? '됨' : '안 됨');
   process.exit(0);
 }
 if (has('server-only')) {      // 그림은 그대로 두고 서버 자료만 다시 만든다

@@ -29,7 +29,7 @@ const QSLOTS = 5;
 const has = (p, b) => ((p.story || 0) & b) !== 0;
 const hasQItem = (p, k, i) => (p.qitems || []).some(e => e && e.k === k && e.i === i);
 
-// 준비 확인 (0x438350~0x438700). 전투넷·대전장·교환 중 조건은 이 게임에 아직 없어 늘 통과
+// 준비 확인 (Is*QuestReady 0x438350~0x438740). 모두 배틀 서버 모드(+0x449c, 빼기로 한 것)·투기장(맵 132~136)·대전장(180~188) 이면 아니다
 const ready = {
   spy: p => p.level >= LV && has(p, 1) && !hasQItem(p, 5, 1) && !has(p, 4),
   gogo: p => p.level >= LV && has(p, 2) && hasQItem(p, 5, 1) && !has(p, 4),
@@ -44,7 +44,10 @@ const ready = {
   spaceship: p => has(p, 0x4000) && !has(p, 0x8000),
 };
 // 첩자·고고학자·지리학자·카삼 1~4·에스퍼·첩보대장 준비 확인은 PK 벌칙(+0x4158) 중이면 아니다 (0x438372~0x438692)
+//   (운영자 PK 시간 +0x4214 도 같이 보는데, 우리 운영 명령은 그 시간을 PK 벌칙으로 넣는다: gm.js 'pk')
 for (const k of ['spy', 'gogo', 'sahara', 'kasam1', 'esper', 'kasam2', 'kasam3', 'captain', 'kasam4']) { const f = ready[k]; ready[k] = p => !(p.pkPen > 0) && f(p); }
+// 투기장·대전장 맵 (IsBattleArena 0x40b670 0x84~0x88, IsBattleMatch 0x40b6b0 0xb4~0xbc) 이면 모두 아니다
+for (const k of Object.keys(ready)) { const f = ready[k]; ready[k] = p => { const m = p.world ? p.world.mapId : -1; return !(m >= 0x84 && m <= 0x88) && !(m >= 0xb4 && m <= 0xbc) && f(p); }; }
 
 // 퀘스트 정보 창 두 줄 (SendQuestInfo 0x4254e0). 번호는 Message.ctf 0/7
 function questInfo(p) {

@@ -161,7 +161,7 @@ const USE_MS = 500;   // 기술은 0.5초에 한 번 (ProcessUseSkill 의 0x1f4)
 //   n=29 (0x447e62): 효과 21 (+0x1c |= 0x20) — 유인. 8칸 안의 몬스터가 다가온다
 //   (공포·유인: CMopServer::FindNextAction 0x47d06e~0x47d31b, DoNextAction 0x47c13f. 몬스터 그림 종류 0x62 는 걸리지 않는다)
 //   n=6  (0x447a65): 효과 3 (+0x1a |= 8) — Hasten. 서버에서는 예약된 공격의 지연을 반으로 줄이는 데만 쓴다 (IsNormalAttackSpeed 0x4400c0, ProcessCSAttack 0x45fe3a).
-//                    이동 속도는 클라이언트가 바꾸는데 그 값은 아직 찾지 못해, 지금은 효과 표시만 된다
+//                    걸음 장 수는 world.js moveMode (효과 3 → 빠르게)
 //   n=13 (0x447c9a): 효과 10 (+0x1b |= 4) — Faster Reload. 총이 아니면 풀린다 (InitializeEquipmentEffect 0x437b40). 클라이언트는 총(무기 갈래 2)일 때 공격 동작을 한 장에 두 칸 돌린다 (Main.dll 0x10031d99, 0x100310a0) → client.js animIdx
 //   n=14 (0x447ceb): 효과 11 (+0x1b |= 8) — Eye of the Hawk. 무기 사거리 + 2 (Main.dll 0x1001125b), 총이 아니면 풀린다 (0x437bd9)
 //   그 밖의 자기 효과 (UseSkillAlone 의 표 0x448490/0x448518, rm3944 NewUseSkillAlone 0x100012eb~0x100016c8). 효과 번호 e 는

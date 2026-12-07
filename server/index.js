@@ -142,6 +142,7 @@ wss.on('connection', ws => {
     else if (m.t === 'mailsend') game.mail.send(player, m.title, m.text, m.att);
     else if (m.t === 'mailget') game.mail.getItem(player, m.i | 0, m.slot | 0);
     else if (m.t === 'bonus') game.useBonus(player, m.stat);
+    else if (m.t === 'cure') game.processCure(player);                     // 0x1d6 ProcessCure
     else if (m.t === 'wd') game.wedding.handle(player, m);
     else if (m.t === 'pw') game.passHandle(player, m);                               // 은행·우편 비밀번호 (0x5b6~0x5ba, 0x1c6~0x1ca)
     else if (m.t === 'warpkey') game.warpKeyUse(player, m.slot | 0);               // 0x4c6                            // 결혼 (패킷 0x836~0x86c)

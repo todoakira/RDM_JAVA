@@ -143,20 +143,23 @@ async function loadAssets(mapId) {
   map.pw = map.w * map.tw; map.ph = map.h * map.th;
   // 오브젝트 조각을 덩어리별로 묶어 둔다 (화면에 보이는 것만 빨리 찾기 위해)
   objBuckets = new Map();
+  const xs = new Map(); for (let i = 0; i < (map.xStatic || []).length; i += 2) xs.set(map.xStatic[i], map.xStatic[i + 1]);
   for (let i = 0; i < map.objs.length; i += 3) {
     const x = map.objs[i], y = map.objs[i + 1], d = map.objDefs[map.objs[i + 2]];
-    const o = { d, x: x * map.tw + d[5], y: y * map.th + d[6], key: y * map.th + d[7] };
+    const o = { d, x: x * map.tw + d[5], y: y * map.th + d[6], key: y * map.th + d[7], xr: xs.get(i / 3) || 0 };
     const k = ((y / CH) | 0) * 1000 + ((x / CH) | 0);
     if (!objBuckets.has(k)) objBuckets.set(k, []);
     objBuckets.get(k).push(o);
   }
   // 움직이는 오브젝트: 장마다 겹 목록이 따로 있다. 그릴 때 화면장 수로 장을 고른다 (Main.dll 0x100363e0)
-  const an = map.animObjs || [];
-  for (let i = 0; i < an.length; i += 3) {
-    const x = an[i], y = an[i + 1], A = map.objAnims[an[i + 2]];
+  const an = map.animObjs || [], xa = map.xAlt || [];
+  // 바뀌는 문 (맵 0x47): 열린 곳(패킷 0x38f)의 정적 오브젝트 0x185 대신 움직이는 0x184 를 그린다 (Main.dll 0x100363e0, 0x10027c55)
+  const list = []; for (let i = 0; i < an.length; i += 3) list.push([an[i], an[i + 1], an[i + 2], 0]); for (let i = 0; i < xa.length; i += 4) list.push([xa[i], xa[i + 1], xa[i + 2], -xa[i + 3]]);
+  for (const [x, y, ai, xr] of list) {
+    const A = map.objAnims[ai];
     for (const v of Object.keys(A.frames)) for (const di of A.frames[v]) {
       const d = map.objDefs[di];
-      const o = { d, x: x * map.tw + d[5], y: y * map.th + d[6], key: y * map.th + d[7], anim: A, v: Number(v) };
+      const o = { d, x: x * map.tw + d[5], y: y * map.th + d[6], key: y * map.th + d[7], anim: A, v: Number(v), xr };
       const k = ((y / CH) | 0) * 1000 + ((x / CH) | 0);
       if (!objBuckets.has(k)) objBuckets.set(k, []);
       objBuckets.get(k).push(o);
@@ -167,18 +170,24 @@ async function loadAssets(mapId) {
 const animVal = (A, now) => { const n = Math.floor(now / ANIM_MS), L = A.seq.length; return A.seq[(L - n % L) % L]; };
 
 // ---------- 바닥: 덩어리 단위로 미리 그려 두고 재사용 ----------
+// 움직이는 바닥 (map.tileAnim, tools/add_tile_anim.js): 그림 여럿 중 (화면장 수 >> 2) % 그림 수 번째 하나만 그린다 (Main.dll 0x10036770).
+//   그런 바닥이 든 덩어리는 고르는 번호가 바뀔 때마다 다시 그린다
+let tilePhase = 0;
 function chunk(cx, cy) {
   const k = cy * 1000 + cx; let c = chunks.get(k);
-  if (c && c.done) return c.cv;
+  if (c && c.done && (!c.anim || c.phase === tilePhase)) return c.cv;
   if (!c) { c = { cv: document.createElement('canvas'), done: false }; c.cv.width = CH * map.tw; c.cv.height = CH * map.th; chunks.set(k, c); }
-  else if (!redrawTiles) return c.cv;
+  else if (!redrawTiles && !(c.anim && c.phase !== tilePhase)) return c.cv;
   const g = c.cv.getContext('2d'); let all = true;
+  if (c.anim) g.clearRect(0, 0, c.cv.width, c.cv.height);
+  c.phase = tilePhase;
   for (let ty = 0; ty < CH; ty++) for (let tx = 0; tx < CH; tx++) {
     const mx = cx * CH + tx, my = cy * CH + ty;
     if (mx >= map.w || my >= map.h) continue;
     const di = map.ground[my * map.w + mx]; if (di < 0) continue;
-    const d = map.tileDefs[di];
-    for (let i = 0; i < d.length; i += 7) {
+    const d = map.tileDefs[di], an = map.tileAnim && map.tileAnim[di];
+    if (an) c.anim = true;
+    for (let i = an ? (tilePhase % an) * 7 : 0, e = an ? i + 7 : d.length; i < e; i += 7) {
       const im = image('tle', d[i]);
       if (!im) { all = false; continue; }
       g.drawImage(im, d[i + 1], d[i + 2], d[i + 3], d[i + 4], tx * map.tw + d[i + 5], ty * map.th + d[i + 6], d[i + 3], d[i + 4]);
@@ -330,7 +339,8 @@ function updateEnt(e, now) {
 const onScreen = e => e.px > camX - 50 && e.px < camX + cv.width / zoom + 50 && e.py > camY - 50 && e.py < camY + cv.height / zoom + 150;
 function drawEnt(e, now) {
   const s = chrSet(e.chr); if (!s) return;
-  const Ls = layerSet(e.chr), S = Ls.def ? Ls : s;          // 겹 그림이 있으면 그 동작표(항목 번호)를 쓴다
+  const Ls = layerSet(e.chr); if (!Ls.def && !Ls.bad) return;   // 겹 그림을 받는 동안은 그리지 않는다 (합친 그림으로 잠깐 잘못 보이지 않게)
+  const S = Ls.def ? Ls : s;          // 겹 그림이 있으면 그 동작표(항목 번호)를 쓴다
   let seq = null, i = 0;
   if (e.deadAt) { seq = seqOf(S, ACT.die, e.dir); if (seq) { i = Math.min(seq.length - 1, Math.floor((now - e.deadAt) / ANIM_MS)); if (e.deadAt > 0 && onScreen(e)) Sound.frameSound(s.def, ACT.die, i, e, 'snd' + e.deadAt); } }
   else if (e.act) {
@@ -451,7 +461,7 @@ function mobAt(wx, wy, npc) {
 }
 
 // ---------- 화면 그리기 ----------
-let camX = 0, camY = 0;
+let camX = 0, camY = 0, xIdx = 0;   // xIdx: 바뀌는 문의 열린 곳 (패킷 0x38f → +0xac)
 function frame() {
   requestAnimationFrame(frame);
   if (!map || !myId) return;
@@ -469,6 +479,7 @@ function frame() {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height);
   ctx.setTransform(zoom, 0, 0, zoom, -camX * zoom, -camY * zoom); ctx.imageSmoothingEnabled = false;
 
+  tilePhase = Math.floor(now / ANIM_MS) >> 2;
   const cwp = CH * map.tw, chp = CH * map.th;
   for (let cy = Math.floor(camY / chp); cy * chp < camY + vh; cy++)
     for (let cx = Math.floor(camX / cwp); cx * cwp < camX + vw; cx++)
@@ -483,6 +494,7 @@ function frame() {
       for (const o of b) {
         if (o.x > camX + vw || o.y > camY + vh || o.x + o.d[3] < camX || o.y + o.d[4] < camY) continue;
         if (o.anim && animVal(o.anim, now) !== o.v) continue;
+        if (o.xr && (o.xr > 0 ? xIdx === o.xr : xIdx !== -o.xr)) continue;   // 정적(곳 > 0)은 열린 곳이면 숨기고, 움직이는 것(곳 < 0)은 열린 곳일 때만
         list.push(o);
       }
     }
@@ -1002,6 +1014,9 @@ const handlers = {
   // 우편 (서버 패킷 0x1c3 우편함 열기, 0x1af~0x1b3 목록, 0x1b5~0x1b9 읽기, 0x1bb 지우기, 0x1bd 쓰기 시작, 0x1bf 아이템 받기, 0x1c1 우편 알림)
   army(m) { ArmyUI.handle(m); },
   wd(m) { WeddingUI.handle(m); },
+  xmap(m) { xIdx = m.i | 0; },
+  // 의사 (패킷 0x1d7, Main.dll 0x10026945): 0/0/0x1b6 을 예·아니요로 묻고, 예면 0x1d6 (0x1002c220)
+  doctor() { UI.msgBox(UI.M0(0x1b6), ['yes', 'no'], y => { if (y) send({ t: 'cure' }); }); },
   warpkey() { WeddingUI.warpKey(); },
   pw(m) { WeddingUI.handlePw(m); },
   mailopen() { UI.post.open(); },
