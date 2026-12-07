@@ -72,14 +72,7 @@ function convertMap(no, lists) {
     if (im) {
       const dir = path.join(OUT, kind.toLowerCase()); mk(dir);
       fs.writeFileSync(path.join(dir, id + '.png'), encodePng(im.w, im.h, im.rgba));
-      // 그림자 그림은 정의 파일의 겹 번호나 이름으로는 완전히 구분되지 않아 그림 내용으로 판별한다
-      let black = false;
-      if (kind === 'Obj') {     // 불투명한 점의 90% 이상이 아주 어두우면 그림자로 본다 (추정 규칙)
-        let n = 0, dark = 0;
-        for (let q = 0; q < im.rgba.length; q += 4) if (im.rgba[q + 3]) { n++; if (Math.max(im.rgba[q], im.rgba[q + 1], im.rgba[q + 2]) <= 40) dark++; }
-        black = n > 0 && dark >= n * 0.9;
-      }
-      info = { ox: im.ox, oy: im.oy, w: im.w, h: im.h, black };
+      info = { ox: im.ox, oy: im.oy, w: im.w, h: im.h };
     }
     seen.set(id, info);
     return info;
@@ -92,7 +85,7 @@ function convertMap(no, lists) {
     const x1 = Math.max(L.sx1, im.ox), y1 = Math.max(L.sy1, im.oy);
     const x2 = Math.min(L.sx2, im.ox + im.w), y2 = Math.min(L.sy2, im.oy + im.h);
     if (x2 <= x1 || y2 <= y1) return null;
-    const d = [id, x1 - im.ox, y1 - im.oy, x2 - x1, y2 - y1, L.dx + x1 - L.sx1, L.dy + y1 - L.sy1]; d.black = im.black; return d;
+    return [id, x1 - im.ox, y1 - im.oy, x2 - x1, y2 - y1, L.dx + x1 - L.sx1, L.dy + y1 - L.sy1];
   }
   const tileDefs = [], tileKey = new Map(), objDefs = [], objKey = new Map();
   const ground = new Array(m.w * m.h).fill(-1), objs = [], objAnims = [], animObjs = [];
@@ -118,7 +111,7 @@ function convertMap(no, lists) {
         const vals = [...new Set(af.seqs[0])], frames = {};
         for (const v of vals) {
           const list = [];
-          for (const L of af.ents[t.objIdx + af.stride * v] || []) { const d = layerDef('Obj', L); if (d) list.push(objDefs.push([...d, -L.ey, d.black ? 1 : 0, L.z]) - 1); }
+          for (const L of af.ents[t.objIdx + af.stride * v] || []) { const d = layerDef('Obj', L); if (d) list.push(objDefs.push([...d, -L.ey, 0, L.z]) - 1); }
           frames[v] = list;
         }
         objKey.set(k, objAnims.push({ seq: af.seqs[0].slice(0, af.seqs[0].length & 0xff), frames }) - 1);
@@ -131,7 +124,7 @@ function convertMap(no, lists) {
         const list = [];
         for (const L of ent || []) {
           const d = layerDef('Obj', L);
-          if (d) list.push(objDefs.push([...d, -L.ey, d.black ? 1 : 0, L.z]) - 1);   // + 깊이 기준선, 그림자 여부, 겹 번호
+          if (d) list.push(objDefs.push([...d, -L.ey, 0, L.z]) - 1);   // + 깊이 기준선, 그림자 여부, 겹 번호
         }
         objKey.set(k, list);
       }
@@ -217,9 +210,10 @@ function convertSprite(kind, no, lstName, folder, outName, quiet) {
       let im = null; try { im = file && file.decode(le.index); } catch (err) { im = null; }
       if (!im) { missing++; continue; }
       // 겹은 그림의 네모 (sx1,sy1)-(sx2,sy2) 만 그린다 (오른쪽·아래 미포함). 여러 장면이 든 그림(깡패 chr26, bul40 등)은 이것으로 한 장면을 고른다
-      //   빈 네모 (0,0,0,0) 는 그림 전체다: 원작 자료 42곳이 모두 총알이 날아가는 장면 등 실제로 쓰는 항목이다
-      const whole = L.sx2 <= L.sx1 || L.sy2 <= L.sy1, sx1 = whole ? 0 : L.sx1, sy1 = whole ? 0 : L.sy1;
-      const x1 = whole ? im.ox : Math.max(L.sx1, im.ox), y1 = whole ? im.oy : Math.max(L.sy1, im.oy), x2 = whole ? im.ox + im.w : Math.min(L.sx2, im.ox + im.w), y2 = whole ? im.oy + im.h : Math.min(L.sy2, im.oy + im.h);
+      //   빈 네모는 그리지 않는다: 네모는 그대로 옮겨지고 (CxFXPaint::Set 0x10016220) 그릴 때 오른쪽·아래만 그림 끝으로 줄인다 (0x10017850).
+      //   빈 네모 겹은 모두 dx=dy=0 인 자리 채움 항목이다 (총알 22 의 날아가는 장면 21 = 그림 1011 을 섞기 없이 → 그렸다면 검은 네모)
+      const sx1 = L.sx1, sy1 = L.sy1;
+      const x1 = Math.max(L.sx1, im.ox), y1 = Math.max(L.sy1, im.oy), x2 = Math.min(L.sx2, im.ox + im.w), y2 = Math.min(L.sy2, im.oy + im.h);
       if (x2 <= x1 || y2 <= y1) continue;
       if (x1 !== im.ox || y1 !== im.oy || x2 !== im.ox + im.w || y2 !== im.oy + im.h) {
         const w = x2 - x1, h = y2 - y1, rgba = Buffer.alloc(w * h * 4);

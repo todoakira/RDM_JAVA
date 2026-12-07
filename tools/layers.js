@@ -45,9 +45,8 @@ function one(no) {
     if (idOf.has(key)) return idOf.get(key);
     const im = getIm(id);
     if (!im) { idOf.set(key, -1); return -1; }
-    const whole = L.sx2 <= L.sx1 || L.sy2 <= L.sy1;   // 빈 네모 (0,0,0,0) 는 그림 전체 (convert.js 와 같다)
-    const sx1 = whole ? 0 : L.sx1, sy1 = whole ? 0 : L.sy1;
-    const x1 = whole ? im.ox : Math.max(L.sx1, im.ox), y1 = whole ? im.oy : Math.max(L.sy1, im.oy), x2 = whole ? im.ox + im.w : Math.min(L.sx2, im.ox + im.w), y2 = whole ? im.oy + im.h : Math.min(L.sy2, im.oy + im.h);
+    const sx1 = L.sx1, sy1 = L.sy1;   // 빈 네모는 그리지 않는다 (convert.js 참고)
+    const x1 = Math.max(L.sx1, im.ox), y1 = Math.max(L.sy1, im.oy), x2 = Math.min(L.sx2, im.ox + im.w), y2 = Math.min(L.sy2, im.oy + im.h);
     const w = x2 - x1, h = y2 - y1;
     if (w <= 0 || h <= 0 || w > PAGE || h > PAGE) { idOf.set(key, -1); return -1; }
     if (x + w + 1 > PAGE) { x = 0; y += rowH + 1; rowH = 0; }
