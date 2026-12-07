@@ -17,7 +17,7 @@ const ArmyUI = (() => {
     const at = id === 'arInfo' ? [245, 113] : WIN_POS[id];
     const pos = at ? `left:calc(50% - 400px + ${at[0]}px);top:calc(50% - 300px + ${at[1]}px);` : `left:calc(50% - ${w >> 1}px);top:calc(50% - ${h >> 1}px);`;
     d.style.cssText = `display:none;position:fixed;${pos}width:${w}px;height:${h}px;background:url(assets/int/${img}.png);z-index:22`;
-    document.body.appendChild(d); return d;
+    document.getElementById('stage').appendChild(d); return d;
   }
   // 그림 단추: 위·아래 두 칸 (보통, 눌림)
   // 단추 글: 원작 단추는 글을 _DIRECT_BUTTON_DESC +0x118·+0x11c 자리에 흰색(+0x120)으로, 누르면 (+2,+2) 밀려 그린다 (ExStage CxDXCButton::Draw 0x100104b0).
@@ -517,12 +517,12 @@ const ArmyUI = (() => {
   window.safeDrop = (under, dr) => {
     const sm = el('arSafeM'), si = el('arSafeI');
     if (sm && sm.style.display === 'block' && sm.contains(under) && dr.slot === 'money') {
-      const r = sm.getBoundingClientRect(), y = (under.getBoundingClientRect().top - r.top), slot = y < 59 ? 1 : y < 104 ? 2 : 3;
+      const r = sm.getBoundingClientRect(), y = (under.getBoundingClientRect().top - r.top) / window.stageK(), slot = y < 59 ? 1 : y < 104 ? 2 : 3;
       UI.askNum(M0(0x43), window.myMoney ? window.myMoney() : 4000000000, n => A({ a: 'safemoneymove', slot, n, put: 1 })); return true;
     }
     const s10 = el('arSafeM10');
     if (s10 && s10.style.display === 'block' && s10.contains(under) && dr.slot === 'money') {
-      const y = under.getBoundingClientRect().top - s10.getBoundingClientRect().top; let slot = 1; SM10_L.forEach((t, i) => { if (y >= t) slot = i + 1; });
+      const y = (under.getBoundingClientRect().top - s10.getBoundingClientRect().top) / window.stageK(); let slot = 1; SM10_L.forEach((t, i) => { if (y >= t) slot = i + 1; });
       UI.askNum(M0(0x43), 4000000000, n => A({ a: 'safemoneymove', slot, n, put: 1 })); return true;
     }
     if (si && si.style.display === 'block' && si.contains(under) && typeof dr.slot === 'number') {

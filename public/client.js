@@ -7,7 +7,16 @@ const ANIM_MS = 50;            // 동작표 한 칸의 재생 시간
 const FONT = 'Gulim, GulimChe, 굴림, Dotum, "Malgun Gothic", sans-serif';   // 원작 글꼴은 굴림 쪽 (도움말 창 글꼴 높이 -12, 대화 줄 0x1000de8c)
 
 let map = null, ws = null, myId = 0, safeStr = '', stat = null;
-let zoom = innerHeight >= 1300 ? 2 : 1, altHeld = false, ctrlHeld = false;
+let zoom = 1, altHeld = false, ctrlHeld = false;
+// 게임 화면 800×600 판 (#stage) 을 창에 맞춰 키운다. 마우스의 창 좌표는 sx·sy 로 판 좌표가 된다
+const STAGE = { k: 1, x: 0, y: 0 };
+const sx = c => (c - STAGE.x) / STAGE.k, sy = c => (c - STAGE.y) / STAGE.k;
+window.toStage = (cx, cy) => ({ x: sx(cx), y: sy(cy) }); window.stageK = () => STAGE.k;
+function fitStage() {
+  const k = Math.min(innerWidth / 800, innerHeight / 600); STAGE.k = k; STAGE.x = Math.round((innerWidth - 800 * k) / 2); STAGE.y = Math.round((innerHeight - 600 * k) / 2);
+  const st = document.getElementById('stage'); if (st) st.style.transform = `translate(${STAGE.x}px, ${STAGE.y}px) scale(${k})`;
+}
+fitStage(); addEventListener('resize', fitStage);
 // 달리기: 걷기를 시작할 때 ALT(VK_MENU 0x12)를 누르고 있고 기력이 0 보다 크면 (Main.dll 0x10011c07~0x10011c3f, 내 종류 0~9 일 때).
 //   기력 0 알림을 받으면 달리기를 끈다 (0x10024d53~0x10024d5c) → 서버도 기력 0 이면 걷게 한다
 const wantRun = () => { const me = ents.get(myId); return altHeld && !!stat && stat.sp > 0 && !!me && me.chr >= 0 && me.chr <= 9; };
@@ -232,7 +241,7 @@ function dfxDraw(fx, img, sx, sy, w, h, dx, dy) {
   const f = dfxFn(fx); if (!f) { ctx.drawImage(img, sx, sy, w, h, dx, dy, w, h); return; }
   const S = srcPixels(img, sx, sy, w, h), Z = zoom;
   let X0 = Math.round((dx - camX) * Z), Y0 = Math.round((dy - camY) * Z), W = w * Z, H = h * Z;
-  const x0 = Math.max(0, X0), y0 = Math.max(0, Y0), x1 = Math.min(cv.width, X0 + W), y1 = Math.min(cv.height, Y0 + H);
+  const x0 = Math.max(0, X0), y0 = Math.max(0, Y0), x1 = Math.min(cv.width, X0 + W), y1 = Math.min(568, Y0 + H);   // 맵 판 (800×568) 밖은 쓰지 않는다
   if (x1 <= x0 || y1 <= y0) return;
   const D = ctx.getImageData(x0, y0, x1 - x0, y1 - y0), dd = D.data, DW = x1 - x0;
   for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
@@ -432,8 +441,8 @@ function drawLabels(e, now) {
 // 끌어 놓은 자리 (ui.js dragStart). 원작 0x10019fd0: 화면 y 568 이상(아래 막대)은 무시, 그 자리에 사람이 있으면 건네기, 없으면 그 칸에 버리기
 window.dropTarget = (cx, cy) => {
   if (!map) return null;
-  const wx = cx / zoom + camX, wy = cy / zoom + camY; let best = null;
-  if (cy / zoom >= 568) return null;
+  const wx = sx(cx) + camX, wy = sy(cy) + camY; let best = null;
+  if (sy(cy) >= 568) return null;
   for (const e of ents.values()) {
     if (e.mob || e.npc || e.obj || e.id === myId || e.dead || e.deadAt) continue;
     if (inBody(e, wx, wy) && (!best || e.py > best.py)) best = e;   // 가장 아래(앞)에 선 것 (0x10035230)
@@ -466,17 +475,21 @@ function frame() {
   requestAnimationFrame(frame);
   if (!map || !myId) return;
   const now = performance.now(), me = ents.get(myId);
-  if (cv.width !== innerWidth || cv.height !== innerHeight) { cv.width = innerWidth; cv.height = innerHeight; }
-  const vw = cv.width / zoom, vh = cv.height / zoom;
+  if (cv.width !== 800 || cv.height !== 600) { cv.width = 800; cv.height = 600; }
+  const vw = 800, vh = 568;           // 맵을 그리는 판: 800×568 (아래 32 는 메뉴 막대 자리)
   for (const e of ents.values()) { updateEnt(e, now); if (e.mob && e.deadAt && now - e.deadAt > 4000) ents.delete(e.id); }
+  // 화면 왼쪽 위 (Main.dll 0x100363e0): 가로는 맵 칸이 19 보다 적거나 내 x 가 448 보다 작으면 48, 맵 오른쪽 끝 − 400 을 넘으면 맵 너비 − 800, 아니면 x − 400.
+  //   세로는 내 y 가 308 보다 작으면 24, 맵 아래 끝 − 284 를 넘으면 맵 높이 − 568, 아니면 y − 284. 그래서 맵 맨 왼쪽 한 칸·맨 위 한 칸은 보이지 않는다
   if (me) {
-    camX = Math.round(Math.max(0, Math.min(map.pw - vw, me.px - vw / 2)));
-    camY = Math.round(Math.max(0, Math.min(map.ph - vh, me.py - vh / 2 - 30)));
+    const px = Math.round(me.px), py = Math.round(me.py);
+    camX = map.w < 0x13 || px < 0x1c0 ? 0x30 : map.w * 0x30 - 400 < px ? map.w * 0x30 - 800 : px - 400;
+    camY = py < 0x134 ? 0x18 : map.h * 0x18 - 0x11c < py ? map.h * 0x18 - 0x238 : py - 0x11c;
   }
-  if (mouse) { const h = mobAt(mouse.x / zoom + camX, mouse.y / zoom + camY); const hn = h ? null : mobAt(mouse.x / zoom + camX, mouse.y / zoom + camY, true); hoverId = h ? h.id : 0; const gi = h || hn ? null : groundAt(mouse.x / zoom + camX, mouse.y / zoom + camY); hoverItem = gi ? gi.id : 0;
+  if (mouse) { const h = mobAt(mouse.x + camX, mouse.y + camY); const hn = h ? null : mobAt(mouse.x + camX, mouse.y + camY, true); hoverId = h ? h.id : 0; const gi = h || hn ? null : groundAt(mouse.x + camX, mouse.y + camY); hoverItem = gi ? gi.id : 0;
     // 이름을 보일 캐릭터 (WM_MOUSEMOVE 0x1001e700~0x1001e801): 마우스 아래 가장 앞의 다른 캐릭터, 없고 아이템도 없으면 내 몸 위일 때 나
-    { const wx = mouse.x / zoom + camX, wy = mouse.y / zoom + camY, o = bodyAt(wx, wy), me = ents.get(myId); nameId = o ? o.id : gi ? 0 : me && inBody(me, wx, wy) ? myId : 0; } }
+    { const wx = mouse.x + camX, wy = mouse.y + camY, o = bodyAt(wx, wy), me = ents.get(myId); nameId = o ? o.id : gi ? 0 : me && inBody(me, wx, wy) ? myId : 0; } }
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, vw, vh); ctx.clip();
   ctx.setTransform(zoom, 0, 0, zoom, -camX * zoom, -camY * zoom); ctx.imageSmoothingEnabled = false;
 
   tilePhase = Math.floor(now / ANIM_MS) >> 2;
@@ -522,6 +535,7 @@ function frame() {
   }
   drawBullets(now);
   for (const e of visible) { drawAuras(e, now); drawSt(e); drawLabels(e, now); }
+  ctx.restore();
   if (me) {
     $('hud').innerHTML = `<b>${map.name}</b> (맵 ${map.id})${isSafe(me.x, me.y) ? ' · <span style="color:#8f8">안전지대</span>' : ''}<br>위치 ${me.x}, ${me.y}${me.z ? "" : "\u00b7"} · ${wantRun() ? '달리기' : '걷기'}`;
   }
@@ -626,7 +640,7 @@ const CURS = [
   { off: [-12, -10], img: ['cs_grp00'] },
 ];
 const curStep = [0, 0, 0, 0, 0, 0, 0]; let curPos = null, curOver = null, curDrag = null, linkSet = null, linkMap = null;
-document.addEventListener('pointermove', e => { curPos = { x: e.clientX, y: e.clientY }; curOver = e.target; }, true);
+document.addEventListener('pointermove', e => { curPos = { x: sx(e.clientX), y: sy(e.clientY) }; curOver = e.target; }, true);
 // 화면 점 → 칸 (0x10004fa0): 48×24 마름모
 function tileOfPx(wx, wy) {
   let x = Math.floor(wx / 48), y = Math.floor(wy / 24); const rx = ((wx % 48) + 48) % 48, ry = (((wy % 24) + 24) % 24) * 2;
@@ -637,8 +651,8 @@ function tileOfPx(wx, wy) {
 //   없으면 땅의 아이템 4, 내 몸 위 0, 클릭 영역 2, 넘어가기 칸(+0x74 표) 3, 그 밖 0. 화면 y 568 이상(아래 막대)은 0
 function mapCursor() {
   if (!map || !myId || !curPos) return 0;
-  const sx = curPos.x / zoom, sy = curPos.y / zoom; if (sy > 0x237 && innerHeight <= 600) return 0;
-  const wx = sx + camX, wy = sy + camY, me = ents.get(myId), o = bodyAt(wx, wy);
+  const px = curPos.x, py = curPos.y; if (py > 0x237) return 0;
+  const wx = px + camX, wy = py + camY, me = ents.get(myId), o = bodyAt(wx, wy);
   if (o) {
     if (o.event) return 2;                                          // +0xa8 = 캐릭터 정보 +0x22 (0x1003174a): NPC 의 이벤트 번호
     if (o.npc) return 0;
@@ -709,7 +723,7 @@ let clickMove = 0, shortKey = 0;   // `이동모드 (+0x75dc0: 1 이면 누를 �
 function sendMove() {
   if (!lastPtr || moveLocked || ctrlHeld) return;   // CTRL 을 누르고 있으면 걷지 않는다 (0x10011a6c: 제자리 공격, 원작 도움말 1/1/24)
   { const t = performance.now(); if ([5, 12, 16, 18, 39].some(k => (myFxEnd[k] || 0) > t)) { log(esc(UI.M0(0xbe)), 'sys'); return; } }   // 효과 5·12·16·18·39 면 0/0/0xbe (0x10011a91~0x10011abe)
-  const wx = lastPtr.x / zoom + camX, wy = lastPtr.y / zoom + camY;
+  const wx = lastPtr.x + camX, wy = lastPtr.y + camY;
   // 누른 곳에서 가장 가까운 자리를 고른다: 칸 모서리(z=0)와 칸 한가운데(z=1) 중 가까운 쪽
   const x0 = Math.round(wx / map.tw), y0 = Math.round(wy / map.th), x1 = Math.floor(wx / map.tw), y1 = Math.floor(wy / map.th);
   const d0 = Math.abs(wx - x0 * map.tw) / 2 + Math.abs(wy - y0 * map.th), d1 = Math.abs(wx - (x1 + .5) * map.tw) / 2 + Math.abs(wy - (y1 + .5) * map.th);
@@ -723,10 +737,10 @@ function skillAt(useSk, cx, cy, m) {
   if (!useSk) return;
   { const t = performance.now(); if ((myFxEnd[39] || 0) > t) { log(esc(UI.M0(0xbe)), 'sys'); return; } if ((myFxEnd[58] || 0) > t) { log(esc(UI.M0(0x1b7)), 'sys'); return; } }   // 효과 39: 0/0/0xbe, 효과 58: 0/0/0x1b7 (WM_RBUTTONDOWN 0x10011e5c~)
   if (UI.skBlockMsg(useSk)) return;                                       // 흐린 기술 (0x10011f60)
-  if (m === undefined) m = mobAt(cx / zoom + camX, cy / zoom + camY);
+  if (m === undefined) m = mobAt(sx(cx) + camX, sy(cy) + camY);
   const e = { clientX: cx, clientY: cy };
     if (useSk && UI.skN(useSk) === 35 && !m) {           // Warp: 누른 자리로 (ProcessUseSkill 0x43c47c)
-      const wx = e.clientX / zoom + camX, wy = e.clientY / zoom + camY;
+      const wx = sx(e.clientX) + camX, wy = sy(e.clientY) + camY;
       const x0 = Math.round(wx / map.tw), y0 = Math.round(wy / map.th), x1 = Math.floor(wx / map.tw), y1 = Math.floor(wy / map.th);
       const d0 = Math.abs(wx - x0 * map.tw) / 2 + Math.abs(wy - y0 * map.th), d1 = Math.abs(wx - (x1 + .5) * map.tw) / 2 + Math.abs(wy - (y1 + .5) * map.th);
       const [x, y, z] = d0 < d1 ? [x0, y0, 0] : [x1, y1, 1];
@@ -744,23 +758,23 @@ cv.addEventListener('pointerdown', e => {
   $('say').blur(); altHeld = e.altKey; ctrlHeld = e.ctrlKey; clearInterval(holdTimer);
   // SHIFT+왼쪽: 서 있으면 그쪽으로 몸만 돌린다 (WM_LBUTTONDOWN 0x10011178 → 0x1002abd0, 패킷 0xcc, 원작 도움말 1/1/9)
   if (e.button === 0 && e.shiftKey) {
-    const wx = e.clientX / zoom + camX, wy = e.clientY / zoom + camY;
+    const wx = sx(e.clientX) + camX, wy = sy(e.clientY) + camY;
     send({ t: 'turn', x: Math.floor(wx / map.tw), y: Math.floor(wy / map.th), z: 1 }); return;
   }
   // 이름을 받는 메시지 상자(종류 8 그룹 초대·0x3e: +0xc28f8 = 1, 0x10087a60·0x100883a4)가 떠 있으면 사람을 눌러 이름을 넣는다 (0x1001139f~0x100113e7, 누른 일은 거기서 끝)
-  if (e.button === 0) { const pc = bodyAt(e.clientX / zoom + camX, e.clientY / zoom + camY); if (pc && !pc.mob && !pc.npc && !pc.obj && UI.pickName(pc.name)) return; }
-  const m = mobAt(e.clientX / zoom + camX, e.clientY / zoom + camY);
+  if (e.button === 0) { const pc = bodyAt(sx(e.clientX) + camX, sy(e.clientY) + camY); if (pc && !pc.mob && !pc.npc && !pc.obj && UI.pickName(pc.name)) return; }
+  const m = mobAt(sx(e.clientX) + camX, sy(e.clientY) + camY);
   // 오른쪽 단추: 고른 기술을 그 몬스터에게 쓴다. 왼쪽 단추: 일반 공격
   if (e.button === 2) {
-    const gp = groundAt(e.clientX / zoom + camX, e.clientY / zoom + camY);
+    const gp = groundAt(sx(e.clientX) + camX, sy(e.clientY) + camY);
     if (gp) { const L = pileOf(gp), k = pileKey(gp), i = (pileTop.get(k) || 0) % L.length; pileTop.set(k, i + 1 >= L.length ? 0 : i + 1); return; }   // 쌓인 아이템 고르기 (원작 도움말 1/1/115~116)
     skillAt(qsk[e.shiftKey ? 1 : 0] || 0, e.clientX, e.clientY, m); return;
   }
   // 일반 공격: 누를 때마다 한 번 (WM_LBUTTONDOWN 0x10010f00). 앞 공격과 250ms 이상 떨어져야 보낸다 (0x1002ad00, 0xf9 비교)
   if (m) { targetId = m.id; const t = performance.now(); if (t - lastAtkAt > 0xf9) { lastAtkAt = t; send({ t: 'attack', id: m.id, run: wantRun(), stay: e.ctrlKey ? 1 : 0 }); } return; }
-  const nc = mobAt(e.clientX / zoom + camX, e.clientY / zoom + camY, true);
+  const nc = mobAt(sx(e.clientX) + camX, sy(e.clientY) + camY, true);
   if (nc) { targetId = 0; send({ t: 'talk', id: nc.id, run: wantRun() }); return; }
-  const gi = groundAt(e.clientX / zoom + camX, e.clientY / zoom + camY);
+  const gi = groundAt(sx(e.clientX) + camX, sy(e.clientY) + camY);
   if (gi) {                                                                    // 땅의 아이템 누르기 (WM_LBUTTONDOWN 0x100115c4~0x10011956)
     targetId = 0; pendPick = null;
     const me = ents.get(myId);
@@ -770,14 +784,14 @@ cv.addEventListener('pointerdown', e => {
     if (clickMove) pendPick = { x: gi.x, y: gi.y, z: gi.z };
     send({ t: 'move', x: gi.x, y: gi.y, z: gi.z, run: wantRun() }); send({ t: 'evc', name: wantRun() ? 'Run' : 'Walk' });
     marker = { x: gi.x, y: gi.y, z: gi.z, until: performance.now() + 600 };
-    if (!clickMove) { lastPtr = { x: e.clientX, y: e.clientY }; holdTimer = setInterval(sendMove, 300); }
+    if (!clickMove) { lastPtr = { x: sx(e.clientX), y: sy(e.clientY) }; holdTimer = setInterval(sendMove, 300); }
     return;
   }
-  const ra = rectAt(e.clientX / zoom + camX, e.clientY / zoom + camY);
+  const ra = rectAt(sx(e.clientX) + camX, sy(e.clientY) + camY);
   if (ra) { send({ t: 'inform', ev: ra[0] }); return; }
-  pendPick = null; lastPtr = { x: e.clientX, y: e.clientY }; sendMove(); if (clickMove) lastPtr = null; else holdTimer = setInterval(sendMove, 300);
+  pendPick = null; lastPtr = { x: sx(e.clientX), y: sy(e.clientY) }; sendMove(); if (clickMove) lastPtr = null; else holdTimer = setInterval(sendMove, 300);
 });
-cv.addEventListener('pointermove', e => { altHeld = e.altKey; ctrlHeld = e.ctrlKey; mouse = { x: e.clientX, y: e.clientY }; if (lastPtr) lastPtr = mouse; });
+cv.addEventListener('pointermove', e => { altHeld = e.altKey; ctrlHeld = e.ctrlKey; mouse = { x: sx(e.clientX), y: sy(e.clientY) }; if (lastPtr) lastPtr = mouse; });
 addEventListener('keyup', e => { if (e.key === 'Alt') { altHeld = false; e.preventDefault(); } });
 addEventListener('pointerup', () => { clearInterval(holdTimer); lastPtr = null; });
 cv.addEventListener('contextmenu', e => e.preventDefault());
@@ -1218,7 +1232,7 @@ function connect(id, pw, create) {
       for (const q of m.objs || []) addEnt(q);
       for (const g of m.gates || []) handlers.gate({ ...g, on: 1 });
       iAmDead = false;
-      myId = m.id; $('login').style.display = 'none'; UI.show(first); Sound.title(false);   // 게임에 들어가면 접속 화면 소리를 멈춘다 (0x1002bbb0)
+      myId = m.id; $('login').style.display = 'none'; document.body.classList.add('ingame'); UI.show(first); Sound.title(false);   // 게임에 들어가면 접속 화면 소리를 멈춘다 (0x1002bbb0)
       // 원작은 맵에 들어올 때 대화 줄에 글을 쓰지 않는다
       return;
     }

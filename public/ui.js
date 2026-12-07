@@ -63,7 +63,8 @@ const UI = (() => {
     box.innerHTML = '';
     for (const [t, cc, dy] of lines) {
       const d = document.createElement('div'), n = bytesOf(t);
-      d.textContent = t; d.style.cssText = `position:fixed;left:${r.left + 15 - Math.floor(n * 7 / 2)}px;top:${r.top + dy - 5}px;color:${cc}`;
+      const p = window.toStage(r.left, r.top);   // 판 좌표 (#stage)
+      d.textContent = t; d.style.cssText = `position:fixed;left:${p.x + 15 - Math.floor(n * 7 / 2)}px;top:${p.y + dy - 5}px;color:${cc}`;
       box.appendChild(d);
     }
     box.style.display = 'block';
@@ -115,7 +116,7 @@ const UI = (() => {
   //   아이템 창·빠른 창(1·3) → 내 아이템 판(0x10, (23,83)-(98,198)) 은 0/0/0xce. 최대값은 가진 수, 0 이거나 넘으면 0/0/0x2a (메시지 창 종류 0x38·0x39)
   function tradeDrop(under, d) {
     if (!trade || !el('winTrade').contains(under)) return false;
-    const r = el('winTrade').getBoundingClientRect(), x = tradeDrop.x - r.left, y = tradeDrop.y - r.top, inR = (a, b, c, e) => x >= a && x < c && y >= b && y < e;
+    const r = el('winTrade').getBoundingClientRect(), x = (tradeDrop.x - r.left) / window.stageK(), y = (tradeDrop.y - r.top) / window.stageK(), inR = (a, b, c, e) => x >= a && x < c && y >= b && y < e;
     if (d.slot === 'money' && inR(19, 43, 117, 59)) askAmt(0xcd, inv.money >>> 0, n => send({ t: 'tradeadd', where: 'money', n }));
     else if (d.slot === 'tau' && inR(19, 60, 117, 76)) askAmt(0xcd, (inv.tau || 0) >>> 0, n => send({ t: 'tradeadd', where: 'tau', n }));
     else if ((typeof d.slot === 'number' || d.q !== undefined) && inR(23, 83, 98, 198)) askAmt(0xce, d.it.n || 1, n => send(d.q !== undefined ? { t: 'tradeadd', where: 'quick', slot: d.q, n } : { t: 'tradeadd', where: 'inv', slot: d.slot, n }));
@@ -472,8 +473,8 @@ const UI = (() => {
     const id = Number(c.dataset.sk), sx = ev.clientX, sy = ev.clientY; let g = null;
     const move = e => {
       if (!g && Math.hypot(e.clientX - sx, e.clientY - sy) < 6) return;
-      if (!g) { g = document.createElement('div'); g.style.cssText = `position:fixed;width:35px;height:35px;pointer-events:none;z-index:99;opacity:.85;${skIcon(id, 0)}`; document.body.appendChild(g); }
-      g.style.left = (e.clientX - 17) + 'px'; g.style.top = (e.clientY - 17) + 'px';
+      if (!g) { g = document.createElement('div'); g.style.cssText = `position:fixed;width:35px;height:35px;pointer-events:none;z-index:99;opacity:.85;${skIcon(id, 0)}`; el('stage').appendChild(g); }
+      const p = window.toStage(e.clientX, e.clientY); g.style.left = (p.x - 17) + 'px'; g.style.top = (p.y - 17) + 'px';
     };
     const up = e => {
       removeEventListener('pointermove', move); removeEventListener('pointerup', up);
@@ -491,7 +492,8 @@ const UI = (() => {
     if (!c || window.cursorDragging) { if (box.dataset.sk) { box.style.display = 'none'; delete box.dataset.sk; } return; }
     const t = skText(Number(c.dataset.sk)).name, n = bytesOf(t);
     box.innerHTML = ''; const d = document.createElement('div'); d.textContent = t;
-    d.style.cssText = `position:fixed;left:${e.clientX - Math.floor(n * 7 / 2)}px;top:${e.clientY - 25}px;color:#ffff80;background:#000032;text-shadow:none`;   // 바탕 0x320000 (글 바탕 채우기) box.appendChild(d);
+    const p = window.toStage(e.clientX, e.clientY);
+    d.style.cssText = `position:fixed;left:${p.x - Math.floor(n * 7 / 2)}px;top:${p.y - 25}px;color:#ffff80;background:#000032;text-shadow:none`;   // 바탕 0x320000 (글 바탕 채우기) box.appendChild(d);
     box.dataset.sk = '1'; box.style.display = 'block';
   });
   el('winSk').addEventListener('mouseleave', () => { const box = el('itag'); if (box.dataset.sk) { box.style.display = 'none'; delete box.dataset.sk; } });
@@ -729,7 +731,7 @@ const UI = (() => {
     function selHole() {
       const b = el('pxlist'), sp = b.querySelector('.pxl.on span'); if (!sp) return;
       const r = sp.getBoundingClientRect(), w = el('winPost').getBoundingClientRect();
-      sp.style.backgroundPosition = `${w.left - r.left}px ${w.top - r.top}px`;
+      sp.style.backgroundPosition = `${(w.left - r.left) / window.stageK()}px ${(w.top - r.top) / window.stageK()}px`;
     }
     function open() { heads = []; sel = 0; drawList(); el('winPost').style.display = 'block'; send({ t: 'maillist', from: 0 }); }
     function list(m) {
@@ -818,7 +820,7 @@ const UI = (() => {
   //   minimap: 그 맵을 창 크기로 줄여 그리고, 지금 그 맵에 있으면 내 자리를 찍는다. treasure: 원작 주소만 보인다
   function openWeb(m) {
     let d = document.getElementById('winWeb');
-    if (!d) { d = document.createElement('div'); d.id = 'winWeb'; d.style.cssText = 'position:fixed;z-index:23;background:#000;border:1px solid #666;color:#ddd;font:12px var(--uf);pointer-events:auto'; document.body.appendChild(d); }
+    if (!d) { d = document.createElement('div'); d.id = 'winWeb'; d.style.cssText = 'position:fixed;z-index:23;background:#000;border:1px solid #666;color:#ddd;font:12px var(--uf);pointer-events:auto'; el('stage').appendChild(d); }
     d.style.left = `calc(50% - ${m.w >> 1}px)`; d.style.top = `calc(50% - ${m.h >> 1}px)`; d.style.width = m.w + 'px'; d.style.height = m.h + 'px'; d.style.display = 'block';
     d.innerHTML = '<div style="position:absolute;right:2px;top:0;cursor:pointer;z-index:1" id="webX">×</div>';
     document.getElementById('webX').onclick = () => { d.style.display = 'none'; };

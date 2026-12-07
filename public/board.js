@@ -24,7 +24,7 @@ const BoardUI = (() => {
       ${bb('bdclose', 'iw-cl-bu', 475, 0, 25, 24)}
       <div id="bdbody" style="position:absolute;left:16px;top:43px;width:467px;height:315px;overflow:auto;pointer-events:auto"></div>
       ${bb('bdw', 'ge-wr-bu', 296, 367, 60, 18)}${bb('bdl', 'ge-li-bu', 362, 367, 54, 18)}${bb('bdc', 'wr-cl-bu', 421, 367, 60, 18)}`;
-    document.body.appendChild(d);
+    document.getElementById('stage').appendChild(d);
     for (const b of d.querySelectorAll('[data-img]')) {
       b.onmousedown = () => { b.style.background = P(b.dataset.img + '-d'); };
       b.onmouseup = b.onmouseleave = () => { b.style.background = P(b.dataset.img + '-n'); };

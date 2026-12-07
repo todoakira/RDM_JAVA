@@ -7,7 +7,12 @@
 <link rel="icon" href="data:,">
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; --uf: GulimChe, 굴림체, Gulim, 굴림, Dotum, "Malgun Gothic", monospace; font-family: var(--uf); font-size: 12px; color: #eee; }
-  canvas { display: block; width: 100vw; height: 100vh; image-rendering: pixelated; cursor: crosshair; touch-action: none; }
+  canvas { display: block; image-rendering: pixelated; touch-action: none; }
+  /* 게임 화면은 원작처럼 800×600 한 판이다. 창 크기에 맞춰 키운다 (client.js fitStage). 안의 position:fixed 는 이 판을 기준으로 놓인다 */
+  #stage { position: fixed; left: 0; top: 0; width: 800px; height: 600px; transform-origin: 0 0; overflow: hidden; z-index: 2; pointer-events: none; }
+  #stage > * { pointer-events: auto; }
+  #cv { position: absolute; left: 0; top: 0; width: 800px; height: 600px; }
+  body:not(.ingame) #cv { display: none; }
   #hud { position: fixed; top: 8px; left: 10px; font-size: 13px; text-shadow: 0 0 3px #000, 0 0 3px #000; pointer-events: none; line-height: 1.5; }
   #hud b { color: #ffd27a; }
   /* 원작에 없는 안내 글: 기본은 숨기고 F12 로 켠다 */
@@ -26,7 +31,7 @@
   /* 종류별 색 (0x1001c097 표, COLORREF 를 RGB 로): 일반 흰색, 외침 노랑, 귓속말 #0080ff, 그룹 초록, 군단 #f09c00, 시스템 빨강, 7번 #ffc800 */
   #log .sys { color: #ff0000; } #log .shout { color: #ffff00 !important; } #log .whisper { color: #0080ff !important; } #log .grp { color: #00ff00 !important; } #log .army { color: #f09c00; } #log .k7 { color: #ffc800; } #log .world { color: #5cd3e9 !important; } #log .ally { color: #f906ff !important; } #log .who { color: inherit !important; }
   #say { position: absolute; left: 12px; top: 15px; width: 455px; height: 17px; box-sizing: border-box; padding: 0; background: transparent; border: 0; color: #808080; font: 300 13px var(--uf); outline: none; }   /* 입력칸 CxDXCEdit (12,15)~(467,32), 글자 0x808080, 글꼴 13 굵기 300 (Main.dll 0x10075960 → 0x10076203) */
-  #login { position: fixed; inset: 0; background: #000; display: flex; align-items: center; justify-content: center; }
+  #login { position: fixed; inset: 0; z-index: 1; background: #000; display: flex; align-items: center; justify-content: center; }
   #ls { position: relative; width: 800px; height: 600px; transform-origin: center; }
   #ls .scr { position: absolute; inset: 0; background-repeat: no-repeat; }
   #ls .tb { position: absolute; top: 513px; height: 62px; background-position: 0 0; cursor: pointer; }
@@ -103,6 +108,7 @@
 </style>
 </head>
 <body>
+<div id="stage">
 <!-- 선택지 창 (Choose, 원작 위치 164,315): im-qs-ba 471×170, 보기 단추 im-qs-bu 436×25 (위 보통·아래 강조) 다섯 개 (Main.dll 0x100797c0) -->
 <div id="winAsk" class="o" style="--x:164px;--y:315px"></div>
 <!-- 그룹 창 (Group, 원작 위치 737,147): 멤버마다 60×60 칸 iw-gr-ba, 얼굴 gr-fa-* (Main.dll 0x1007f100, 그리기 0x10080220) -->
@@ -231,6 +237,7 @@
   <!-- BUY(sa-bu-bu, id 2)·SELL(sa-se-bu, id 3) 단추는 같은 자리 (220,367) 58×18 에 하나만 -->
   <div class="sb" id="sbAct" style="left:220px;top:367px"></div>
 </div>
+</div><!-- #stage -->
 <!-- 접속 화면 (Main.dll 0x10007470 의 대화상자들, 800×600 좌표 그대로) -->
 <div id="login"><div id="ls">
   <!-- 첫 화면: n-if-ch-ba, 단추 y 513 높이 62, 그림은 세 칸 (0, 62, 124) -->

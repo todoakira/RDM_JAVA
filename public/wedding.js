@@ -13,7 +13,7 @@ const WeddingUI = (() => {
     d = document.createElement('div'); d.id = id; d.className = 'win';
     const at = POS[id];
     d.style.cssText = `display:none;position:fixed;left:calc(50% - 400px + ${at[0]}px);top:calc(50% - 300px + ${at[1]}px);width:${w}px;height:${h}px;background:url(assets/int/${img}.png);z-index:22`;
-    document.body.appendChild(d); return d;
+    document.getElementById('stage').appendChild(d); return d;
   }
   function btn(d, img, x, y, w, h, fn, label, tx, ty) {
     const b = document.createElement('div'); b.className = 'pbtn';
