@@ -1203,7 +1203,7 @@ function connect(id, pw, create) {
       for (const q of m.objs || []) addEnt(q);
       for (const g of m.gates || []) handlers.gate({ ...g, on: 1 });
       iAmDead = false;
-      myId = m.id; $('login').style.display = 'none'; UI.show(first);
+      myId = m.id; $('login').style.display = 'none'; UI.show(first); Sound.title(false);   // 게임에 들어가면 접속 화면 소리를 멈춘다 (0x1002bbb0)
       // 원작은 맵에 들어올 때 대화 줄에 글을 쓰지 않는다
       return;
     }
@@ -1219,6 +1219,12 @@ function connect(id, pw, create) {
     else $('msg').textContent = '서버에 연결할 수 없습니다.';
   };
 }
+// 접속 화면 소리: 되풀이 snd136, 단추마다 snd77. 소리를 내는 단추는 원작 대화상자 단추 처리 목록 (Main.dll 메시지 표 0x100acxxx):
+//  첫 화면 1~6, 고르기 11~15, 캐릭터 칸 16~18 (한 번 누름만), 직업 21~29, 만들기 OK 31·CANCEL 32, 로그인·새 ID·캐릭터 지우기 창의 OK·CANCEL.
+//  프롤로그·크레딧 넘기기(41~52)와 색 고르기 칸은 소리가 없다
+Sound.title(true);
+$('login').addEventListener('click', e => { if (e.detail < 2 && e.target.closest('.tb, .dbu, .sb, .slot, .cf, .okb, .cab')) Sound.click(); }, true);
+$('winMsg').addEventListener('click', e => { if ($('login').style.display !== 'none' && e.target.closest('.mbtn')) Sound.click(); }, true);
 // 직업 고르기: 얼굴은 원작 만들기 화면의 if-fa-* 단추 (두 칸: 보통·고름)
 $('classes').innerHTML = FA.map((_, i) => `<div class="cf" style="left:${CF_POS[i][0]}px;top:${CF_POS[i][1]}px;background-image:url(assets/int/${FA[i]}.png)"></div>`).join('');
 $('classes').querySelectorAll('.cf').forEach((e, i) => e.onclick = () => pickClass(i));
