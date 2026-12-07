@@ -64,7 +64,8 @@
 ### DB 저장 프로시저
 - 4.4 에 새로 있는 것 중 게임 기능: RMS_ADDUSERSPECIALITEM, RMS_BONUSPOINT_ADD·USE, RMS_ITEMCHEST_USEITEM2, RMS_ITEMLOTTERY_REGISTER·SHUFFLE·EVENT_REGIST, RMS_DECREASESHOPTIME, RMS_MOVEITEMFROMTIMETOUSER, 배틀 아레나·배틀필드 쪽.
 - 나머지 서른 개 남짓(RMS_TOTAL_*, *_DATEMONEY_*, *_TIMEMONEY_* …)은 요금·접속 통계다.
-- 새 퀘스트 표(tblQuest*)는 4.4·4.503 DB 에 표만 있고 한국어 퀘스트 글은 보이지 않는다. 줄이 있는지 끝까지 확인은 아직 안 했다.
+- 새 퀘스트 표(tblQuestInfo·Task·Script·Text)는 4.4·4.503 DB 에 표만 있고 줄이 없다 (데이터 쪽 0, 표마다 빈 쪽 1). Zeus·cl45 클라이언트에도 퀘스트 자료 파일이 없다. 그래서 새 퀘스트는 원작 내용으로 채울 수 없다.
+- 4.4 의 Data/Mop_ 는 서버가 읽지 않는 옛 몹 파일 보관함이다 (4.4 는 Data/Mop/Mop.rsm·MopInfo·MopEquip·MopDropItem 을 읽는다: 레벨·명성·장비·드롭 표가 따로 있는 다른 체계).
 
 ## 3. 이번에 함께 알게 된 것 (3944 쪽)
 - server_coverage.md 의 패킷 표에 다섯 개가 빠져 있었다. 원작 3944 ProcessPacket 도 부르는 함수다:
