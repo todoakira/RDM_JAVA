@@ -216,7 +216,17 @@ function convertSprite(kind, no, lstName, folder, outName, quiet) {
       const file = rle(dir, `${prefix}${pad(le.file)}.rle`);
       let im = null; try { im = file && file.decode(le.index); } catch (err) { im = null; }
       if (!im) { missing++; continue; }
-      const px = L.dx + im.ox, py = L.dy + im.oy;
+      // 겹은 그림의 네모 (sx1,sy1)-(sx2,sy2) 만 그린다 (오른쪽·아래 미포함). 여러 장면이 든 그림(깡패 chr26, bul40 등)은 이것으로 한 장면을 고른다
+      //   빈 네모 (0,0,0,0) 는 그림 전체다: 원작 자료 42곳이 모두 총알이 날아가는 장면 등 실제로 쓰는 항목이다
+      const whole = L.sx2 <= L.sx1 || L.sy2 <= L.sy1, sx1 = whole ? 0 : L.sx1, sy1 = whole ? 0 : L.sy1;
+      const x1 = whole ? im.ox : Math.max(L.sx1, im.ox), y1 = whole ? im.oy : Math.max(L.sy1, im.oy), x2 = whole ? im.ox + im.w : Math.min(L.sx2, im.ox + im.w), y2 = whole ? im.oy + im.h : Math.min(L.sy2, im.oy + im.h);
+      if (x2 <= x1 || y2 <= y1) continue;
+      if (x1 !== im.ox || y1 !== im.oy || x2 !== im.ox + im.w || y2 !== im.oy + im.h) {
+        const w = x2 - x1, h = y2 - y1, rgba = Buffer.alloc(w * h * 4);
+        for (let yy = 0; yy < h; yy++) im.rgba.copy(rgba, yy * w * 4, ((y1 - im.oy + yy) * im.w + (x1 - im.ox)) * 4, ((y1 - im.oy + yy) * im.w + (x1 - im.ox) + w) * 4);
+        im = { ...im, w, h, rgba, ox: x1, oy: y1 };
+      }
+      const px = L.dx + im.ox - sx1, py = L.dy + im.oy - sy1;
       if (px < -600 || py < -600 || px + im.w > 600 || py + im.h > 600) continue;
       if (L.z > 6) continue;          // 254 등: 원작도 그리지 않는 겹
       parts.push({ im, x: px, y: py, fx: L.z, rt: L.rt });
@@ -422,6 +432,15 @@ if (has('sounds-only')) {    // 그림은 그대로 두고 동작 소리만 기�
     fs.writeFileSync(f, JSON.stringify(j));
   }
   console.log(`동작 소리가 있는 그림 묶음 ${n}개`);
+  process.exit(0);
+}
+if (has('sprites-only')) {   // 캐릭터·총알·아이콘 그림만 다시 만든다 (맵·서버 자료는 그대로)
+  let a = 0, b = 0, c = 0;
+  const have = new Set(fs.readdirSync(path.join(OUT, 'chr')).map(f => /^(\d+)\.json$/.exec(f)).filter(Boolean).map(m => +m[1]));
+  for (const n of numbersIn(D('Chr'), /^chr(\d+)\.rmd$/i)) if (have.has(n) && convertChr(n)) a++;
+  for (const n of numbersIn(D('Bul'), /^bul(\d+)\.rmd$/i)) if (convertSprite('Bul', n, 'bul', 'Bul', 'bul', true)) b++;
+  for (const n of numbersIn(D('Ico'), /^ico(\d+)\.rmd$/i)) if (convertSprite('Ico', n, 'ico', 'Ico', 'ico', true)) c++;
+  console.log(`캐릭터 ${a}, 총알·효과 ${b}, 아이콘 ${c} 묶음`);
   process.exit(0);
 }
 if (has('server-only')) {      // 그림은 그대로 두고 서버 자료만 다시 만든다

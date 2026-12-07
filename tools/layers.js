@@ -30,19 +30,34 @@ function one(no) {
   const imgs = [], idOf = new Map(), pages = [];
   let page = null, x = 0, y = 0, rowH = 0;
   const flush = () => { if (page) { fs.writeFileSync(path.join(OUT, `${no}_L${pages.length}.png`), encodePng(PAGE, Math.max(1, page.h), page.buf.subarray(0, Math.max(1, page.h) * PAGE * 4))); pages.push(page.h); page = null; } };
-  const put = id => {
-    if (idOf.has(id)) return idOf.get(id);
+  // 겹은 그림의 일부 네모 (sx1,sy1)-(sx2,sy2) 만 그린다 (오른쪽·아래는 포함하지 않는 RECT). 그림은 테두리를 잘라 둔 것이라 (ox,oy) 만큼 밀려 있다.
+  //   여러 장면이 한 장에 들어 있는 그림(깡패 chr26, 직업 2·5·8 몸 등)은 이 네모로 한 장면을 고른다. 그려질 자리는 dx + (잘린 왼쪽 − sx1)
+  const decoded = new Map();
+  const getIm = id => {
+    if (decoded.has(id)) return decoded.get(id);
     const le = lst.get(id); let im = null;
     if (le) { const f = rle(dir, `${lstName}${pad(le.file)}.rle`); try { im = f && f.decode(le.index); } catch (e) { im = null; } }
-    if (!im || im.w > PAGE || im.h > PAGE) { idOf.set(id, -1); return -1; }
-    if (x + im.w + 1 > PAGE) { x = 0; y += rowH + 1; rowH = 0; }
-    if (!page || y + im.h > PAGE) { flush(); page = { buf: Buffer.alloc(PAGE * PAGE * 4), h: 0 }; x = 0; y = 0; rowH = 0; }
-    for (let yy = 0; yy < im.h; yy++) im.rgba.copy(page.buf, ((y + yy) * PAGE + x) * 4, yy * im.w * 4, (yy + 1) * im.w * 4);
-    imgs.push([pages.length, x, y, im.w, im.h, im.ox, im.oy]);
-    x += im.w + 1; rowH = Math.max(rowH, im.h); page.h = Math.max(page.h, y + im.h);
-    idOf.set(id, imgs.length - 1); return imgs.length - 1;
+    decoded.set(id, im); if (decoded.size > 64) decoded.delete(decoded.keys().next().value);
+    return im;
   };
-  const ents = def.ents.map(ls => ls.map(L => [L.rt, L.z, L.dx, L.dy, L.ids.map(put)]));
+  const put = (id, L) => {
+    const key = `${id}/${L.sx1},${L.sy1},${L.sx2},${L.sy2}`;
+    if (idOf.has(key)) return idOf.get(key);
+    const im = getIm(id);
+    if (!im) { idOf.set(key, -1); return -1; }
+    const whole = L.sx2 <= L.sx1 || L.sy2 <= L.sy1;   // 빈 네모 (0,0,0,0) 는 그림 전체 (convert.js 와 같다)
+    const sx1 = whole ? 0 : L.sx1, sy1 = whole ? 0 : L.sy1;
+    const x1 = whole ? im.ox : Math.max(L.sx1, im.ox), y1 = whole ? im.oy : Math.max(L.sy1, im.oy), x2 = whole ? im.ox + im.w : Math.min(L.sx2, im.ox + im.w), y2 = whole ? im.oy + im.h : Math.min(L.sy2, im.oy + im.h);
+    const w = x2 - x1, h = y2 - y1;
+    if (w <= 0 || h <= 0 || w > PAGE || h > PAGE) { idOf.set(key, -1); return -1; }
+    if (x + w + 1 > PAGE) { x = 0; y += rowH + 1; rowH = 0; }
+    if (!page || y + h > PAGE) { flush(); page = { buf: Buffer.alloc(PAGE * PAGE * 4), h: 0 }; x = 0; y = 0; rowH = 0; }
+    for (let yy = 0; yy < h; yy++) im.rgba.copy(page.buf, ((y + yy) * PAGE + x) * 4, ((y1 - im.oy + yy) * im.w + (x1 - im.ox)) * 4, ((y1 - im.oy + yy) * im.w + (x1 - im.ox) + w) * 4);
+    imgs.push([pages.length, x, y, w, h, x1 - sx1, y1 - sy1]);
+    x += w + 1; rowH = Math.max(rowH, h); page.h = Math.max(page.h, y + h);
+    idOf.set(key, imgs.length - 1); return imgs.length - 1;
+  };
+  const ents = def.ents.map(ls => ls.map(L => [L.rt, L.z, L.dx, L.dy, L.ids.map(id => put(id, L))]));
   flush();
   const anims = {};
   def.seqs.forEach((seq, i) => { if (seq.length) (anims[Math.floor(i / 10)] ||= {})[i % 10] = seq; });

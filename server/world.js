@@ -357,7 +357,7 @@ class World {
     const m = this.mobs.get(id) || (id !== p.id ? this.players.get(id) : null), now = Date.now();
     if (p.dead || !m || (!m.mob && m.dead)) return;
     p.pick = 0; p.talk = 0; p.cast = null; p.target = 0;
-    if (now - (p.atkCmdAt || 0) < 100) return; p.atkCmdAt = now;
+    { const last = p.atkCmdAt || 0; p.atkCmdAt = now; if (now >= last && now - last < 100) return; }   // 시각은 버릴 때도 새로 적는다 (4.4 ProcessUserAttack 0x437f6c~0x437f87)
     const gun = SK.isGun(p.equip[7]);
     let R = p.range; if (gun && this.fxOn(p, 11, now)) R += 2; if (gun && this.fxOn(p, 34, now)) R = 25;
     if (G.dist(p, m) > R || [5, 16, 18, 39].some(e => this.fxOn(p, e, now))) {   // 치지 않고 걷기 (0x10011a40): CTRL 이면 걷지 않고, 효과 5·12·16·18·39 면 0/0/0xbe
