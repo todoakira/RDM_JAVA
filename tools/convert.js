@@ -99,7 +99,8 @@ function convertMap(no, lists) {
     if (t.tleFile) {
       const k = t.tleFile + ':' + t.tleIdx;
       if (!tileKey.has(k)) {
-        const ent = rmd('Tle', t.tleFile)?.ents[t.tleIdx];
+        // 칸 번호가 그 파일의 장 수를 넘으면 원작은 0 번 장을 쓴다 (Main.dll 0x1003610b, Zeus 0x1003ee99: GetFrame 이 NULL 이면 GetFrame(파일, 0))
+        const ents = rmd('Tle', t.tleFile)?.ents, ent = ents && (t.tleIdx < ents.length ? ents[t.tleIdx] : ents[0]);
         const layers = ent ? ent.map(L => layerDef('Tle', L)).filter(Boolean) : [];
         tileKey.set(k, layers.length ? tileDefs.push(layers.flat()) - 1 : -1);
       }
