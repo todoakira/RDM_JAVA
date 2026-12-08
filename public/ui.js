@@ -22,7 +22,7 @@ const UI = (() => {
     else if (act === 'gauge') { el('gauge').style.display = el('gauge').style.display === 'none' ? 'block' : 'none'; marks(); }
     else if (act === 'skill') { toggle('winSk'); }
     else if (act === 'group') groupMenu();
-    else if (act === 'quit') location.reload();
+    else if (act === 'quit') send({ t: 'leave' });   // 서버가 받아 주면(0x7d) 나간다. 우주선·경기 중·들어온 지 5초 안이면 막는 글 (ProcessAskLeaveMap 0x40f230)
     else if (act === 'quick') toggle('winQuick');
     else if (act === 'army') ArmyUI.open(); else if (act === 'help') openHelp(1);
   }

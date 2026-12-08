@@ -64,8 +64,10 @@ wss.on('connection', ws => {
       return;
     }
     const world = player.world;
+    player.pktAt = Date.now(); player.idle = 0;                        // 쉬는 시계·상태를 푼다 (RequestPacket 0x40b747)
     // 거래 중에는 아이템을 쓰거나 옮길 수 없다 (0/2/0xa0, ProcessMoveItem 0x42f660 등)
     if (player.trade && ['use', 'unequip', 'qput', 'qget', 'quse', 'buy', 'sell', 'pickup', 'bankput', 'bankget', 'bankmoney', 'exchsell', 'exchbuy', 'talk'].includes(m.t)) { game.story.msg(player, 0xa0); return; }
+    if (m.t === 'leave') { world.askLeave(player); return; }        // 나가기 (ProcessAskLeaveMap 0x7c)
     if (m.t === 'move') world.moveTo(player, m.x, m.y, m.z, m.run);
     else if (m.t === 'turn') world.turn(player, m.x | 0, m.y | 0, m.z ? 1 : 0);
     else if (m.t === 'attack') world.attackCmd(player, m.id, m.run, !!m.stay);

@@ -360,7 +360,7 @@ function drawEnt(e, now) {
     else if (onScreen(e)) { const me = ents.get(myId); Sound.frameSound(s.def, a, i, e, 'snd' + e.actAt, me ? e.px - me.px : 0, me ? e.py - me.py : 0); }   // 동작 소리 (ExStage SOUND_SET), 나와의 거리로 좌우
   }
   if (!seq) {
-    seq = (e.moving ? (e.run && seqOf(S, actNo(e, S, 'run'), e.dir)) || seqOf(S, actNo(e, S, 'walk'), e.dir) : null) || seqOf(S, actNo(e, S, 'stand'), e.dir) || seqOf(S, actNo(e, S, 'walk'), e.dir);
+    seq = (e.moving ? (e.run && seqOf(S, actNo(e, S, 'run'), e.dir)) || seqOf(S, actNo(e, S, 'walk'), e.dir) : null) || (e.idle && seqOf(S, 0x31, e.dir)) || seqOf(S, actNo(e, S, 'stand'), e.dir) || seqOf(S, actNo(e, S, 'walk'), e.dir);
     if (!seq) return;
     i = animIdx(e, Math.floor(now / ANIM_MS), false) % seq.length;
   }
@@ -981,6 +981,8 @@ const handlers = {
     drawInoc();
   },
   add(m) { addEnt(m.p); },
+  // 쉬는 상태: 위치 정보 0xcd 상태 1 → 동작 0x31 (Main.dll 0x10021c75). 움직이거나 다른 동작을 하면 그것으로 바뀐다
+  idle(m) { const e = ents.get(m.id); if (e && !e.deadAt) { e.idle = 1; e.act = ''; } },
   madd(m) { addEnt(m.m); },
   del(m) { ents.delete(m.id); },   // 원작은 누가 시야·맵을 떠나도 글을 띄우지 않는다
   step(m) {
@@ -988,11 +990,12 @@ const handlers = {
     const [tx, ty] = cellPx(m.x, m.y, m.z);
     if (Math.abs(tx - p.px) > 110 || Math.abs(ty - p.py) > 60) snapTo(p, m.x, m.y, m.z);   // 멀리서 들어온 소식은 바로 옮긴다
     p.fx = p.px; p.fy = p.py; p.tx = tx; p.ty = ty; p.t0 = performance.now(); p.dur = m.dur;
-    p.x = m.x; p.y = m.y; p.z = m.z; p.dir = m.dir; p.run = m.run; p.last = m.last; p.moving = true;
+    p.x = m.x; p.y = m.y; p.z = m.z; p.dir = m.dir; p.run = m.run; p.last = m.last; p.moving = true; p.idle = 0;
   },
   atk(m) {
     const now = performance.now(), a = ents.get(m.id), d = ents.get(m.tid);
     if (m.sk) usedOnMe(m);
+    if (a) a.idle = 0; if (d) d.idle = 0;
     if (a) { a.dir = m.dir; const g = m.sk && !a.mob ? UI.skAct(m.sk) : (m.k || m.act === 3 ? 'attack2' : 'attack'); /* 일반 공격 동작 2·3 은 서버가 실어 준다 (0x1002adc0) */ if (g) { a.act = g; a.actAt = now; a.moving = false; a.shownAt = now; } }   // 기술이면 시전 동작은 기술 칸 g (0 이면 그대로, 0x10023c85)
     if (!d) return;
     // 기술 결과 패킷 (Main.dll 0x10023bd0): 대상마다 시전자에서 그 대상으로 발사체가 난다. 범위 기술도 맞힌·빗나간 대상마다 (서버 SendRectUseSkill, 빗나감 = 0xfe)
@@ -1010,8 +1013,8 @@ const handlers = {
     // 원작은 창 없이 시스템 글 0/2/9 "Player %s killed you. Click to respawn." 또는 0/2/10 을 보이고, 화면을 누르면 다시 선다
     if (m.id === myId) { log(esc(m.by ? UI.msg(0, 2, 9).replace('%s', m.by) : UI.msg(0, 2, 10)), 'sys'); targetId = 0; iAmDead = true; }
   },
-  respawn(m) { if (m.id === myId) iAmDead = false; const e = ents.get(m.id); if (e) { e.deadAt = 0; e.hp = m.hp; e.dir = 2; snapTo(e, m.x, m.y, m.z); } },
-  pos(m) { const e = ents.get(m.id); if (e) { e.dir = m.dir; snapTo(e, m.x, m.y, m.z); } },
+  respawn(m) { if (m.id === myId) iAmDead = false; const e = ents.get(m.id); if (e) { e.idle = 0; e.deadAt = 0; e.hp = m.hp; e.dir = 2; snapTo(e, m.x, m.y, m.z); } },
+  pos(m) { const e = ents.get(m.id); if (e) { e.idle = 0; e.dir = m.dir; snapTo(e, m.x, m.y, m.z); } },
   gadd(m) { ground.set(m.g.id, m.g); },
   gdel(m) { ground.delete(m.id); },
   inv(m) { inv = m; drawInv(); },
@@ -1022,6 +1025,7 @@ const handlers = {
     drawSkills();
   },
   note(m) { log(esc(m.text), 'sys'); },
+  leave() { location.reload(); },
   sys(m) { const t = UI.sysText(m.code, m.args); if (t) log(esc(t), 'sys'); },
   m0(m) { log(esc(UI.M0(m.code)), 'sys'); },   // 클라이언트 0/0 글 (예: 0xb7 가운데가 막힘, 0x1001eeb0)
   sysstr(m) { log(esc(m.text), 'sys'); },   // SendMessageStringPacket
@@ -1064,7 +1068,7 @@ const handlers = {
   cast(m) {
     usedOnMe(m);
     // 시전자의 동작은 기술 칸 g (+0xc) 의 동작 번호다 (Main.dll 0x10023ce3 → SetAction 0x10032250). 몬스터는 기술 칸이 아니라 공격 동작
-    const a = ents.get(m.id), g = !a || a.mob ? 'attack2' : UI.skAct(m.sk); if (a && g) { a.act = g; a.actAt = performance.now(); a.moving = false; a.shownAt = a.actAt; }   // g = 0 이면 동작을 바꾸지 않는다 (0x10023c85: g ≠ 0 일 때만)
+    const a = ents.get(m.id), g = !a || a.mob ? 'attack2' : UI.skAct(m.sk); if (a) a.idle = 0; if (a && g) { a.act = g; a.actAt = performance.now(); a.moving = false; a.shownAt = a.actAt; }   // g = 0 이면 동작을 바꾸지 않는다 (0x10023c85: g ≠ 0 일 때만)
     const no = m.bul !== undefined ? m.bul : UI.skillBul(m.sk);       // bul: 기술이 아닌 맞는 그림 (이노큘레이터 쓰기 0x55~0x5e)
     if (m.r !== undefined) {}                                                                         // 범위 기술: 중심에는 아무것도 그리지 않는다. 발사체는 대상마다 (atk)
     else if (m.tid) { const d = ents.get(m.tid); if (d) addBullet(no, a, d); }                       // 약화 등 대상 기술

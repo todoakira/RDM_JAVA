@@ -10,6 +10,17 @@
 - "근거" 칸의 O 는 우리 코드나 문서에 그 원작 함수 이름이 적혀 있다는 뜻이다. 그 함수를 읽고 옮겼다는 표시다.
   - 군단 쪽도 모두 원작 함수와 맞췄다 (2026-12-06). 마지막 아홉 (0x72c 0x736 0x73c 0x742 0x748 0x76a 0x77a 0x78e 0x7b0) 은 이번에 읽고 고쳤다.
 
+## 2026-12-09 빠진 규칙 다시 찾기 (이벤트 종류·맵 번호·OnTimer 를 원작에서 모두 뽑아 맞대 봄)
+- 이벤트 종류를 보는 곳 (GetEventKind 0x447330, GetEvent·GetLocalEvent 를 부르는 곳 전부)을 하나씩 우리 코드와 맞댔다. 빠졌던 것:
+  - DoExperimentUp 0x438ede: 이벤트 0x12·0x13 칸에서 레벨 3 이상은 경험치를 얻지 못한다. 투기장·대전장은 한 번에 얻는 한계가 없다.
+  - ProcessUserBuyItem 0x4295cf: 이벤트 0x12 칸에서는 'BuyItem' 조건을 기다리는 이벤트가 있을 때만 산다. 성장 창이 열려 있으면 0x182.
+  - GiveItemTo 0x4632c4: 맵 PK 설정 2 면 양쪽 모두 싸움터로 본다.
+- CMopServer::DoAttack 0x47e231: 모습 0x3e (폭파병 등 22 종) 의 일반 공격은 AttackRange 0x47f920 — 노린 사람 둘레 4 칸의 사람을 모두 친다. 전에는 한 사람만 쳤다.
+- 몬스터 범위 기술 종류 73 (0x481a0c): 지금 체력의 60% (DecreaseHP 넷째 인자 60), 효과 6 이면 마력 0. 전에는 위력 % 피해였다.
+- 패킷 0x7c 는 ProcessAskLeaveMap (나가기) 이다. 위 표의 0x7c 줄은 잘못이었다 (걷기는 0xca). 우주선 0xc2, 경기 중 0x14c, 들어온 지 5초 안 0x8f.
+- 쉬는 상태 (OnTimer 0x43e001): 60초 넘게 패킷이 없으면 둘레에 알리고, 원작 클라이언트는 그 사람을 동작 0x31 로 그린다 (0xcd 상태 1 → Main.dll 0x10021c75).
+- 브라우저 시험 tools/test_audit.js (ONLY=1,2,3,4 로 골라 돌림): 나가기 0x8f → 6초 뒤 받음, 폭파병 한 번 공격에 둘 다 맞음, 초보존 레벨 2 는 경험치 얻고 3 은 0, 62초 뒤 쉬는 상태가 보이고 움직이면 풀림.
+
 ## 2026-12-09 초보존 체력 바닥, 독
 - DecreaseHP 0x439220: 서 있는 칸의 이벤트 종류가 0x12·0x13 이면 체력이 최대의 1/5 아래로 내려가지 않는다 (이미 아래면 안 깎임). 원작 맵 중 맵 68(초보존)에만 있다 → World.hpLoss. 몬스터·사람 공격, 되살리기의 체력 절반, 독이 모두 이 함수를 지난다.
 - 효과 27 (+0x4026 & 0x800) 은 독: OnTimer 0x43e865 → 1초마다 ⌊최대 체력/100⌋ × 초 × 2 (적어도 1), 0 이 되면 죽음 (DecreaseHPPoison 0x439390). 전에는 없었다.
@@ -39,7 +50,7 @@
 | 0x0 | ProcessRegisterUser | 구현 | O |
 | 0x1 | ProcessCancelItemGrowth | 구현 (server/world.js 성장) | O |
 | 0x3 | ProcessRegisterUser | 구현 | O |
-| 0x7c | ProcessUserMoving | 구현 | O |
+| 0x7c | ProcessAskLeaveMap | 구현 — 나가기 (2026-12-09 바로잡음. 걷기는 0xca) | O |
 | 0xca | ProcessUserMoving | 구현 | O |
 | 0xcc | ProcessSetUserPosition | 구현 — 클라이언트는 SHIFT+클릭 방향 바꾸기(0x1002abd0)에 쓴다. 방향만 받아 알린다 (UpdateUserDirection, 0x469a70). 자리는 서버가 정하므로 받지 않는다 (0x43dc50) | O |
 | 0xd2 | ProcessUserAttack | 구현 | O |

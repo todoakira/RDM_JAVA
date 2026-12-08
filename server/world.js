@@ -1126,6 +1126,15 @@ class World {
   //   안에서 밖으로: 투기장은 진행 상태 ≥ 24, 대전장은 ≥ 29 면 0x14d 로 막는다 (GM +0x4168 은 예외).
   //   132 에서 133~136 으로는 투기장 상태 < 29 면, 180·181 에서 대전장 안으로는 대전장 상태 < 34 면 0x139 로 막는다.
   //   진행 상태 = 그날 (시×60 + 분) 을 투기장 90, 대전장 120 으로 나눈 나머지 (GetBattleArenaState 0x474800, GetBattleMatchState 0x4748d0, 시간표가 없을 때)
+  // 나가기 (패킷 0x7c ProcessAskLeaveMap 0x40f230): 우주선(맵 0x58~0x5c) 이면 0xc2, 투기장 진행 상태 ≥ 0x18·대전장 ≥ 0x1d 면 0x14c,
+  //   이 맵에 들어온 지 5초가 안 되면(+0x4348) 0x8f. 아니면 0x7d 로 받아 준다 → 클라이언트가 나간다. 죽은 상태에서도 받는다 (ProcessPacket 상태 2)
+  askLeave(p) {
+    const m = this.mapId, t = new Date(), mins = t.getHours() * 60 + t.getMinutes();
+    if (m >= 0x58 && m <= 0x5c) return this.game.story.msg(p, 0xc2);
+    if ((m >= 0x84 && m <= 0x88 && mins % 90 > 0x17) || (m >= 0xb4 && m <= 0xbc && mins % 120 > 0x1c)) return this.game.story.msg(p, 0x14c);
+    if (Date.now() - (p.enteredAt || 0) < 5000) return this.game.story.msg(p, 0x8f);
+    p.send({ t: 'leave' });
+  }
   battleGate(p, to) {
     const cur = this.mapId, inA = m => m >= 0x84 && m <= 0x88, inM = m => m >= 0xb4 && m <= 0xbc;
     const t = new Date(), mins = t.getHours() * 60 + t.getMinutes(), aState = mins % 90, mState = mins % 120, gm = !!p.gm;
@@ -1244,7 +1253,7 @@ class World {
   // 건네기 (ProcessGiveItem 0x42f450, CMapServerServer::GiveItemTo 0x462a90)
   //  - 받는 사람은 같은 맵에 있어야 한다. 거리는 보지 않는다 (원작 서버도 보지 않는다).
   //  - 받는 사람이 거래 중이면 0xa0, 성장 창이 열려 있으면 0x182.
-  //  - 둘 중 한 사람만 이벤트 10 칸 위에 있으면 0x18 "아이템을 줄 수 없습니다."
+  //  - 둘 중 한 사람만 이벤트 10 칸(맵 PK 설정 2 면 맵 전체) 위에 있으면 0x18 "아이템을 줄 수 없습니다."
   //  - 돈: 받는 쪽이 40억이 넘으면 0x05. Tau: 0x16f. 같은 아이템이 이미 40억 개면 0x04.
   //  - 다 못 받으면 (무게·칸) 0x02. 원작은 받은 만큼만 옮긴다.
   giveCmd(p, name, what, n) {
@@ -1255,7 +1264,7 @@ class World {
     if (!q || q === p || q.dead) return;
     const say = c => p.send({ t: 'sys', code: c, args: [] });
     if (q.trade) return say(0xa0);
-    const ev10 = u => { const e = this.eventAt(u.x, u.y); return !!(e && e[0] === 10); };
+    const ev10 = u => { const e = this.eventAt(u.x, u.y); return !!(e && e[0] === 10) || this.game.pk.mapMode(this) === 2; };   // 맵 PK 설정 2 면 둘 다 싸움터로 본다 (0x4631d4, 0x4632c4)
     if (ev10(p) !== ev10(q)) return say(0x18);
     let k, i, v, slot = -1;
     if (what === 'money') { k = 5; i = 0; v = Math.min(n, p.money); if (q.money >= F.MONEY_MAX) return say(5); }
@@ -1524,7 +1533,11 @@ class World {
     const s1 = info.skill ? SK.get(info.skill) : null, s2 = info.skill2 ? SK.get(info.skill2) : null;
     const f58 = this.fxOn(m, 58, now), img = info.img, r = rnd(20);
     const wait = ms => { m.delay = Math.ceil((ms || 0) / MOB_TICK); };
-    const normal = second => { wait(second ? info.interval2 : info.interval); const dir = G.direction(m, u); if (dir !== 5) m.dir = dir; this.hit(m, u, now, second ? 1 : 0); return true; };
+    const normal = second => {
+      wait(second ? info.interval2 : info.interval); const dir = G.direction(m, u); if (dir !== 5) m.dir = dir;
+      if (img === 0x3e) this.mobAttackRange(m, u, now, second); else this.hit(m, u, now, second ? 1 : 0);
+      return true;
+    };
     const reach = s => { let l = s.l; const area = l >= 10000; if (area) l -= 10000; return { l, area }; };
     const useSk = (s, sid, ms) => { const { area } = reach(s); if (area) this.mobSkillArea(m, u, s, sid, now); else this.mobSkill(m, u, s, sid, now); wait(ms); return true; };
     // 둘째 기술 (0x47eb22): 사거리 밖이면 하지 않는다
@@ -1857,7 +1870,12 @@ class World {
       }
       const raw = v < 5000000 ? Math.floor(s.o * v / 100) : Math.floor(v / 100) * s.o;
       const dmg = this.userDamage(m, u, raw, now);
-      if (k === 73) { this.fxOff(u, 19); this.fxOff(u, 35); this.fxOff(u, 26); }
+      if (k === 73) {
+        // 73 (0x481a0c~0x481ac8): 효과 19·35·26 을 풀고, 효과 6 이면 마력을 모두 잃고 효과 6 이 끝난다. 아니면 지금 체력의 60% (위 applyDamage pct)
+        this.fxOff(u, 19); this.fxOff(u, 35); this.fxOff(u, 26);
+        if (this.fxOn(u, 6, now)) { u.mp = 0; this.fxOff(u, 6); this.game.sendStat(u); continue; }
+        this.applyDamage(m, u, dmg, now, { k: 2, sk: sid, area: 1, pct: 60 }); continue;
+      }
       if (this.fxOn(u, 6, now)) { u.mp = Math.max(0, u.mp - (2 * dmg + Math.floor(dmg / 4))); if (!u.mp) this.fxOff(u, 6); this.game.sendStat(u); continue; }
       this.applyDamage(m, u, dmg, now, { k: 2, sk: sid, area: 1 });
     }
@@ -2008,7 +2026,21 @@ class World {
     const w = a.equip && a.equip[7], r = w && this.game.itemBul[w.k] && this.game.itemBul[w.k][w.i];
     return (r && r.bul) || 0;
   }
-  hit(a, d, now, kind = 0, ov, third) {   // ov: 공격력을 따로 정할 때 (중화기 범위 공격). third: 맞는 사람 체력 ÷3 (아래)
+  // 모습 0x3e 몬스터의 일반 공격 (CMopServer::DoAttack 0x47e231·0x47e4ff·0x47e5e2 → AttackRange 0x47f920): 노린 사람 자리에서 거리 4 안의 사람을 모두 친다.
+  //   맞는 사람: 죽지 않았고 몬스터와 사이에 막힘이 없으며(0x47f9ad), 칸 이벤트가 5·0x12 가 아니고(0x47f9e2), 준비됐고(+0x4330) 효과 19 가 아니어야 한다.
+  //   빗나간 사람은 결과 목록(0xd5)에 넣지 않는다. 아무도 못 맞혀도 몬스터는 공격 동작을 한다
+  mobAttackRange(m, u, now, second) {
+    let any = false;
+    for (const t of [...this.players.values()]) {
+      if (t.dead || G.dist(u, t) > 4 || !this.noObstacle(t, m)) continue;
+      const e = this.eventAt(t.x, t.y); if (e && (e[0] === EV_SAFE || e[0] === EV_NO_ATTACK)) continue;
+      if (!this.ready(t, now) || this.fxOn(t, 19, now)) continue;
+      if (this.hit(m, t, now, second ? 1 : 0, undefined, false, true)) any = true;
+      if (!this.mobs.has(m.id) || m.hp <= 0) return;
+    }
+    if (!any) this.near(m, { t: 'atk', id: m.id, tid: 0, dir: m.dir, k: second ? 1 : 0, act: m.atkAct });
+  }
+  hit(a, d, now, kind = 0, ov, third, rng) {   // ov: 공격력을 따로 정할 때 (중화기 범위 공격). third: 맞는 사람 체력 ÷3 (아래). rng: 몬스터 범위 공격 (mobAttackRange)
     const bul = this.attackBul(a, kind);
     // 치명타면 반드시 맞고 피해 2배, 아니면 명중 판정. 민첩성은 효과를 더한 값 (fightDex)
     //   주인공 공격 (DoAttackMop 0x46f4f0): 기본 10, CRIT15 무기면 15. 효과 34 Snipe 이고 총이면 + 50 (몬스터 그림 98 이면 + 10)
@@ -2026,24 +2058,28 @@ class World {
     const crit = F.rand100() < cp;
     const defDex = !d.mob && this.fxOn(d, 44, now) ? dDex + Math.floor(dDex / 5) : dDex;
     if (!a.mob) { this.fxOff(a, 1); this.fxOff(a, 19); this.fxOff(a, 35); }            // 공격하면 효과 1 위장·19·35 Hide 가 풀린다 (ProcessUserAttack 0x43a931, 0x43a958)
-    if (!crit && F.rand100() > this.hitChance(a, d, F.hitPct(aDex, defDex), now)) { this.near(a, { t: 'atk', id: a.id, tid: d.id, dir: a.dir, k: kind, miss: 1, hp: d.hp, bul, act: a.atkAct }); return; }
+    if (!crit && F.rand100() > this.hitChance(a, d, F.hitPct(aDex, defDex), now)) { if (!rng) this.near(a, { t: 'atk', id: a.id, tid: d.id, dir: a.dir, k: kind, miss: 1, hp: d.hp, bul, act: a.atkAct }); return false; }
     // 공격력 = 근력 공격 + 무기 공격 + ⌊T+0x30 / 3⌋ (DoAttackMop 0x46f8a3)
     let dmg = Math.max(1, F.rollDamage(ov !== undefined ? ov : a.atk + (a.mob ? 0 : Math.floor((a.atkExtra || 0) / 3)), a.minPct) * (crit ? 2 : 1));
     if (!d.mob) dmg = this.userDamage(a, d, dmg, now);
     // 분류 6 무기의 범위 공격에서 고른 대상이 아닌 사람: 체력이 4 미만이면 아무 일 없고, 아니면 피해 = ⌊체력/3⌋
     //   (DoAttack 0x46d2b3 → DoAttackRange 0x46e56b~0x46e57e → ApplyAttack 0x46f1b0 → 0x4394a0 의 마지막 인자)
     if (third && !d.mob) { if (d.hp < 4) return; dmg = Math.floor(d.hp / 3); }
+    // 범위 공격에서 효과 26 이 걸린 사람: 레벨 × 11 ÷ 100 − 8 (25~80) % 를 넘는 굴림이면 효과 26 이 풀린다 (AttackRange 0x4803a9~0x480455)
+    const fx26 = () => { if (rng && this.fxOn(d, 26, now)) { const th = Math.max(25, Math.min(80, Math.floor(d.level * 11 / 100) - 8)); if (rnd(100) >= th) this.fxOff(d, 26); } };
     if (a.mob && !d.mob && this.fxOn(d, 6, now)) {             // 효과 6: 체력 대신 마력 (CMopServer::Attack 0x47f58f)
       d.mp = Math.max(0, d.mp - (2 * dmg + Math.floor(dmg / 4))); d.hitAt = now;
-      this.near(a, { t: 'atk', id: a.id, tid: d.id, dir: a.dir, dmg, hp: d.hp, k: kind, crit: crit ? 1 : 0, bul, act: a.atkAct });
+      if (!rng) this.near(a, { t: 'atk', id: a.id, tid: d.id, dir: a.dir, dmg, hp: d.hp, k: kind, crit: crit ? 1 : 0, bul, act: a.atkAct });
       if (!d.mp) this.fxOff(d, 6);
-      this.game.sendStat(d); return;
+      fx26(); this.game.sendStat(d); return false;            // 범위 공격은 체력이 그대로면 목록에 넣지 않는다 (0x480461)
     }
     if (d.mob && !a.mob) dmg = this.mobDamage(a, dmg, now, d, true);
     // 효과 45 Damned Armor: 몬스터에게 맞으면 그 피해의 절반을 몬스터에게 돌려준다 (그림 98 몬스터 제외, CMopServer::Attack 0x47f555~)
     const reflect = a.mob && !d.mob && this.fxOn(d, 45, now) && a.info.img !== 98 ? Math.floor(dmg / 2) : 0;
     const ms = !d.mob && this.fxOn(d, 31, now) && (d.scarecrow || 0) <= 2;   // 효과 31 이 아직 막는 중 (+0x4026 & 0x8000, +0x4238 ≤ 2)
+    const hp0 = d.hp;
     this.applyDamage(a, d, dmg, now, { k: kind, crit: crit ? 1 : 0, bul });
+    if (rng) { fx26(); if (hp0 && d.hp === hp0) return false; }   // 체력이 그대로면 (초보존 바닥 등) 되돌림도 없고 목록에도 없다 (0x480461~0x48046f)
     if (reflect && a.hp > 0 && this.mobs.has(a.id)) this.applyDamage(d, a, reflect, now, { k: 4, reflect: 1 });
     // 몬스터가 사람을 맞힌 뒤 (CMopServer::Attack 0x47f85b~0x47f901): 그림 0x60 이면 기력을 모두 없앤다 (0x439790).
     //   그림 0x3c 의 치명타이고 효과 31 이 막는 중이 아니면, 효과 52 가 있으면 70% 로 막고, 아니면 효과 14 를 20초 (맵·몬스터 조건이면 5초)
@@ -2051,6 +2087,7 @@ class World {
       if (a.info.img === 0x60) { d.sp = 0; this.game.sendStat(d); }
       else if (a.info.img === 0x3c && crit && !ms && !(this.fxOn(d, 52, now) && Math.floor(Math.random() * 100) >= 30)) this.userEffect(d, 14, this.mobShortMap() ? 5 : 20, now);
     }
+    return true;
   }
   applyDamage(a, d, dmg, now, extra) {
     const pct = (v, n) => v < 10000000 ? Math.floor(v * n / 100) : Math.floor(v / 100) * n;
@@ -2073,7 +2110,9 @@ class World {
       dmg = Math.min(200000000, dmg);
     }
     //   이노큘레이터 1 (몬스터 방어) 이 켜져 있으면 +15 (최대 80, 0x4393d8)
-    if (!d.mob && a && a.mob && dmg > 0) { let r = Math.min(80, d.mobDefPct || 0); if (INOC.on(d, 1)) r = Math.min(80, r + 15); if (r > 0) dmg -= Math.min(pct(dmg, r), Math.max(dmg, 1) - 1); }
+    //   몬스터 범위 기술 종류 73 은 지금 체력의 ⌊÷100⌋ × 60 (DecreaseHP 0x4393c0 넷째 인자 60 → 0x439449~0x439469: 줄임 없이 그대로)
+    if (!d.mob && extra && extra.pct) dmg = Math.floor(d.hp / 100) * Math.min(99, extra.pct);
+    else if (!d.mob && a && a.mob && dmg > 0) { let r = Math.min(80, d.mobDefPct || 0); if (INOC.on(d, 1)) r = Math.min(80, r + 15); if (r > 0) dmg -= Math.min(pct(dmg, r), Math.max(dmg, 1) - 1); }
     // 사람에게 맞을 때 (CMapServerClient::DecreaseHP 0x4394a0):
     //   줄임 % = 장비 대인 방어 (+0x4378, 최대 90). 레벨 1000 이 1000 미만에게 맞으면 +30, 이노큘레이터 7 이면 +15 (각각 최대 90).
     //   더함 = 공격자 +0x4370 % (장비 묶음 덤). 피해 += 더함, 그다음 줄임만큼 빼되 1 은 남긴다. 최대 2억.
@@ -2093,7 +2132,7 @@ class World {
       if (d.shield < dmg) { dmg -= d.shield; d.shield = 0; } else { d.shield -= dmg; dmg = 0; }
     }
     const before = d.hp;
-    if (d.mob) d.hp = Math.max(0, d.hp - dmg); else this.hpLoss(d, dmg); d.hitAt = now;
+    if (d.mob) d.hp = Math.max(0, d.hp - dmg); else { this.hpLoss(d, dmg); d.idle = 0; d.pktAt = now; } d.hitAt = now;
     if (d.guard) this.game.army.guardHp(d.guard, d.hp);   // CArmy::SetArmyBaseGuardHP
     // 공격자가 장비 +0x4358 (분류 6 의 18 번) 이거나 효과 82·83 이면 50% 로 맞은 쪽에 효과 27 을 공격자 DB 기골 ÷ 100 초.
     //   몬스터는 맞은 뒤 체력이 최대의 절반보다 많을 때 (CMopServer::DecreaseHP 0x478502), 사람은 체력이 공격자 최대 체력의 1/10 이상일 때 (0x439611)
@@ -2196,6 +2235,9 @@ class World {
       if (p.dead && p.armyDeath && now - p.deadAt >= 5000 && this.game.army.idOf(p.name, true) > 0) { this.game.restart(p); continue; }
       if (p.dead) continue;
       this.script.tickPlayer(p, now); if (p.world !== this) continue;
+      // 쉬는 상태 (OnTimer 0x43e001~0x43e03a): 패킷이 60초 넘게 없으면 +0x43a0 = 1 을 둘레에 알린다 (SendRectIdleNotifyPacket → 위치 정보 0xcd 상태 1).
+      //   시계는 아무 패킷이나 받으면 (RequestPacket 0x40b747), 또 맞으면 (SendRectHitInfo 0x470486 StopIdle) 0 이 되고 상태도 풀린다 (알리지는 않는다)
+      if (now - (p.pktAt || (p.pktAt = now)) > 60000) { p.pktAt = now; if (!p.idle) { p.idle = 1; if (!p.dead) this.near(p, { t: 'idle', id: p.id }); } }
       // 효과 27 (독, +0x4026 & 0x800): 1초마다 최대 체력의 1/100 × 지난 초 × 2 (적어도 1). 0 이 되면 "+PoisonSkill+" 에게 죽는다
       //   (OnTimer 0x43e865~0x43e8e1 → DecreaseHPPoison 0x439390). 시계 +0x447c 는 1000 이상일 때 초를 떼고 나머지를 남긴다
       if (this.fxOn(p, 27, now) && p.hp > 0) {
@@ -2340,7 +2382,7 @@ function weaponOf(v) {
 }
 const weaponClass = i => weaponOf(i)[0];
 const wpOf = o => o.mob ? [0, 0] : weaponOf(o.equip && o.equip[7] ? (o.equip[7].k === 6 ? -o.equip[7].i : o.equip[7].i) : 0), wcOf = o => wpOf(o)[0];
-const pubP = p => ({ st: stBits(p), wc: wpOf(p)[0], wi: wpOf(p)[1],  id: p.id, name: p.name, chr: p.fig ? spriteOf(p.fig) : p.chr, x: p.x, y: p.y, z: p.z, dir: p.dir, hp: p.hp, maxHp: p.maxHp, level: p.level, dead: p.dead ? 1 : 0, ft: fameTier(p.fame || 0), hair: p.hairColor ?? 255, cloth: p.clothColor ?? 255 });
+const pubP = p => ({ idle: p.idle ? 1 : 0, st: stBits(p), wc: wpOf(p)[0], wi: wpOf(p)[1],  id: p.id, name: p.name, chr: p.fig ? spriteOf(p.fig) : p.chr, x: p.x, y: p.y, z: p.z, dir: p.dir, hp: p.hp, maxHp: p.maxHp, level: p.level, dead: p.dead ? 1 : 0, ft: fameTier(p.fame || 0), hair: p.hairColor ?? 255, cloth: p.clothColor ?? 255 });
 // 끝내는 효과 묶음: 나쁜 것 (OnBadSkillExpired 0x42e6f0), 좋은 것 (OnGoodSkillExpired 0x42e830 와 rm3944 NewOnGoodSkillExpired 0x10002017)
 const DISPEL_BAD = [4, 5, 12, 13, 14, 15, 16, 18, 27, 43, 47, 54, 55, 58, 59, 39];
 const DISPEL_GOOD = [0, 1, 2, 3, 6, 7, 8, 9, 10, 11, 17, 19, 20, 21, 22, 23, 24, 25, 26, 30, 31, 32, 33, 34, 35, 42, 44, 45, 46, 48, 49, 50, 51, 52, 53,
@@ -2794,9 +2836,13 @@ class Game {
   // 한 마리로 얻는 경험치는 필요 경험치의 1/10까지. 레벨이 오르면 경험치는 0부터 다시 시작한다
   // 경험치 얻기 (DoExperimentUp 0x438e70): 한 번에 필요 경험치의 1/10 까지, 남은 만큼까지. 실제로 얻은 양을 돌려준다
   //  div: 한 번에 얻는 한계 = 필요 경험치 / div (몬스터 10, 보조 퀘스트 보상 1)
+  //  0x438e7a~0x438eeb: 얻을 양이 0 이거나 레벨이 1000 을 넘으면, 또 서 있는 칸의 이벤트 종류가 0x12·0x13 (초보존) 인데 레벨 3 이상이면 얻지 못한다.
+  //  0x438f05~0x438f2b: 투기장(맵 0x84~0x88)·대전장(0xb4~0xbc) 에서는 한 번에 얻는 한계가 없다
   gainExp(p, exp, div = F.EXP_CAP_DIV) {
+    if (!(exp > 0) || p.level > F.MAX_LEVEL) return 0;
+    const te = p.world && p.world.eventAt(p.x, p.y); if (te && (te[0] === 0x12 || te[0] === 0x13) && p.level >= 3) return 0;
     const need = F.expTable[Math.min(p.level, F.MAX_LEVEL)];
-    let gain = Math.min(exp, Math.max(1, Math.floor(need / div)));
+    let gain = p.world && p.world.mobShortMap() ? exp : Math.min(exp, Math.max(1, Math.floor(need / div)));
     if (p.exp < need) gain = Math.min(gain, need - p.exp);
     p.exp += gain; p.send({ t: 'exp', gain });
     if (p.exp >= need && p.level >= F.MAX_LEVEL) {
@@ -2839,6 +2885,9 @@ class Game {
   buy(p, idx, n) {
     const shop = this.shopOf(p), e = shop && shop[idx]; n = Math.floor(Number(n));
     if (!e || !(e[4] & 1) || !(n >= 1) || n > 1000000) return;
+    if (p.growing) { this.story.msg(p, 0x182); return; }          // 성장 창이 열려 있으면 0x182 (0x429543)
+    //  서 있는 칸의 이벤트 종류가 0x12 (초보존 안내 자리) 면, 조건이 'BuyItem' 인 단계를 기다리는 이벤트가 있을 때만 산다 (0x4295cf~0x4296d7)
+    const te = p.world.eventAt(p.x, p.y); if (te && te[0] === 0x12 && !p.world.script.waiting(p, 'BuyItem')) return;
     if (e[6] !== undefined) { this.buySpecial(p, e, n); return; }
     const f = this.itemInfo(e[0], e[1]), base = this.shopPrice(e), price = this.taxed(base, p.shop.tax); if (!f) return;
     if (e[2] <= 4000000000) n = Math.min(n, e[2]);
