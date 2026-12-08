@@ -914,7 +914,7 @@ class World {
       this.near(u, { t: 'hp', id: u.id, hp: u.hp });
     } else {
       const half = Math.floor(p.hp / 2);
-      if (half) { p.hp -= half; this.game.sendStat(p); this.near(p, { t: 'hp', id: p.id, hp: p.hp }); }
+      if (half) { this.hpLoss(p, half); this.game.sendStat(p); this.near(p, { t: 'hp', id: p.id, hp: p.hp }); }   // UseSkillUserCure 0x4487b5 → DecreaseHP
       if (u.dead) { u.revive = { from: p.name, hp: half }; u.send({ t: 'askrevive', name: p.name }); }
     }
     this.near(p, { t: 'cast', id: p.id, sk: sid, tid: u.id });
@@ -2093,7 +2093,7 @@ class World {
       if (d.shield < dmg) { dmg -= d.shield; d.shield = 0; } else { d.shield -= dmg; dmg = 0; }
     }
     const before = d.hp;
-    d.hp = Math.max(0, d.hp - dmg); d.hitAt = now;
+    if (d.mob) d.hp = Math.max(0, d.hp - dmg); else this.hpLoss(d, dmg); d.hitAt = now;
     if (d.guard) this.game.army.guardHp(d.guard, d.hp);   // CArmy::SetArmyBaseGuardHP
     // 공격자가 장비 +0x4358 (분류 6 의 18 번) 이거나 효과 82·83 이면 50% 로 맞은 쪽에 효과 27 을 공격자 DB 기골 ÷ 100 초.
     //   몬스터는 맞은 뒤 체력이 최대의 절반보다 많을 때 (CMopServer::DecreaseHP 0x478502), 사람은 체력이 공격자 최대 체력의 1/10 이상일 때 (0x439611)
@@ -2134,6 +2134,17 @@ class World {
       if (!a.mob) { if (!this.game.groups.shareExp(a, d, d.exp)) this.game.gainExp(a, d.exp); this.script.killed(a, d.sid, d); this.game.subq.onKill(a, d); }
     } else this.killPlayer(d, false, a);
   }
+  // 사람의 체력을 깎는다 (CMapServerClient::DecreaseHP 0x439220 의 마지막 부분, 0x43928d~0x43931d). 바뀐 체력을 돌려준다.
+  //   서 있는 칸의 이벤트 종류가 0x12·0x13 (초보존 안내 자리 등) 이면 최대 체력의 1/5, 아니고 floor10 이면 1/10 아래로 내려가지 않는다.
+  //   이미 그 아래면 깎지 않는다. 피해가 체력 이상이면 그 바닥값(없으면 0)이 된다
+  hpLoss(d, dmg, floor10 = false) {
+    const e = this.eventAt(d.x, d.y), k = e ? e[0] : -1;
+    const floor = k === 0x12 || k === 0x13 ? Math.floor(d.maxHp / 5) : floor10 ? Math.floor(d.maxHp / 10) : 0;
+    if (floor > 0 && d.hp < floor) return d.hp;
+    if (d.hp <= dmg) d.hp = floor > 0 ? floor : 0;
+    else d.hp = Math.max(floor, d.hp - dmg);
+    return d.hp;
+  }
   // 사람이 죽음 (CMapServerClient::Dead)
   // kind: 0 몬스터 등, 1 사람(+PoisonSkill+ 도), 3 극약 6/67 (+Poison+) — CMapServerClient_Dead 0x43ac60 의 셋째 인자
   killPlayer(d, announce = true, killer = null, kind = killer && !killer.mob ? 1 : 0) {
@@ -2144,7 +2155,7 @@ class World {
     d.fx = {}; d.fxSk = {}; this.sendFx(d);
     d.unhideUntil = 0; d.deadAt = Date.now();
     // +0x455c = 1: 군단 기지에서 죽음 (CMapServerClient_Dead 0x43ac60, IsArmyBase), 전쟁 중인 군단원에게 맞아 죽음 (DoAttack 0x469dd0 의 IsWar → DecreaseHP 0x4394a0 다섯째 인자),
-    //   사람에게 죽었는데 전쟁 상대에게 받은 기절(효과 27, +0x4244 = 2)이 남아 있음 (Dead 0x43ade3)
+    //   사람에게 죽었는데 전쟁 상대에게 받은 독(효과 27, +0x4244 = 2)이 남아 있음 (Dead 0x43ade3)
     const pk = this.game.pk, byUser = killer && !killer.mob;
     if (this.mapId === 131 || (byUser && (pk.warPair(this, pk.armyOf(killer), pk.armyOf(d)) || d.stunKind === 2))) d.armyDeath = 1;
     if (d.pkState) { d.pkState = 0; d.pkArmAt = 0; this.game.pk.send(d); }
@@ -2185,6 +2196,17 @@ class World {
       if (p.dead && p.armyDeath && now - p.deadAt >= 5000 && this.game.army.idOf(p.name, true) > 0) { this.game.restart(p); continue; }
       if (p.dead) continue;
       this.script.tickPlayer(p, now); if (p.world !== this) continue;
+      // 효과 27 (독, +0x4026 & 0x800): 1초마다 최대 체력의 1/100 × 지난 초 × 2 (적어도 1). 0 이 되면 "+PoisonSkill+" 에게 죽는다
+      //   (OnTimer 0x43e865~0x43e8e1 → DecreaseHPPoison 0x439390). 시계 +0x447c 는 1000 이상일 때 초를 떼고 나머지를 남긴다
+      if (this.fxOn(p, 27, now) && p.hp > 0) {
+        p.poisonAcc = (p.poisonAcc || 0) + dt;
+        if (p.poisonAcc >= 1000) {
+          const sec = (Math.floor(p.poisonAcc / 1000) << 24) >> 24; p.poisonAcc -= sec * 1000;   // movsx dl
+          const loss = Math.max(1, Math.floor(p.maxHp / 100) * sec * 2);
+          if (this.hpLoss(p, loss) === 0) { this.killPlayer(p, true, null, 1); continue; }
+          this.game.sendStat(p); this.near(p, { t: 'hp', id: p.id, hp: p.hp });
+        }
+      }
       // 자연 회복: 10초마다. 기력이 덜 찼으면 기력만, 가득 찼으면 체력, 그다음 마력
       // 시계(+0x42d0)는 체력·마력·기력 가운데 하나라도 덜 찼을 때만 흐른다 (OnTimer 0x43e3b7~0x43e402)
       if ((p.hp < p.maxHp || p.mp < p.maxMp || p.sp < F.SP_MAX) && (p.regenAcc = (p.regenAcc || 0) + dt) >= F.REGEN_MS) {
