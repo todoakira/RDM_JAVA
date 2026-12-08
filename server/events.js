@@ -6,7 +6,7 @@
 // 서버 동작 (svMapServer.exe):
 //  - 단계 진행: 서버 행동을 하고 다음 단계로. "Jmp n" 이면 n 칸 뒤로. 끝을 넘으면 0 단계로 돌아가 다시 시작할 수 있다 (CMapServerClient::EventStepDone 0x425000)
 //  - 다음 단계 조건이 "Timeout n" 이면 n × 1000ms 뒤에 저절로 진행 (0x4250f8, CExtraServer::EventStepDone 0x406af2)
-//  - 그 밖의 조건은 그 일이 일어날 때 확인: AppearAt(그 네모 안에 들어옴, DoEventIfProper 0x410450), BuyItem, KillMonster, 퀘스트 이름 등
+//  - 그 밖의 조건은 그 일이 일어날 때 확인: AppearAt(맵에 들어올 때 그 네모 안, ProcessRegisterUser 0x424646), BuyItem, KillMonster, 퀘스트 이름 등
 //  - C 단계(Key, Walk, Run, Turn, Chat)는 클라이언트가 알린다
 //  - 선택지: GetUserResponseByCode a b … 를 보여 주고, 고른 번호 k(1부터)에 따라 지금 단계 + (k−1) 의 UserResponse 단계로 간다 (ProcessInformUserSelection 0x428c90)
 //  - 랜덤 이벤트(랜덤=1)는 맵 쪽(CExtraServer)이 돌린다. 단계를 차례대로가 아니라 무작위로 고르고, 그 단계의 Timeout 뒤에 그 줄을 말한다 (0x406a16~0x406a3f)
@@ -94,8 +94,9 @@ class Events {
     if (firstWord(this.cond(i, k)) !== 'UserResponse') return;
     p.ev[i] = k; this.run(p, i, k);
   }
-  // 걸음을 마쳤을 때: AppearAt x1 y1 x2 y2 (그 네모 안)
-  moved(p) { this.trigger(p, 'AppearAt', ([x1, y1, x2, y2]) => p.x >= +x1 && p.x <= +x2 && p.y >= +y1 && p.y <= +y2); }
+  // 맵에 들어왔을 때만: AppearAt x1 y1 x2 y2 (ProcessRegisterUser 0x424646~0x4247ba). 원작에서 이 낱말을 보는 곳은 여기 하나뿐이라 걷는 동안에는 보지 않는다.
+  //   네모는 RECT(x1,y1,x2,y2) 로 PtInRect: x1 ≤ x < x2, y1 ≤ y < y2
+  entered(p) { this.trigger(p, 'AppearAt', ([x1, y1, x2, y2]) => p.x >= +x1 && p.x < +x2 && p.y >= +y1 && p.y < +y2); }
   bought(p, k, i, n) { this.trigger(p, 'BuyItem', ([a, b]) => +a === k && +b === i); }
   // 몬스터 이름표는 "+이름_n" (n 은 맵의 몬스터를 불러온 순서, CMopServer::LoadMop 0x4772f3).
   // 에스퍼·첩보대장은 그 퀘스트 차례일 때만 진행되고, 진행한 뒤 이야기 퀘스트 시작 조건을 다시 본다 (CMopServer::Dead 0x479140~0x4792e1)

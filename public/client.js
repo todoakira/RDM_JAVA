@@ -758,7 +758,9 @@ cv.addEventListener('pointerdown', e => {
   $('say').blur(); altHeld = e.altKey; ctrlHeld = e.ctrlKey; clearInterval(holdTimer);
   // SHIFT+왼쪽: 서 있으면 그쪽으로 몸만 돌린다 (WM_LBUTTONDOWN 0x10011178 → 0x1002abd0, 패킷 0xcc, 원작 도움말 1/1/9)
   if (e.button === 0 && e.shiftKey) {
-    const wx = sx(e.clientX) + camX, wy = sy(e.clientY) + camY;
+    const wx = sx(e.clientX) + camX, wy = sy(e.clientY) + camY, me = ents.get(myId);
+    if (me && me.moving) return;   // 걷는 중이면 아무 일 없다 (0x100112b3 → 0x10011956)
+    send({ t: 'evc', name: 'Turn' });   // 이벤트 조건 turn: 돌기 패킷보다 먼저 0x384 (0x1001132a~0x10011353)
     send({ t: 'turn', x: Math.floor(wx / map.tw), y: Math.floor(wy / map.th), z: 1 }); return;
   }
   // 이름을 받는 메시지 상자(종류 8 그룹 초대·0x3e: +0xc28f8 = 1, 0x10087a60·0x100883a4)가 떠 있으면 사람을 눌러 이름을 넣는다 (0x1001139f~0x100113e7, 누른 일은 거기서 끝)

@@ -347,6 +347,8 @@ class World {
     this.broadcast({ t: 'add', p: pubP(p) }, p.id);
     this.game.groups.moved(p);
     this.game.gm.onEnter(p);
+    this.script.entered(p);                                       // AppearAt (ProcessRegisterUser 0x424646)
+    if (p.world !== this) return;
     const K = this.game.pk; K.enterNotice(p, this); K.legalNotice(p); if (p.pkState || p.pkPen > 0) K.send(p);   // PK 안내 (0x162 등), 남은 정당방위 (0xce)
   }
   leave(p) { if (p.trade) this.game.trades.cancel(p); this.release(p); p.evAt = {}; if (this.players.delete(p.id)) this.broadcast({ t: 'del', id: p.id }); }
@@ -2225,7 +2227,6 @@ class World {
       this.release(p); if (dir !== 5) p.dir = dir; p.x = n.x; p.y = n.y; p.z = n.z; p.nextAt = now + dur; this.take(p);
       this.antiMagic(p, evPrev, true);
       this.nearMove(p, { t: 'step', id: p.id, x: n.x, y: n.y, z: n.z, dir: p.dir, dur, run: running ? 1 : 0, last: G.same(n, p.goal) ? 1 : 0 });
-      this.script.moved(p); if (p.world !== this) continue;
       if (this.mapId === 131) { this.game.army.baseStep(p); if (p.dead || p.world !== this) continue; }   // 기지 지뢰·독가스 (0x468aaf)
       // Dimensional Gate 가 연 문 (동적 이벤트 종류 1)
       const gt = [...this.gates.values()].find(g => g.x === n.x && g.y === n.y);
