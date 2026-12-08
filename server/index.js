@@ -177,6 +177,9 @@ wss.on('connection', ws => {
       const it = /^\/(?:아이템|item)\s+(\d+)\s+(\d+)(?:\s+(\d+))?$/.exec(String(m.text || '').trim());
       const lv = /^\/(?:레벨|level)\s+(\d+)$/.exec(String(m.text || '').trim());
       const mo = /^\/(?:돈|money)\s+(\d+)$/.exec(String(m.text || '').trim());
+      // 시험용: "/문 2" → 지금 맵의 바뀌는 문(이벤트 0x27) 열린 곳을 바로 정한다 (원작은 10분마다 1/6, World.xCheck)
+      const xd = /^\/(?:문|door)\s+(\d+)$/.exec(String(m.text || '').trim());
+      if (xd && player.world.xCount) { player.world.xIdx = Math.min(+xd[1], player.world.xCount); player.world.broadcast({ t: 'xmap', i: player.world.xIdx }); return; }
       // `교환 / `trade 이름 → 패킷 0x3ca 에 이름을 그대로 실어 보낸다 (Main.dll 0x10076c38 → 0x1002e0c0). 이름이 없으면 서버가 버린다 (ProcessTryTrade 0x40e910: 길이 1~16)
       const tm = /^`(?:trade|교환)(?:\s+(\S+))?$/i.exec(String(m.text || '').trim());
       if (tm) { game.trades.ask(player, tm[1] || ''); return; }
