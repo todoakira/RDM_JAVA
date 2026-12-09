@@ -63,12 +63,18 @@ class Groups {
     if (!g.members.includes(who)) return;
     if (who === g.leader) { this.dissolve(g); return; }
     g.members = g.members.filter(n => n !== who);
-    const q = this.game.findOnline(who); if (q) { q.group = 0; q.send({ t: 'group', members: [], why: who === p.name ? 36 : 35 }); }   // 0/0/36 나감, 35 내보내짐
+    const q = this.game.findOnline(who); if (q) { q.group = 0; q.send({ t: 'group', members: [], why: who === p.name ? 36 : 35 }); this.shipReturn(q); }   // 0/0/36 나감, 35 내보내짐
     this.sendInfo(g);
   }
   dissolve(g) {
-    for (const q of this.players(g)) { q.group = 0; q.send({ t: 'group', members: [], why: 34 }); }   // 0/0/34 해산
+    for (const q of this.players(g)) { q.group = 0; q.send({ t: 'group', members: [], why: 34 }); this.shipReturn(q); }   // 0/0/34 해산
     this.list.delete(g.id);
+  }
+  // 그룹이 없어졌다는 정보를 받을 때 (SendGroupMemberInfo 0x440680, 첫 바이트 0·−1·−2): 우주선 맵(0x58~0x5c)에서 매 30분의 처음 5분이고
+  //   시그너스에 가 본 적(0x10000)이 없으면 발사장(0x57)으로 보낸다 (기본 자리)
+  shipReturn(q) {
+    const m = q.world ? q.world.mapId : -1; if (m < 0x58 || m > 0x5c || q.dead) return;
+    if (new Date().getMinutes() % 30 < 5 && !((q.story || 0) & 0x10000)) this.game.gotoMap(q, 0x57);
   }
   // 멤버 목록과 체력 % (SendGroupMemberInfo 0x440680). 다른 맵에 있으면 맵 번호를 보인다
   sendInfo(g) {

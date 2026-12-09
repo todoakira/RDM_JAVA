@@ -36,8 +36,10 @@ const chat = (p, t) => p.evaluate(x => send({ t: 'chat', text: x }), t);
   }
   if (on(2)) {
   // 2) 폭파병: 둘을 같은 자리 옆에 세운다
-  await chat(p, '/레벨 200'); await chat(q, '/레벨 200'); await p.waitForTimeout(500);
-  await chat(p, '/맵 71'); await chat(q, '/맵 71'); await p.waitForTimeout(2500);
+  await chat(p, '/맵 22'); await chat(q, '/맵 22'); await chat(p, '/레벨 200'); await chat(q, '/레벨 200'); await p.waitForTimeout(1500);
+  for (let i = 0; i < 100; i++) { await p.evaluate(() => send({ t: 'bonus', stat: 'pow' })); await q.evaluate(() => send({ t: 'bonus', stat: 'pow' })); await p.waitForTimeout(70); }   // 폭파병에 바로 죽지 않게 (초보존 밖에서 점수를 쓴다)
+  await p.evaluate(() => send({ t: 'cure' })); await q.evaluate(() => send({ t: 'cure' })); await p.waitForTimeout(500);
+  await chat(p, '/맵 71'); await chat(q, '/맵 71'); await p.waitForTimeout(800); await p.evaluate(() => send({ t: 'cure' })); await q.evaluate(() => send({ t: 'cure' }));
   let mob = null;
   for (let tries = 0; tries < 30 && !mob; tries++) {
     mob = await p.evaluate(() => { for (const e of ents.values()) if (e.mob && e.name === '폭파병' && !e.deadAt) return { id: e.id, x: e.x, y: e.y }; return null; });
@@ -45,17 +47,16 @@ const chat = (p, t) => p.evaluate(x => send({ t: 'chat', text: x }), t);
   }
   if (!mob) console.log('2) 폭파병을 못 봄');
   else {
-    await chat(p, `/맵 71 ${mob.x + 1} ${mob.y}`); await chat(q, `/맵 71 ${mob.x + 1} ${mob.y + 1}`); await p.waitForTimeout(1500);
+    await chat(p, `/맵 71 ${mob.x + 1} ${mob.y}`); await chat(q, `/맵 71 ${mob.x + 1} ${mob.y + 1}`); await p.waitForTimeout(500);
+    await p.evaluate(() => send({ t: 'cure' })); await q.evaluate(() => send({ t: 'cure' })); await p.waitForTimeout(1000);
     await p.evaluate(() => { window.__log = []; }); await q.evaluate(() => { window.__log = []; });
-    await p.waitForTimeout(15000);
-    const ha = await p.evaluate(id => window.__log.filter(x => x[0] === 'atk' && JSON.parse(x[2]).id === id), mob.id);
-    const pa = await p.evaluate(() => [myId, (() => { const e = ents.get(myId); return [e.x, e.y]; })()]), qa = await q.evaluate(() => [myId, (() => { const e = ents.get(myId); return [e.x, e.y]; })()]);
-    const tids = ha.map(x => JSON.parse(x[2]).tid);
-    console.log('2) 폭파병', mob, '나', pa, '동료', qa, '그 몬스터 공격 소식', ha.length, '개, 맞은 쪽:', JSON.stringify(tids));
-    // 같은 공격에서 둘 다 맞았는지: 같은 시각(30ms 안)에 두 대상
-    const times = ha.map(x => x[1]); let both = 0;
-    for (let i = 0; i + 1 < ha.length; i++) if (times[i + 1] - times[i] < 30 && tids[i] !== tids[i + 1] && tids[i] && tids[i + 1]) both++;
-    console.log('   한 번에 둘 다 맞은 횟수', both);
+    for (let k = 0; k < 8; k++) { await p.waitForTimeout(5000); await p.evaluate(() => send({ t: 'cure' })); await q.evaluate(() => send({ t: 'cure' })); }
+    // 폭파병 모두의 공격 소식을 몬스터·시각(30ms) 으로 묶어, 한 번의 공격에 누가 맞았는지 본다
+    const all = await p.evaluate(() => window.__log.filter(x => x[0] === 'atk').map(x => [x[1], JSON.parse(x[2])]).filter(([t, m]) => { const e = ents.get(m.id); return e && e.mob && e.name === '폭파병'; }).map(([t, m]) => [t, m.id, m.tid, m.miss ? 1 : 0]));
+    const pa = await p.evaluate(() => myId), qa = await q.evaluate(() => myId);
+    const groups = []; for (const [t, id, tid] of all) { const g = groups.find(g => g.id === id && Math.abs(g.t - t) < 30); if (g) g.tids.push(tid); else groups.push({ t, id, tids: [tid] }); }
+    const both = groups.filter(g => g.tids.includes(pa) && g.tids.includes(qa)).length;
+    console.log('2) 폭파병 공격', groups.length, '번, 둘 다 맞은 공격', both, '번, 한 사람만', groups.filter(g => g.tids.length === 1).length, '번', JSON.stringify(groups.map(g => g.tids.map(t => t === pa ? 'p' : t === qa ? 'q' : t).join('+'))));
   }
   }
   if (on(3)) {

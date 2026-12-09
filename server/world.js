@@ -217,11 +217,13 @@ class World {
   // 빈 자리 찾기 (CMapServerServer::FindEmptyPlace 0x4719a0): 맵 밖이면 기본 자리. 그 칸(같은 자리 → 다른 자리)이 안 되면
   //   반지름 1~5 의 네모 둘레를 왼쪽 세로줄·오른쪽 세로줄(위에서 아래), 위 가로줄·아래 가로줄(왼쪽에서 오른쪽) 순서로, 자리 0 → 1 로 본다.
   //   이동 이벤트 종류 1·9 가 있는 칸은 건너뛴다. 끝내 없으면 그 자리에 설 수 없을 때만 기본 자리
-  findEmptyPlace(pos) {
+  //  v2 (FindEmptyPlace2 0x471eb0, 같은 맵 안에서 맵 바꾸기를 부를 때): 종류 9 칸만 건너뛰고, 맵 0x27 에서 x > 0xc1·y > 0xcc 면 (200, 3, 1) 로 바꿔 시작한다
+  findEmptyPlace(pos, v2) {
     let { x, y, z } = pos;
     if (x < 1 || x >= this.w || y < 1 || y >= this.h) { const d = DEFAULT_POS[this.mapId]; if (d) { x = d[0]; y = d[1]; z = 1; } }
+    if (v2 && this.mapId === 0x27 && x > 0xc1 && y > 0xcc) { x = 200; y = 3; z = 1; }
     const free = q => q.x >= 0 && q.y >= 0 && q.x < this.w && q.y < this.h && this.canUser(q) && !this.occ.has(this.key(q));
-    const noWarp = (cx, cy) => { const e = this.eventAt(cx, cy); return !e || (e[0] !== 1 && e[0] !== 9); };
+    const noWarp = (cx, cy) => { const e = this.eventAt(cx, cy); return !e || (e[0] !== 9 && (v2 || e[0] !== 1)); };
     if (noWarp(x, y)) { if (free({ x, y, z })) return { x, y, z }; if (free({ x, y, z: z ? 0 : 1 })) return { x, y, z: z ? 0 : 1 }; }
     const at = (cx, cy) => { if (!noWarp(cx, cy)) return null; for (const zz of [0, 1]) if (free({ x: cx, y: cy, z: zz })) return { x: cx, y: cy, z: zz }; return null; };
     for (let r = 1; r <= 5; r++) {
@@ -446,7 +448,14 @@ class World {
     if (!area && u && u !== p && s.l > 0 && s.n !== 1 && s.n !== 44) {   // 사람에게 공격 기술 (PK). 종류 1·44 는 회복·부활 (UseSkill 0x45ed4f)
       p.cast = { sid, id, user: 1 }; p.target = 0; p.run = !!run; p.pick = 0; p.talk = 0; return;
     }
-    if (!area && (s.n === 1 || s.n === 44) && m) return;        // 몬스터에게 회복·부활: 군단 홀 몬스터(0x56)만 받고 나머지는 아무 일 없음 (UseSkill 0x45ed63)
+    // 몬스터에게 회복·부활: 모습 0x56 (아지트 관리소장)만, 그 아지트 주인 군단원이 쓸 때 (UseSkill 0x45f46d~0x45f4f7 → UseSkillMopCure 0x448560). 나머지는 아무 일 없음
+    if (!area && (s.n === 1 || s.n === 44) && m) {
+      const now = Date.now(); if (now < (p.skillAt || 0)) return;
+      if (m.info.img !== 0x56) return;
+      const A = this.game.army, n = A.agitNo(this.mapId); if (!(n >= 1 && n <= 40) || !A.isAgitOwner(A.idOf(p.name, true), n)) return;
+      if (G.dist(p, m) > s.l || !this.noObstacle(p, m)) return;   // 사거리·막힘은 사람 대상과 같은 곳에서 본다 (0x45ed07~0x45ed6d)
+      p.skillAt = now + SK.USE_MS; this.cureMob(p, m, s, sid, now); return;
+    }
     if (!area && (s.n === 1 || s.n === 44)) {   // 주인공에게 쓰는 회복·부활 (UseSkillUserCure 0x448700)
       const now = Date.now(); if (now < (p.skillAt || 0)) return;
       const t = u || p;
@@ -515,10 +524,17 @@ class World {
     }
   }
   // Recall 대답 (ProcessResponseRecall 0x43d580): 받으면 맵에 들어온 지 5초가 지났을 때만 옮긴다. 거절하면 시전자에게 0x6e
+  // 출입 레벨과 퀘스트 상태 (SendChangeMapPacket 0x43ee3c: 셋째 인자가 1 일 때 — 이동 이벤트, 불러오기 답 ProcessResponseRecall, 우주선 그룹 옮기기, 맵센터 이동)
+  //   [MapLevel] 이 있으면 늘 0/2/100 을 알리고, 범위 밖이면 못 간다. 그다음 CanChangeToThisMapQuestState
+  levelGate(p, to) {
+    const lv = MAP_LEVEL[to];
+    if (lv) { this.game.story.msg(p, 100, lv[0], lv[1]); if (lv[0] <= lv[1] && (p.level < lv[0] || p.level > lv[1])) return false; }
+    return mapQuestOk(this.game, p, this.mapId, to);
+  }
   recallAnswer(p, yes) {
     const r = p.recall; if (!r) return; p.recall = null;
     if (!yes) { const c = this.game.findOnline(r.from); if (c) c.send({ t: 'sys', code: 0x6e, args: [p.name] }); return; }
-    if (Date.now() - (p.enteredAt || 0) >= 5000 && mapQuestOk(this.game, p, this.mapId, r.map)) this.game.gotoMap(p, r.map, r.x, r.y);
+    if (Date.now() - (p.enteredAt || 0) >= 5000 && this.levelGate(p, r.map)) this.game.gotoMap(p, r.map, r.x, r.y);
   }
   // 문 자리 (SelectGatePosition 0x43ccb0): 시전자 둘레 3×3 칸(z=1)에서 설 수 있고 이동 이벤트(종류 1)가 아닌 칸
   gatePosition(p) {
@@ -919,6 +935,23 @@ class World {
     }
     this.near(p, { t: 'cast', id: p.id, sk: sid, tid: u.id });
   }
+  // 몬스터 고치기 (UseSkillMopCure 0x448560): +0x174 인 몬스터(이름이 B·C·D 로 시작)는 안 되고, 패턴 3 은 시전자가 ActivateUser 되어 있어야 한다.
+  //   종류 1 (회복) 만. 시전자 칸이 이벤트 0x16 이면 아무 일 없음. 죽어 있으면 체력 % 만 보인다.
+  //   쓰는 양 = min(⌊(최대 체력 − 체력) / 2⌋, 시전자 마력). 마력 − 쓰는 양, 몬스터 체력 + 2 × 쓰는 양 (최대까지). 그다음 SendRectUseSkill·InformUseSkill (0x45f517)
+  cureMob(p, m, s, sid, now) {
+    if (/^[BCD]/.test(m.name || '')) return;
+    if (m.pattern === 3 && !p.activated) return;
+    if (s.n !== 1) return;
+    const e = this.eventAt(p.x, p.y); if (e && e[0] === 0x16) return;
+    const d = G.direction(p, m); if (d !== 5) p.dir = d;
+    if (m.hp > 0) {
+      const use = Math.min(Math.floor((m.maxHp - Math.min(m.hp, m.maxHp)) / 2), p.mp);
+      p.mp -= use; m.hp = Math.min(m.maxHp, m.hp + 2 * use);
+      this.game.sendStat(p); this.near(m, { t: 'hp', id: m.id, hp: m.hp });
+    }
+    this.near(p, { t: 'cast', id: p.id, sk: sid, tid: m.id });
+    this.informUseSkill(p);
+  }
   // 부활 대답 (ProcessResponseRevival 0x43d620): 받으면 그 자리에서 살아나 체력 + 받은 양, 거절하면 시전자에게 메시지 0x186
   reviveAnswer(p, yes) {
     const r = p.revive; if (!r) return; p.revive = null;
@@ -1113,9 +1146,7 @@ class World {
     const g = this.game.ship.gate(p, to, pos);
     if (g === false) return false;
     if (g === 'done') return true;
-    const lv = MAP_LEVEL[to];                                    // 출입 레벨 (SendChangeMapPacket 0x43ee5d, 이동 지점은 b = 1 로 부른다 ProcessTransportPacket 0x470fb0)
-    if (lv) { this.game.story.msg(p, 100, lv[0], lv[1]); if (lv[0] <= lv[1] && (p.level < lv[0] || p.level > lv[1])) return false; }   // 늘 0/2/100 을 알리고, 범위 밖이면 못 간다
-    if (!mapQuestOk(this.game, p, this.mapId, to)) return false;
+    if (!this.levelGate(p, to)) return false;
     const w = this.game.world(to);
     if (w) { this.leave(p); w.enter(p, pos[0], pos[1]); console.log(`[이동] ${p.name}: ${this.name} → ${w.name}`); }
     return true;
@@ -1137,7 +1168,7 @@ class World {
   }
   battleGate(p, to) {
     const cur = this.mapId, inA = m => m >= 0x84 && m <= 0x88, inM = m => m >= 0xb4 && m <= 0xbc;
-    const t = new Date(), mins = t.getHours() * 60 + t.getMinutes(), aState = mins % 90, mState = mins % 120, gm = !!p.gm;
+    const t = new Date(), mins = t.getHours() * 60 + t.getMinutes(), aState = mins % 90, mState = mins % 120, gm = this.game.gm.flags(p) !== 0;
     if (!inA(cur) && inA(to)) return false;
     if (inA(cur) && !inA(to)) { if (aState >= 0x18 && !gm) { this.game.story.msg(p, 0x14d); return false; } }
     else if (cur === 0x84 && inA(to)) { if (aState < 0x1d && !gm) { this.game.story.msg(p, 0x139); return false; } }
@@ -2208,6 +2239,8 @@ class World {
 
   // 50ms마다 호출
   tick(now) {
+    // 맵 서버 OnTimer 주기 (+0x3308, 0x441eb4·0x441fc3): 군단 기지 맵(0x83)은 1초, 나머지는 10초. 정당방위 시간은 이때 그 주기만큼 준다 (CLegalDefenseManager::OnTimer 0x4092e0)
+    { const per = this.mapId === 0x83 ? 1000 : 10000; this.svFire = 0; if (!this.svAt) this.svAt = now + per; else if (now >= this.svAt) { this.svAt = now + per; this.svFire = per; } }
     for (let i = this.timers.length - 1; i >= 0; i--) if (now >= this.timers[i].at) { const t = this.timers.splice(i, 1)[0]; t.fn(); }
     for (const g of [...this.gates.values()]) if (now >= g.until) { this.gates.delete(g.id); this.broadcast({ t: 'gate', id: g.id, on: 0 }); }
     // 상태 비트 (CIS +0x1a~, 효과 e = 비트 e)가 바뀌면 둘레에 알린다 (SendRectSetCIS 0x463f50). 클라이언트는 머리 위 상태 그림을 고친다 (Main.dll 0x1003b520)
@@ -2494,11 +2527,30 @@ class Game {
   //   체력·마력 가득, 기력 2000, DP 0 (+0x3f80, SendDPInfo)
   restart(p) {
     if (!p.dead) return;
+    const w0 = p.world;
     p.dead = false; p.hp = p.maxHp; p.mp = p.maxMp; p.sp = F.SP_MAX; p.dp = 0; p.dir = 2; p.unhideUntil = 0;
     p.fx = {}; p.fxSk = {}; p.world.sendFx(p);
     const a = p.armyDeath ? this.armyRespawn(p) : null; p.armyDeath = 0;
-    if (a) this.gotoMap(p, a[0], a[1], a[2]); else this.gotoMap(p, hospitalMap(p, p.world.mapId), 8, 14);
+    // 죽은 상태(+0x43a4 = 2)에서 부르므로 같은 맵이어도 다시 들어온다 (SendChangeMapPacket 0x43f362 의 같은 맵 갈래는 산 사람만)
+    const [m, x, y] = a ? a : [hospitalMap(p, w0.mapId), 8, 14], w = this.world(m);
+    if (w) { w0.leave(p); w.enter(p, x, y); }
     this.sendStat(p);
+  }
+  // 접속을 끊을 때 저장할 자리와 상태 (CMapServerClient 소멸자 0x40b270):
+  //   맵 0x29 에서 끊은 일반 사람(+0x4168 = 0)은 맵 0x15 기본 자리 (0x40b3c0). 죽은 채로 끊으면 다시 시작과 같이 되살려 그 자리 (ResetUserData 0x40b48d).
+  //   살아 있고 군단 기지(IsArmyBase) 에서 끊은 일반 사람은 기지 주인 군단원이면 맵 0x83, 아니면 0x82 의 기본 자리 (0x40b4a4~0x40b507)
+  offlineSpot(p) {
+    const m = p.world.mapId, op = this.gm.flags(p) !== 0, def = n => { const d = DEFAULT_POS[n]; return d ? { map: n, x: d[0], y: d[1] } : null; };
+    p.saveAt = null;
+    if (m === 0x29 && !op) p.saveAt = def(0x15);
+    if (p.dead) {
+      const a = p.armyDeath ? this.armyRespawn(p) : null; p.armyDeath = 0;
+      p.dead = false; p.hp = p.maxHp; p.mp = p.maxMp; p.sp = F.SP_MAX; p.dp = 0; p.fx = {}; p.fxSk = {};
+      p.saveAt = a ? { map: a[0], x: a[1], y: a[2] } : { map: hospitalMap(p, m), x: 8, y: 14 };
+    } else if (this.army.isBase(p.world) && !op) {
+      const id = this.army.idOf(p.name, true);
+      p.saveAt = def(id > 0 && this.army.isBaseOwner(id) ? 0x83 : 0x82);
+    }
   }
   // +0x455c 인 군단원이 다시 설 자리 (ResetUserData 0x43ba05~0x43bb40). 전쟁(상태 1·3) 중이면 상점·기지 전쟁(종류 2·6)은 전쟁 자리,
   //   기지(100)는 기지 주인만. 그 밖의 전쟁은 군단의 첫 아지트(GetArmyMainAgitNumber, 기지 주인이면 100). 전쟁이 아니면 기지 주인은 기지, 아니면 첫 아지트.
@@ -2571,7 +2623,7 @@ class Game {
   saveFile(name) { return path.join(ROOT, 'save', encodeURIComponent(name) + '.json'); }
   save(p) {
     const d = { auth: p.auth, skills: p.skills, chr: p.chr, level: p.level, exp: p.exp, bonus: p.bonus, base: p.base, inv: p.inv, equip: p.equip, quick: p.quick || null, money: p.money, bank: p.bank, fame: p.fame,
-      hp: p.hp, mp: p.mp, sp: p.sp, dp: p.dp, dead: p.dead, map: p.world.mapId, x: p.x, y: p.y, story: p.story || 0, qitems: p.qitems || null, mails: p.mails || [],
+      hp: p.hp, mp: p.mp, sp: p.sp, dp: p.dp, dead: p.dead, map: p.saveAt ? p.saveAt.map : p.world.mapId, x: p.saveAt ? p.saveAt.x : p.x, y: p.saveAt ? p.saveAt.y : p.y, story: p.story || 0, qitems: p.qitems || null, mails: p.mails || [],
       bonus2: p.bonus2 || 0, sbonus: p.sbonus || 0, stotal: p.stotal || 0, tau: p.tau || 0, sigBank: p.sigBank || null, qsk: p.qsk || null, pkCount: p.pkCount || 0, pkPen: p.pkPen || 0, pkDecay: p.pkDecay || 0, legal: p.legal || null, inoc: Array.isArray(p.inoc) && p.inoc.some(v => v > 0) ? p.inoc : null, subq: p.subq && p.subq.state ? p.subq : null, hairColor: p.hairColor ?? 255, clothColor: p.clothColor ?? 255, dyeV: 1, spouse: p.spouse || '', bankPass: p.bankPass || '', mailPass: p.mailPass || '' };   // 원작 DB 칸 Bonus2·SBonus·STotalBonus·SubQuest*
     try { fs.mkdirSync(path.join(ROOT, 'save'), { recursive: true }); fs.writeFileSync(this.saveFile(p.name), JSON.stringify(d)); } catch (e) { console.log('저장 실패', p.name, e.message); }
   }
@@ -3285,7 +3337,22 @@ class Game {
   // 시험용: /맵 번호 로 바로 이동
   // 시험용: /아이템 분류 번호 [수량]
   cheatItem(p, k, i, n) { if (!this.itemInfo(k, i) || !this.items[k] || !this.items[k][i]) return false; this.giveItem(p, k, i, n || 1); return true; }
-  gotoMap(p, id, x, y) { const w = this.world(id); if (!w || p.dead) return false; p.world.leave(p); if (x && y) w.enter(p, x, y); else w.enter(p); return true; }
+  // 맵 바꾸기 (SendChangeMapPacket 0x43ed40). 산 사람이 지금 맵으로 가면 맵을 다시 들어오지 않고 빈 자리(FindEmptyPlace2)로 옮겨질 뿐이다:
+  //   준비 안 됨 2초 (+0x4330 = 0, +0x445c = 2000), 들어온 시간(+0x4348)은 그대로. 옮기기는 ProcessUseWarpSkill(…, 0) 0x43d2f0 (둘레에 지우고 새 자리 알림, 0x16 칸 사이렌)
+  gotoMap(p, id, x, y) {
+    const w = this.world(id); if (!w || p.dead) return false;
+    if (w === p.world) {
+      const d = DEFAULT_POS[id], t = w.findEmptyPlace(x && y ? { x, y, z: 1 } : d ? { x: d[0], y: d[1], z: 1 } : { x: p.x, y: p.y, z: p.z }, true) || { x: p.x, y: p.y, z: p.z };
+      const prev = w.eventAt(p.x, p.y), dir = G.direction(p, t), oldR = w.viewRect(p);
+      w.release(p); p.x = t.x; p.y = t.y; p.z = t.z; p.goal = null; p.dir = dir === 5 ? 2 : dir; w.take(p);
+      p.readyAt = Date.now() + 2000;
+      const msg = { t: 'pos', id: p.id, x: p.x, y: p.y, z: p.z, dir: p.dir };
+      w.sendRect(oldR, msg); w.near(p, msg);                  // 옛 자리 둘레에서 지우고 새 자리 둘레에 알린다 (SendRectRemoveUser·SendRectPositionInfo)
+      w.antiMagic(p, prev, true);
+      return true;
+    }
+    p.world.leave(p); if (x && y) w.enter(p, x, y); else w.enter(p); return true;
+  }
   cheatLevel(p, lv) { lv = Math.max(1, Math.min(F.MAX_LEVEL, lv | 0)); p.bonus += F.bonusTotal(lv) - F.bonusTotal(p.level); p.level = lv; p.exp = 0; this.recalc(p, true); this.sendStat(p); this.story.checkAndStart(p); }
   tick(now) { for (const [k, w] of this.worlds) { if (w.instKey && !w.players.size) { this.worlds.delete(k); continue; } w.tick(now); } this.groups.tick(now); this.army.tick(now); }
   exists(name) { return !!this.findOnline(name) || fs.existsSync(this.saveFile(name)); }

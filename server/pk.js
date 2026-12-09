@@ -60,8 +60,11 @@ class PK {
   force(p) { if (p.pkPen > 0 || p.pkState === 2) return; p.pkState = 2; p.pkArmAt = 0; this.send(p); }
 
   // ---------- 정당방위 ----------
-  isLegal(holder, other) { return !!(holder.legal && holder.legal[other.name] > 0); }
+  // 투기장(0x84~0x88)·대전장(0xb4~0xbc) 맵에서는 정당방위를 보지도 만들지도 않는다 (IsLegalProtection 0x473630, SetLegalProtection 0x473680)
+  legalMap(p) { const m = p.world ? p.world.mapId : 0; return !((m >= 0x84 && m <= 0x88) || (m >= 0xb4 && m <= 0xbc)); }
+  isLegal(holder, other) { return this.legalMap(holder) && !!(holder.legal && holder.legal[other.name] > 0); }
   setLegal(holder, other) {
+    if (!this.legalMap(holder)) return;
     holder.legal ||= {};
     if (holder.legal[other.name] > 0) return;
     holder.legal[other.name] = LEGAL_MS; this.msg(holder, 0xcc, other.name);
@@ -161,9 +164,11 @@ class PK {
   // 접속자마다 (OnTimer)
   tick(p, now, dt) {
     if (p.pkState === 1 && now >= p.pkArmAt) { p.pkState = 2; p.pkArmAt = 0; this.send(p); }   // OnPKModeTimerExpired
-    for (const n in p.legal || {}) {                                                             // CLegalDefenseManager::OnTimer
-      p.legal[n] -= dt;
-      if (p.legal[n] <= 0) { delete p.legal[n]; this.msg(p, 0xcd, n); }
+    // CLegalDefenseManager::OnTimer 0x4092e0: 맵 서버 주기(10초, 기지 1초)마다, 남은 시간이 주기 이하면 끝, 아니면 주기만큼 줄인다.
+    //   투기장·대전장 맵에서는 정당방위를 쓰지 않는다 (IsLegalProtection 0x473630)
+    const per = p.world.svFire;
+    if (per) for (const n in p.legal || {}) {
+      if (p.legal[n] <= per) { delete p.legal[n]; this.msg(p, 0xcd, n); } else p.legal[n] -= per;
     }
     if (p.dead) return;
     const m = p.world.mapId; if (noTick(m)) return;

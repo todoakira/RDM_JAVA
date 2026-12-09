@@ -185,6 +185,12 @@ wss.on('connection', ws => {
       // `교환 / `trade 이름 → 패킷 0x3ca 에 이름을 그대로 실어 보낸다 (Main.dll 0x10076c38 → 0x1002e0c0). 이름이 없으면 서버가 버린다 (ProcessTryTrade 0x40e910: 길이 1~16)
       const tm = /^`(?:trade|교환)(?:\s+(\S+))?$/i.exec(String(m.text || '').trim());
       if (tm) { game.trades.ask(player, tm[1] || ''); return; }
+      const op = /^\/(?:권한|op)\s+(\d+)$/.exec(String(m.text || '').trim());   // 시험용: 운영 권한 비트 (+0x4168)
+      if (op) { game.gm.db.ops[player.name] = +op[1]; return; }
+      const ag = /^\/(?:아지트|agit)\s+(\d+)$/.exec(String(m.text || '').trim());   // 시험용: 내 군단(없으면 만듦)이 아지트 N 의 주인이 된다
+      if (ag) { const A = game.army, n = +ag[1]; let id = A.idOf(player.name, true);
+        if (!(id > 0)) { id = ++A.db.seq; A.db.armies[id] = { mark: 0, state: 1, camp: n > 20 ? 2 : 1, name: 'T' + id, commander: player.name, password: '', created: Date.now(), activity: Date.now() + 30 * 864e5, notice: '' }; A.db.members[player.name] = { army: id, joined: Date.now() }; }
+        A.db.agits[n] = { army: id, begin: Date.now(), exp: Date.now() + 30 * 864e5, money: [0, 0, 0], items: {} }; A.save(); return; }
       const ef = /^\/(?:효과|fx)\s+(\d+)\s+(\d+)$/.exec(String(m.text || '').trim());   // 시험용: 내게 효과 N 을 S 초
       if (ef) { player.world.userEffect(player, +ef[1], +ef[2], Date.now()); return; }
       const fm = /^\/(?:명성|fame)\s+(-?\d+)$/.exec(String(m.text || '').trim());   // 시험용: 명성 바꾸기
@@ -199,7 +205,7 @@ wss.on('connection', ws => {
       else { const wm = /^\/(\S+)\s+(.+)$/.exec(String(m.text || '').trim()); if (wm) world.whisper(player, wm[1], wm[2]); else world.chat(player, m.text); }   // "/이름 내용" 은 귓속말 (1/1/37)
     }
   });
-  ws.on('close', () => { if (player) { if (player.trade) game.trades.cancel(player); game.groups.offline(player); game.save(player); player.world.leave(player); console.log(`[퇴장] ${player.name} 접속자 ${game.online}명`); } });
+  ws.on('close', () => { if (player) { if (player.trade) game.trades.cancel(player); game.groups.offline(player); game.offlineSpot(player); game.save(player); player.world.leave(player); console.log(`[퇴장] ${player.name} 접속자 ${game.online}명`); } });
   ws.on('error', () => {});
 });
 

@@ -103,7 +103,7 @@ class SpaceShip {
     if (s & 0x10000) {
       if (m >= 5) { msg(0xb3); return false; }
       if (p.chr !== 3) return true;
-      this.game.gotoMap(p, to, pos[0], pos[1]);
+      if (w.levelGate(p, to)) this.game.gotoMap(p, to, pos[0], pos[1]);   // SendChangeMapPacket 셋째 인자 1 (출입 레벨·퀘스트 상태)
       if (p.group) this.moveGroup(p, w, to, pos);
       return 'done';
     }
@@ -119,7 +119,7 @@ class SpaceShip {
     const g = this.game.groups.of(p); if (!g) return false;
     const mem = this.game.groups.players(g).filter(q => q.world === w || q === p);
     if (!mem.some(q => q.chr !== 3 && (q.story & 0x8000) && !q.dead)) return false;
-    for (const q of mem) if ((q.story & 0x2000) && !q.dead && q.world.mapId !== to) this.game.gotoMap(q, to, pos[0], pos[1]);
+    for (const q of mem) if ((q.story & 0x2000) && !q.dead && q.world.mapId !== to && q.world.levelGate(q, to)) this.game.gotoMap(q, to, pos[0], pos[1]);
     return true;
   }
 }
